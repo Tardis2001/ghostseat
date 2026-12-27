@@ -1,5 +1,6 @@
 import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, protocol, screen, session, shell } from 'electron';
-import { existsSync, readFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +38,7 @@ let link = null;
 let linkReady = false;
 let live = false;
 let asked = false;
-const engine = new Engine((m) => win?.webContents.send('engine', m), packed ? [join(process.resourcesPath, 'motor')] : [join(here, '..', 'motor', 'bin')]);
+const engine = new Engine((m) => win?.webContents.send('engine', m), packed ? [join(process.resourcesPath, 'motor')] : [join(here, '..', 'motor', 'bin')], app.getPath('userData'));
 
 /** ghostseat://entrar?sala=<link>&nome=<nome> */
 function openLink(raw) {
@@ -69,6 +70,40 @@ app.on('second-instance', (_e, argv) => {
   else win?.focus();
 });
 app.on('open-url', (_e, url) => openLink(url));
+
+/**
+ * O AppImage é um arquivo solto: sem isto ele não aparece no menu nem atende ao atalho do navegador.
+ * Só mexe na pasta de atalhos da pessoa, e se atualiza se o arquivo mudar de lugar.
+ */
+function registerAppImage() {
+  const file = process.env.APPIMAGE;
+  if (process.platform !== 'linux' || !file || !packed) return;
+  const share = process.env.XDG_DATA_HOME || join(app.getPath('home'), '.local', 'share');
+  const icon = join(share, 'icons', 'hicolor', '512x512', 'apps', `${BRAND.slug}.png`);
+  const entry = join(share, 'applications', `${BRAND.slug}.desktop`);
+  const text = `[Desktop Entry]
+Type=Application
+Name=${BRAND.name}
+Comment=Transmissão de tela direta entre amigos
+Exec="${file.replace(/(["`$\\\\])/g, '\\\\$1')}" %u
+Icon=${BRAND.slug}
+Terminal=false
+Categories=AudioVideo;Network;
+MimeType=x-scheme-handler/${BRAND.scheme};
+StartupWMClass=${BRAND.slug}
+`;
+  try {
+    if (existsSync(entry) && readFileSync(entry, 'utf8') === text) return;
+    mkdirSync(dirname(icon), { recursive: true });
+    mkdirSync(dirname(entry), { recursive: true });
+    writeFileSync(icon, readFileSync(join(web, 'imagens', 'icone-512.png')));
+    writeFileSync(entry, text);
+    execFile('xdg-mime', ['default', `${BRAND.slug}.desktop`, `x-scheme-handler/${BRAND.scheme}`], () => {});
+    execFile('update-desktop-database', [dirname(entry)], () => {});
+  } catch (e) {
+    console.error('atalho:', e.message);
+  }
+}
 
 async function serve(request) {
   const url = new URL(request.url);
@@ -191,7 +226,8 @@ app.whenReady().then(() => {
   const allowed = new Set(['fullscreen', 'clipboard-sanitized-write']);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, done, details) => done(allowed.has(permission) || (permission === 'media' && details.mediaTypes?.length > 0 && details.mediaTypes.every((t) => t === 'video'))));
   session.defaultSession.setPermissionCheckHandler((_wc, permission, _origin, details) => allowed.has(permission) || (permission === 'media' && details.mediaType !== 'audio'));
-  if (packed) app.setAsDefaultProtocolClient(BRAND.scheme);
+  if (packed && process.platform !== 'linux') app.setAsDefaultProtocolClient(BRAND.scheme);
+  registerAppImage();
   const first = linkIn(process.argv);
   if (first) openLink(first);
   createWindow();

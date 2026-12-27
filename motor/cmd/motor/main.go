@@ -325,7 +325,21 @@ func (e *engine) halt(why string) {
 	e.emit(out{Ev: "stopped", Error: why})
 }
 
+// check diz se o motor tem tudo de que precisa para transmitir aqui. O aplicativo pergunta antes de
+// escolher entre o GStreamer do sistema e o que veio no instalador.
+func check() int {
+	missing := media.Missing()
+	_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"falta": missing, "codificadores": media.AvailableEncoders(), "versao": version})
+	if len(missing) > 0 {
+		return 3
+	}
+	return 0
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--conferir" {
+		os.Exit(check())
+	}
 	level := slog.LevelInfo
 	if os.Getenv("GHOSTSEAT_DEPURAR") != "" {
 		level = slog.LevelDebug

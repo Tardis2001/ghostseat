@@ -13,3 +13,6 @@ func startScreen(context.Context, ScreenOptions) (Screen, error) { return nil, E
 
 // AvailableEncoders lista os codificadores deste computador.
 func AvailableEncoders() []Encoder { return nil }
+
+// Missing: sem captura neste motor, falta tudo.
+func Missing() []string { return []string{"captura"} }

@@ -27,6 +27,9 @@ const gpuPath = pathGL
 
 func prepareGst() {}
 
+// required são as peças que só este sistema usa.
+var required = []string{"pipewiresrc", "fdsrc", "rawaudioparse", "glvideomixer", "glupload", "gldownload"}
+
 // desktop é a tela ou janela escolhida na lista do próprio sistema (xdg-desktop-portal).
 type desktop struct {
 	log     *slog.Logger

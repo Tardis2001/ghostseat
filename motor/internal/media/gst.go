@@ -31,6 +31,20 @@ func hasElement(name string) bool {
 	return gst.ElementFactoryFind(name) != nil
 }
 
+// Missing lista as peças do GStreamer que faltam para capturar e codificar neste computador.
+func Missing() []string {
+	var out []string
+	for _, n := range append(required, "appsink", "queue", "tee", "valve", "videorate", "h264parse", "proxysrc", "proxysink", "opusenc", "audioconvert", "audioresample", "audiomixer", "audiotestsrc", "compositor", "videoscale", "videoconvert") {
+		if !hasElement(n) {
+			out = append(out, n)
+		}
+	}
+	if len(AvailableEncoders()) == 0 {
+		out = append(out, "codificador H.264")
+	}
+	return out
+}
+
 // AvailableEncoders lista os codificadores deste computador, na ordem de escolha.
 func AvailableEncoders() []Encoder { return Encoders(hasElement) }
 

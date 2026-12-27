@@ -1,0 +1,61 @@
+name: Motor
+description: Instala o GStreamer, compila o motor e junta as peças em motor/pacote
+inputs:
+  versao: { default: dev, description: Versão gravada no motor }
+  testar: { default: 'false', description: Rodar também os testes }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
+    - name: GStreamer do Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+          gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-gl gstreamer1.0-pipewire
+    - name: Guardar o GStreamer do Windows
+      if: runner.os == 'Windows'
+      id: gst
+      uses: actions/cache@v5
+      with:
+        path: C:\gst
+        key: gstreamer-msvc-1.28.9
+    - name: GStreamer do Windows
+      if: runner.os == 'Windows' && steps.gst.outputs.cache-hit != 'true'
+      shell: bash --noprofile --norc -e {0}
+      run: |
+        cd "$(cygpath -u "$RUNNER_TEMP")"
+        f=gstreamer-1.0-msvc-x86_64-1.28.9.exe
+        curl -sSfL --retry 3 -O https://gstreamer.freedesktop.org/data/pkg/windows/1.28.9/msvc/$f
+        curl -sSfL --retry 3 -O https://gstreamer.freedesktop.org/data/pkg/windows/1.28.9/msvc/$f.sha256sum
+        sha256sum -c $f.sha256sum
+        MSYS_NO_PATHCONV=1 ./$f /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /TYPE=full '/DIR=C:\gst'
+    - name: Preparar o compilador do Windows
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        echo 'C:\gst\bin' >> "$GITHUB_PATH"
+        echo 'PKG_CONFIG_PATH=C:\gst\lib\pkgconfig' >> "$GITHUB_ENV"
+        echo 'CGO_CFLAGS=-O2 -mcmodel=large' >> "$GITHUB_ENV"
+    - name: Compilar
+      shell: bash
+      env: { CGO_ENABLED: '1', VERSAO: '${{ inputs.versao }}' }
+      run: |
+        exe=ghostseat-motor$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
+        cd motor
+        go build -trimpath -ldflags "-s -w -X main.version=$VERSAO" -o "bin/$exe" ./cmd/motor
+        ./bin/$exe --conferir
+        mkdir -p pacote && cp "bin/$exe" pacote/
+    - name: Testar
+      if: inputs.testar == 'true'
+      shell: bash
+      env: { CGO_ENABLED: '1' }
+      run: cd motor && go vet ./... && go test ./...
+    - name: Juntar as peças
+      shell: bash
+      run: |
+        node scripts/juntar-gstreamer.mjs "$([ "$RUNNER_OS" = Windows ] && echo 'C:\gst' || echo /usr/lib/x86_64-linux-gnu)" motor/pacote
+        node scripts/licencas-motor.mjs
+        cp motor/bin/LICENCAS-DO-MOTOR.txt motor/pacote/

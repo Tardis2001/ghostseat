@@ -1,8 +1,8 @@
 // O motor roda num processo separado: abre ao transmitir e fecha depois. Se ele cair, a sala
 // continua aberta. A conversa é uma mensagem JSON por linha.
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const OPS = new Set(['start', 'stop', 'nat', 'offer', 'candidate', 'drop', 'calls', 'tune', 'bench']);
@@ -12,10 +12,14 @@ export class Engine {
   #ready = null;
   #emit;
   #path;
+  #env;
+  #cache;
+  #turn = null;
 
-  /** `emit` recebe cada aviso do motor. */
-  constructor(emit, dirs) {
+  /** `emit` recebe cada aviso do motor. `cache` é uma pasta para guardar o que acelera a abertura. */
+  constructor(emit, dirs, cache) {
     this.#emit = emit;
+    this.#cache = cache;
     const file = `ghostseat-motor${process.platform === 'win32' ? '.exe' : ''}`;
     this.#path = dirs.map((d) => join(d, file)).find(existsSync);
   }
@@ -23,8 +27,37 @@ export class Engine {
   start() {
     if (this.#ready) return this.#ready;
     if (!this.#path) return Promise.reject(new Error('motor não encontrado'));
-    const child = (this.#child = spawn(this.#path, [], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true }));
-    this.#ready = new Promise((resolve, reject) => {
+    const turn = (this.#turn = {});
+    return (this.#ready = this.#environment().then((env) => {
+      if (this.#turn !== turn) throw new Error('cancelado');
+      return this.#open(env);
+    }));
+  }
+
+  /**
+   * No Linux, usa o GStreamer do sistema quando ele tem tudo: ele combina com a placa de vídeo dali.
+   * Senão, usa as peças que vieram com o aplicativo.
+   */
+  async #environment() {
+    const dir = dirname(this.#path);
+    if (process.platform !== 'linux' || !existsSync(join(dir, 'lib'))) return process.env;
+    this.#env ??= await new Promise((resolve) => {
+      const own = {
+        ...process.env,
+        LD_LIBRARY_PATH: [join(dir, 'lib'), process.env.LD_LIBRARY_PATH].filter(Boolean).join(':'),
+        GST_PLUGIN_PATH_1_0: '',
+        GST_PLUGIN_SYSTEM_PATH_1_0: join(dir, 'gstreamer-1.0'),
+        GST_REGISTRY_1_0: join(this.#cache, 'gstreamer.bin'),
+        GST_REGISTRY_FORK: 'no',
+      };
+      execFile(this.#path, ['--conferir'], { timeout: 15_000 }, (error) => resolve(error ? own : process.env));
+    });
+    return this.#env;
+  }
+
+  #open(env) {
+    const child = (this.#child = spawn(this.#path, [], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true, env }));
+    return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('o motor não respondeu')), 10_000);
       const gone = (why) => {
         clearTimeout(timer);
@@ -49,7 +82,6 @@ export class Engine {
         } else if (this.#child === child) this.#emit(m);
       });
     });
-    return this.#ready;
   }
 
   send(m) {
@@ -58,7 +90,7 @@ export class Engine {
 
   stop() {
     const child = this.#child;
-    this.#child = this.#ready = null;
+    this.#child = this.#ready = this.#turn = null;
     if (!child) return;
     // Fechar a entrada pede para sair com calma. Se travar, encerra à força.
     child.stdin.end();

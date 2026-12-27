@@ -14,6 +14,7 @@ node_modules/
 dist/
 build/
 motor/bin/
+motor/pacote/
 .ferramentas/
 *.log
 app/servidor.json

@@ -11,28 +11,18 @@ jobs:
     strategy:
       matrix:
         include:
-          - { sistema: ubuntu-latest, alvo: --linux, motor: ghostseat-motor, arquivo: Ghostseat-Linux.AppImage }
-          - { sistema: windows-latest, alvo: --win, motor: ghostseat-motor.exe, arquivo: Ghostseat-Setup.exe }
+          - { sistema: ubuntu-latest, alvo: --linux, arquivo: Ghostseat-Linux.AppImage }
+          - { sistema: windows-latest, alvo: --win, arquivo: Ghostseat-Setup.exe }
     runs-on: ${{ matrix.sistema }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     defaults:
       run: { shell: bash }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - uses: actions/setup-go@v7
-        with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
-      - name: GStreamer
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
-      - name: Motor
-        run: |
-          export CGO_ENABLED=${{ runner.os == 'Linux' && '1' || '0' }}
-          (cd motor && go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "bin/${{ matrix.motor }}" ./cmd/motor)
-          node scripts/licencas-motor.mjs
+      - uses: ./.github/actions/motor
+        with: { versao: '${{ github.ref_name }}' }
       - name: Endereço do ponto de encontro
         env: { SERVIDOR: '${{ secrets.GHOSTSEAT_SERVIDOR }}' }
         run: |
@@ -50,8 +40,50 @@ jobs:
           path: app/dist/${{ matrix.arquivo }}
           retention-days: 7
           if-no-files-found: error
-  publicar:
+
+  # Uma máquina nova, sem o GStreamer: o aplicativo tem de funcionar só com o que veio nele.
+  provar:
     needs: gerar
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sistema: ubuntu-latest, arquivo: Ghostseat-Linux.AppImage, navegador: /usr/bin/google-chrome }
+          - { sistema: windows-latest, arquivo: Ghostseat-Setup.exe, navegador: 'C:/Program Files/Google/Chrome/Application/chrome.exe' }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 20
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: '${{ matrix.arquivo }}', path: pronto }
+      - name: Instalar
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            MSYS_NO_PATHCONV=1 ./pronto/Ghostseat-Setup.exe /S
+            for i in $(seq 60); do [ -f "$LOCALAPPDATA/Programs/ghostseat/Ghostseat.exe" ] && break; sleep 1; done
+            echo "APLICATIVO=$(cygpath -m "$LOCALAPPDATA/Programs/ghostseat/Ghostseat.exe")" >> "$GITHUB_ENV"
+            reg query 'HKCU\Software\Classes\ghostseat\shell\open\command' || true
+            MSYS_NO_PATHCONV=1 "$LOCALAPPDATA/Programs/ghostseat/resources/motor/ghostseat-motor.exe" --conferir
+          else
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libpipewire-0.3-0t64
+            ! command -v gst-inspect-1.0
+            chmod +x pronto/*.AppImage && (cd pronto && ./Ghostseat-Linux.AppImage --appimage-extract > /dev/null)
+            echo "APLICATIVO=$PWD/pronto/squashfs-root/ghostseat" >> "$GITHUB_ENV"
+          fi
+          cd testes && npm ci
+      - name: Usar
+        env: { NAVEGADOR: '${{ matrix.navegador }}' }
+        run: |
+          node testes/digitar.mjs
+          node testes/ponta-a-ponta.mjs
+          node testes/camera.mjs
+
+  publicar:
+    needs: provar
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

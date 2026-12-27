@@ -9,9 +9,9 @@ concurrency:
   group: testes-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  testes:
+  basico:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
@@ -19,59 +19,44 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/setup-go@v7
         with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
-      - name: GStreamer
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-gl
       - name: Procurar segredos no histórico
         run: npm run segredos
-      - name: Ponto de encontro
+      - name: Ponto de encontro e lógica das telas
         run: npm test
-      - name: Motor
+      - name: Formato do motor
         working-directory: motor
         run: |
           test -z "$(gofmt -l .)"
-          go vet ./...
-          go test ./...
           GOOS=windows CGO_ENABLED=0 go vet ./cmd/... ./internal/...
 
   # Dois aplicativos e um navegador na mesma sala, com o motor de verdade.
-  ponta-a-ponta:
+  completo:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { sistema: ubuntu-latest, navegador: /usr/bin/google-chrome, motor: ghostseat-motor }
-          - { sistema: windows-latest, navegador: 'C:/Program Files/Google/Chrome/Application/chrome.exe', motor: ghostseat-motor.exe }
+          - { sistema: ubuntu-latest, navegador: /usr/bin/google-chrome }
+          - { sistema: windows-latest, navegador: 'C:/Program Files/Google/Chrome/Application/chrome.exe' }
     runs-on: ${{ matrix.sistema }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     defaults:
       run: { shell: bash }
+    env: { NAVEGADOR: '${{ matrix.navegador }}' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - uses: actions/setup-go@v7
-        with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
-      - name: GStreamer
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-gl
-      - name: Motor
-        working-directory: motor
-        run: |
-          export CGO_ENABLED=${{ runner.os == 'Linux' && '1' || '0' }}
-          go test ./...
-          go build -o "bin/${{ matrix.motor }}" ./cmd/motor
+      - name: Placa de som virtual
+        if: runner.os == 'Windows'
+        uses: LABSN/sound-ci-helpers@v1
+      - uses: ./.github/actions/motor
+        with: { testar: 'true' }
       - name: Aplicativo
         run: |
           (cd app && npm ci && node node_modules/electron/install.js)
           (cd testes && npm ci)
-      - name: Teste
-        env: { NAVEGADOR: '${{ matrix.navegador }}' }
-        run: |
-          node testes/digitar.mjs
-          ${{ runner.os == 'Linux' && 'node testes/cliques.mjs' || 'true' }}
-          node testes/ponta-a-ponta.mjs
+      - run: node testes/digitar.mjs
+      - run: node testes/ponta-a-ponta.mjs
+      - run: node testes/cliques.mjs
+      - run: node testes/camera.mjs
+      - run: node testes/configuracoes.mjs

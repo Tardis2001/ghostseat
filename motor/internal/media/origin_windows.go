@@ -48,6 +48,9 @@ func prepareGst() {
 	}
 }
 
+// required são as peças que só este sistema usa.
+var required = []string{"d3d11screencapturesrc", "d3d11compositor", "d3d11convert", "d3d11download", "d3d11testsrc", "d3d11upload", "appsrc"}
+
 var (
 	user32 = windows.NewLazySystemDLL("user32.dll")
 
