@@ -50,7 +50,9 @@ type PeerStats struct {
 	Loss         float64 `json:"loss"`
 	RTTms        int     `json:"rttMs"`
 	Dropped      int     `json:"dropped"`
-	Path         *Path   `json:"path,omitempty"`
+	// Light: recebe a versão leve, pela internet lenta ou por estar vendo pequeno.
+	Light bool  `json:"light"`
+	Path  *Path `json:"path,omitempty"`
 }
 
 // Peer é a conexão com uma pessoa que assiste.
@@ -69,6 +71,10 @@ type Peer struct {
 	rate      *RateController
 	connected bool
 	everUp    bool
+	choice    chooser
+	tier      media.Tier
+	// view é o que a pessoa está vendo: grande, em miniatura ou nada.
+	view string
 	// needKey: o próximo quadro enviado tem de ser completo.
 	needKey   bool
 	dropped   int
@@ -88,8 +94,7 @@ func newPeer(h *Hub, id, call string) (*Peer, error) {
 		audioIn: make(chan media.EncodedFrame, audioQueue),
 		done:    make(chan struct{}),
 	}
-	info := h.stream.Info()
-	p.rate = NewRateController(RateConfig{MinKbps: max(200, info.Kbps/4), MaxKbps: info.Kbps}, info.Kbps)
+	p.rate = newRate(h.stream.Info().Kbps)
 	api, err := p.newAPI()
 	if err != nil {
 		return nil, err
@@ -101,9 +106,74 @@ func newPeer(h *Hub, id, call string) (*Peer, error) {
 		_ = p.pc.Close()
 		return nil, err
 	}
+	p.pc.OnDataChannel(func(d *webrtc.DataChannel) {
+		d.OnMessage(func(m webrtc.DataChannelMessage) {
+			if m.IsString && len(m.Data) < 16 {
+				p.onView(string(m.Data))
+			}
+		})
+	})
 	p.pc.OnICECandidate(p.onCandidate)
 	p.pc.OnConnectionStateChange(p.onState)
 	return p, nil
+}
+
+// minRate é o piso da conta de banda: abaixo dele nem a versão leve ajuda.
+const minRate = 200
+
+func newRate(kbps int) *RateController {
+	return NewRateController(RateConfig{MinKbps: minRate, MaxKbps: kbps}, kbps)
+}
+
+// restart recomeça a conta depois de uma troca de qualidade.
+func (p *Peer) restart() {
+	p.mu.Lock()
+	p.rate = newRate(p.hub.stream.Info().Kbps)
+	p.needKey = true
+	p.mu.Unlock()
+}
+
+// O que quem assiste conta sobre o quadro dela, pelo canal de dados.
+const (
+	viewBig  = "grande"
+	viewMini = "mini"
+	viewNone = "nada"
+)
+
+func (p *Peer) onView(v string) {
+	if v != viewBig && v != viewMini && v != viewNone {
+		return
+	}
+	p.mu.Lock()
+	p.view = v
+	p.mu.Unlock()
+}
+
+// step escolhe a versão desta pessoa e quanto ela pode pesar. on falso: não recebe vídeo agora.
+func (p *Peer) step(now time.Time, full [len(allTiers)]media.Layer) (tier media.Tier, kbps int, on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.connected || p.view == viewNone {
+		return p.tier, 0, false
+	}
+	hasLow := full[media.Low].Kbps > 0
+	loss := p.loss
+	if p.estimator != nil {
+		kbps = p.rate.Step(now, p.estimator.GetTargetBitrate(), loss).Kbps
+	}
+	switch {
+	case !hasLow || p.id == Preview:
+		tier = media.Main
+	case p.view == viewMini:
+		tier = media.Low
+	case p.estimator != nil:
+		tier = p.choice.step(now, kbps, full[media.Main].MinKbps, full[media.Low].Kbps, loss)
+	}
+	if tier != p.tier {
+		p.tier, p.needKey = tier, true
+		p.hub.keyframes[tier].Request()
+	}
+	return tier, kbps, true
 }
 
 func (p *Peer) newAPI() (*webrtc.API, error) {
@@ -235,8 +305,9 @@ func (p *Peer) onState(s webrtc.PeerConnectionState) {
 		p.mu.Lock()
 		first := !p.everUp
 		p.connected, p.everUp, p.needKey = true, true, true
+		tier := p.tier
 		p.mu.Unlock()
-		p.hub.keyframes.Request()
+		p.hub.keyframes[tier].Request()
 		e := Event{Kind: KindState, State: "connected", Path: p.path()}
 		if first {
 			e.After = time.Since(p.asked)
@@ -267,7 +338,7 @@ func (p *Peer) close(state string) {
 // pushVideo nunca espera: quem tem internet lenta não atrasa os outros.
 func (p *Peer) pushVideo(f media.EncodedFrame) {
 	p.mu.Lock()
-	if !p.connected || (p.needKey && !f.Keyframe) {
+	if !p.connected || f.Tier != p.tier || p.view == viewNone || (p.needKey && !f.Keyframe) {
 		p.mu.Unlock()
 		return
 	}
@@ -290,7 +361,7 @@ func (p *Peer) pushVideo(f media.EncodedFrame) {
 	p.dropped++
 	p.needKey = true
 	p.mu.Unlock()
-	p.hub.keyframes.Request()
+	p.hub.keyframes[f.Tier].Request()
 }
 
 func (p *Peer) pushAudio(f media.EncodedFrame) {
@@ -354,7 +425,10 @@ func (p *Peer) readRTCP(s *webrtc.RTPSender, video bool) {
 		for _, pkt := range pkts {
 			switch pkt := pkt.(type) {
 			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
-				p.hub.keyframes.Request()
+				p.mu.Lock()
+				tier := p.tier
+				p.mu.Unlock()
+				p.hub.keyframes[tier].Request()
 			case *rtcp.ReceiverReport:
 				for _, r := range pkt.Reports {
 					p.mu.Lock()
@@ -364,16 +438,6 @@ func (p *Peer) readRTCP(s *webrtc.RTPSender, video bool) {
 			}
 		}
 	}
-}
-
-// stepRate diz quanto o vídeo pode pesar para esta pessoa. Falso enquanto ela não está conectada.
-func (p *Peer) stepRate(now time.Time) (int, bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if !p.connected || p.estimator == nil {
-		return 0, false
-	}
-	return p.rate.Step(now, p.estimator.GetTargetBitrate(), p.loss).Kbps, true
 }
 
 func (p *Peer) stats() PeerStats {
@@ -386,7 +450,7 @@ func (p *Peer) stats() PeerStats {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
-	out := PeerStats{Peer: p.id, Connected: p.connected, Loss: p.loss, RTTms: rtt, Dropped: p.dropped, Path: path}
+	out := PeerStats{Peer: p.id, Connected: p.connected, Loss: p.loss, RTTms: rtt, Dropped: p.dropped, Light: p.tier == media.Low, Path: path}
 	if ms := now.Sub(p.lastStats).Milliseconds(); ms > 0 {
 		out.SentKbps = int(int64(p.bytes-p.lastBytes) * 8 / ms)
 	}

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Package send manda uma transmissão para várias pessoas, direto do computador de quem
-// transmite para o de cada uma. O vídeo é codificado uma vez só: aqui ele é copiado.
+// transmite para o de cada uma. O vídeo é codificado uma vez por versão em uso (a principal e, se
+// alguém precisar, uma leve): aqui ele é copiado.
 package send
 
 import (
@@ -25,6 +26,8 @@ type Config struct {
 	Setting func(*webrtc.SettingEngine)
 	// GiveUp é quanto esperar por uma conexão antes de desistir dela.
 	GiveUp time.Duration
+	// UploadKbps é o limite de envio escolhido pela pessoa, somando todos. Zero: sem limite.
+	UploadKbps int
 }
 
 // Event é um aviso sobre uma pessoa que assiste.
@@ -63,16 +66,20 @@ var opusSilence = []byte{0xf8, 0xff, 0xfe}
 // conta como pessoa assistindo nem decide o peso do vídeo.
 const Preview = "eu"
 
+var allTiers = [...]media.Tier{media.Main, media.Low}
+
 // Hub distribui uma transmissão.
 type Hub struct {
 	cfg       Config
 	stream    media.Stream
-	keyframes *media.Keyframes
+	keyframes [len(allTiers)]*media.Keyframes
 
 	mu     sync.Mutex
 	peers  map[string]*Peer
 	closed bool
-	kbps   int
+	upload int
+	kbps   [len(allTiers)]int
+	active [len(allTiers)]bool
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -90,12 +97,16 @@ func NewHub(cfg Config, stream media.Stream) *Hub {
 		cfg.GiveUp = 30 * time.Second
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Hub{cfg: cfg, stream: stream, peers: map[string]*Peer{}, kbps: stream.Info().Kbps, cancel: cancel}
-	h.keyframes = media.NewKeyframes(keyframeGap, func() {
-		if err := stream.RequestKeyframe(); err != nil {
-			cfg.Log.Warn("pedir quadro completo", "err", err)
-		}
-	})
+	h := &Hub{cfg: cfg, stream: stream, peers: map[string]*Peer{}, upload: cfg.UploadKbps, cancel: cancel}
+	h.active[media.Main] = true
+	for _, t := range allTiers {
+		h.kbps[t] = stream.Layer(t).Kbps
+		h.keyframes[t] = media.NewKeyframes(keyframeGap, func() {
+			if err := stream.RequestKeyframe(t); err != nil {
+				cfg.Log.Warn("pedir quadro completo", "err", err)
+			}
+		})
+	}
 	h.wg.Add(2)
 	go h.pumpVideo(ctx)
 	go h.controlRate(ctx)
@@ -155,48 +166,109 @@ func (h *Hub) pumpAudio(ctx context.Context) {
 	}
 }
 
-// controlRate ajusta o peso do vídeo ao que a internet aguenta. Há um vídeo só para todos, então
-// vale a pessoa com menos folga.
+// controlRate decide, dez vezes por segundo, quem recebe qual versão e quanto cada uma pesa.
 func (h *Hub) controlRate(ctx context.Context) {
 	defer h.wg.Done()
-	full := h.stream.Info().Kbps
-	current := full
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		select {
 		case now := <-tick.C:
-			want := full
-			for _, p := range h.list() {
-				if p.id == Preview {
-					continue
-				}
-				if kbps, ok := p.stepRate(now); ok {
-					want = min(want, kbps)
-				}
-			}
-			if want == current {
-				continue
-			}
-			h.cfg.Log.Info("peso do vídeo", "de", current, "para", want)
-			current = want
-			h.mu.Lock()
-			h.kbps = want
-			h.mu.Unlock()
-			if err := h.stream.SetBitrate(want); err != nil {
-				h.cfg.Log.Warn("mudar o peso do vídeo", "err", err)
-			}
+			h.balance(now)
 		case <-ctx.Done():
 			return
 		}
 	}
 }
 
-// Kbps é o peso atual do vídeo.
+func (h *Hub) balance(now time.Time) {
+	full := [len(allTiers)]media.Layer{}
+	for _, t := range allTiers {
+		full[t] = h.stream.Layer(t)
+	}
+	if full[media.Main].Kbps == 0 {
+		return // Trocando de qualidade.
+	}
+	want := [len(allTiers)]int{full[media.Main].Kbps, full[media.Low].Kbps}
+	used := [len(allTiers)]bool{}
+	people := [len(allTiers)]int{}
+	for _, p := range h.list() {
+		tier, kbps, on := p.step(now, full)
+		if !on {
+			continue
+		}
+		used[tier] = true
+		if p.id == Preview {
+			continue
+		}
+		people[tier]++
+		if kbps > 0 {
+			// Um vídeo por versão: vale a pessoa com menos folga entre as que recebem aquela versão.
+			want[tier] = min(want[tier], max(kbps, full[tier].MinKbps))
+		}
+	}
+	h.mu.Lock()
+	limit := h.upload
+	h.mu.Unlock()
+	if n := people[media.Main]*want[media.Main] + people[media.Low]*want[media.Low]; limit > 0 && n > limit {
+		// O limite de envio é da pessoa: encolhe a principal primeiro.
+		left := limit - people[media.Low]*want[media.Low]
+		if people[media.Main] > 0 {
+			want[media.Main] = max(full[media.Main].MinKbps/2, left/people[media.Main])
+		}
+	}
+	// Sem ninguém, a principal continua pronta: quem entra vê a imagem na hora.
+	if !used[media.Low] {
+		used[media.Main] = true
+	}
+	for _, t := range allTiers {
+		h.mu.Lock()
+		turned, changed := h.active[t] != used[t], h.kbps[t] != want[t] && want[t] > 0
+		h.active[t] = used[t]
+		if changed {
+			h.kbps[t] = want[t]
+		}
+		h.mu.Unlock()
+		if turned {
+			h.cfg.Log.Info("versão do vídeo", "qual", t, "ligada", used[t])
+			h.stream.SetActive(t, used[t])
+			if used[t] {
+				h.keyframes[t].Request()
+			}
+		}
+		if changed {
+			h.cfg.Log.Debug("peso do vídeo", "versão", t, "kbps", want[t])
+			if err := h.stream.SetBitrate(t, want[t]); err != nil {
+				h.cfg.Log.Warn("mudar o peso do vídeo", "err", err)
+			}
+		}
+	}
+}
+
+// Reset recomeça as contas depois de uma troca de qualidade.
+func (h *Hub) Reset() {
+	h.mu.Lock()
+	for _, t := range allTiers {
+		h.kbps[t] = h.stream.Layer(t).Kbps
+	}
+	h.mu.Unlock()
+	for _, p := range h.list() {
+		p.restart()
+	}
+}
+
+// SetUpload muda o limite de envio, em kbps. Zero: sem limite.
+func (h *Hub) SetUpload(kbps int) {
+	h.mu.Lock()
+	h.upload = kbps
+	h.mu.Unlock()
+}
+
+// Kbps é o peso atual da versão principal.
 func (h *Hub) Kbps() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.kbps
+	return h.kbps[media.Main]
 }
 
 func (h *Hub) list() []*Peer {

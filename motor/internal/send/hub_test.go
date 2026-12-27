@@ -180,8 +180,10 @@ type quietStream struct {
 func (s *quietStream) Info() media.Info                 { return media.Info{Kbps: 1000} }
 func (s *quietStream) Video() <-chan media.EncodedFrame { return s.video }
 func (s *quietStream) Audio() <-chan media.EncodedFrame { return nil }
-func (s *quietStream) SetBitrate(int) error             { return nil }
-func (s *quietStream) RequestKeyframe() error           { s.keys.Add(1); return nil }
+func (s *quietStream) Layer(media.Tier) media.Layer     { return media.Layer{Kbps: 1000, MinKbps: 300} }
+func (s *quietStream) SetActive(media.Tier, bool)       {}
+func (s *quietStream) SetBitrate(media.Tier, int) error { return nil }
+func (s *quietStream) RequestKeyframe(media.Tier) error { s.keys.Add(1); return nil }
 func (s *quietStream) Err() <-chan error                { return nil }
 func (s *quietStream) Stop() error                      { return nil }
 

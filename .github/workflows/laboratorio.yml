@@ -11,6 +11,19 @@ concurrency:
 env:
   GST: 1.28.9
 jobs:
+  som:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
+      - name: Placa de som virtual
+        uses: LABSN/sound-ci-helpers@v1
+      - name: Som por programa
+        working-directory: motor
+        env: { CGO_ENABLED: '0' }
+        run: go test ./internal/audio -v -count=1
   explorar:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -43,6 +56,13 @@ jobs:
           for e in mfh264enc amfh264enc qsvh264enc nvd3d11h264enc nvh264enc d3d11compositor d3d11testsrc; do echo "== $e"; gst-inspect-1.0 $e | sed -n '/Element Properties/,$p' | grep -E '^  [a-z][a-z0-9-]+ +:' ; done
           gst-inspect-1.0 d3d11compositor | sed -n '/Pad Properties/,/Element/p' | grep -E '^ +[a-z][a-z-]+ +:'
           for p in nvcodec amfcodec qsv mediafoundation d3d11 x264 openh264 wasapi2; do f=$(ls $R/lib/gstreamer-1.0/gst$p.dll) && ls -la $f; done
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
+      - name: Compilar com o GStreamer
+        run: |
+          export PATH="/c/gst/bin:$PATH" PKG_CONFIG_PATH='C:\gst\lib\pkgconfig' CGO_ENABLED=1
+          which pkg-config gcc; pkg-config --cflags --libs gstreamer-1.0 || true
+          cd motor && time go build -o bin/ghostseat-motor.exe ./cmd/motor && ls -la bin && go test ./internal/media -v -run 'Codifica|Leve' 2>&1 | tail -60
       - name: Capturar
         run: |
           R=$(dirname "$(dirname "$(find /c/gst -name gst-inspect-1.0.exe | head -1)")"); export PATH="$R/bin:$PATH"

@@ -251,7 +251,17 @@ func soundSource(c *audio.Capture) (string, func(gst.Pipeline)) {
 			if _, err := io.ReadFull(c.PCM(), chunk); err != nil {
 				return
 			}
-			if src.PushBuffer(gst.NewBufferFromBytes(append([]byte(nil), chunk...))) != gst.FlowOK {
+			buf := gst.NewBufferAllocate(nil, uint(len(chunk)), nil)
+			if buf == nil {
+				return
+			}
+			m, ok := buf.Map(gst.MapWrite)
+			if !ok {
+				return
+			}
+			_, err := m.WriteAt(chunk, 0)
+			m.Unmap()
+			if err != nil || src.PushBuffer(buf) != gst.FlowOK {
 				return
 			}
 		}
