@@ -6,7 +6,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const linux = process.platform === 'linux';
@@ -43,17 +43,21 @@ function windows() {
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'ghostseat-discord-'));
-writeFileSync(join(dir, 'package.json'), '{"name":"discord","main":"m.js"}');
-writeFileSync(join(dir, 'm.js'), `const { app, BrowserWindow } = require('electron');
+/** Uma janela vazia que o sistema reconhece como sendo do Discord. */
+function fakeDiscord() {
+  if (linux) {
+    writeFileSync(join(dir, 'package.json'), '{"name":"discord","main":"m.js"}');
+    writeFileSync(join(dir, 'm.js'), `const { app, BrowserWindow } = require('electron');
 app.setName('discord'); app.setDesktopName?.('discord.desktop');
 app.whenReady().then(() => new BrowserWindow({ width: 1100, height: 700, title: 'Discord' }).loadURL('data:text/html,<title>Discord</title>'));`);
-let electron = createRequire(join(root, 'app/package.json'))('electron');
-if (!linux) {
+    return spawn(createRequire(join(root, 'app/package.json'))('electron'), [dir, `--ozone-platform=${process.env.OZONE}`, '--no-sandbox', '--mute-audio', `--user-data-dir=${join(dir, 'perfil')}`], { stdio: 'ignore' });
+  }
   // No Windows o que conta é o nome do programa.
-  copyFileSync(electron, join(dirname(electron), 'Discord.exe'));
-  electron = join(dirname(electron), 'Discord.exe');
+  const exe = join(dir, 'Discord.exe');
+  copyFileSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), exe);
+  return spawn(exe, ['-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = 'Discord'; $f.StartPosition = 'Manual'; $f.Location = '60,40'; $f.Size = '900,600'; [Windows.Forms.Application]::Run($f)"], { stdio: 'ignore' });
 }
-const discord = spawn(electron, [dir, ...(linux ? [`--ozone-platform=${process.env.OZONE}`] : []), '--no-sandbox', '--mute-audio', `--user-data-dir=${join(dir, 'perfil')}`], { stdio: 'ignore' });
+const discord = fakeDiscord();
 const server = await new Server(7825).start();
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, esperado ${b}`);
 
@@ -73,6 +77,7 @@ try {
     const mine = async () => (linux ? windows().find((w) => /ghostseat/i.test(w.name ?? '')) : { bare: true, ...(await ana.bounds()) });
     const chat = async () => {
       if (linux) return windows().find((w) => /discord/i.test(w.name ?? ''));
+      await ana.waitForTimeout(5000); // O PowerShell demora a abrir a janela.
       const a = await ana.evaluate(() => new Promise((r) => {
         const off = window.ghostseat.engine.listen((m) => m.ev === 'float' && (off(), r(m.float)));
         window.ghostseat.engine.start().then(() => window.ghostseat.engine.send({ op: 'float', float: { on: true } }));
@@ -145,5 +150,5 @@ try {
   }, server);
 } finally {
   discord.kill();
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 }
