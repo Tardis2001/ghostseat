@@ -1,21 +1,26 @@
-# Segredos e dados pessoais: nunca entram no repositório
+# Secrets and personal data: they never enter the repository
 .env
 .env.*
 !.env.example
 *.pem
 *.key
 docs/privado/
+docs/private/
 testes/registros/
+tests/output/
 capturas/
 
-# Gerados
+# Generated
 node_modules/
 .dados/
 dist/
 build/
 motor/bin/
 motor/pacote/
+engine/bin/
+engine/bundle/
 .ferramentas/
 *.log
 app/servidor.json
+app/server.json
 .flatpak-test/
