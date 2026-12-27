@@ -67,7 +67,7 @@ func TestCodificaDeVerdade(t *testing.T) {
 					}
 					if frames == info.FPS {
 						asked = time.Now()
-						if err := s.RequestKeyframe(); err != nil {
+						if err := s.RequestKeyframe(Main); err != nil {
 							t.Error(err)
 						}
 					}
@@ -85,7 +85,7 @@ func TestCodificaDeVerdade(t *testing.T) {
 			if answered.IsZero() || answered.Sub(asked) > 300*time.Millisecond {
 				t.Error("pedido de quadro completo não atendido a tempo")
 			}
-			if err := s.SetBitrate(q.Kbps / 2); err != nil {
+			if err := s.SetBitrate(Main, q.Kbps/2); err != nil {
 				t.Error(err)
 			}
 			stop := time.Now()
@@ -96,5 +96,65 @@ func TestCodificaDeVerdade(t *testing.T) {
 				t.Errorf("demorou %v para parar", d)
 			}
 		})
+	}
+}
+
+// count recebe quadros por um tempo e separa por versão.
+func count(t *testing.T, s Screen, d time.Duration) (n [tiers]int, keys [tiers]int) {
+	t.Helper()
+	for end := time.After(d); ; {
+		select {
+		case f := <-s.Video():
+			n[f.Tier]++
+			if f.Keyframe {
+				keys[f.Tier]++
+			}
+		case err := <-s.Err():
+			t.Fatal(err)
+		case <-end:
+			return n, keys
+		}
+	}
+}
+
+func TestVersaoLeveETrocaDeQualidade(t *testing.T) {
+	if len(AvailableEncoders()) == 0 {
+		t.Skip("sem codificador H.264 neste computador")
+	}
+	s, err := StartScreen(context.Background(), ScreenOptions{Kind: SourceScreen, Quality: Qualities["1080p60"], Pattern: "smpte"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Stop() }()
+	count(t, s, 500*time.Millisecond)
+	if n, _ := count(t, s, time.Second); n[Low] != 0 || n[Main] < s.Info().FPS*8/10 {
+		t.Errorf("sem ninguém na leve: %v", n)
+	}
+	s.SetActive(Low, true)
+	if n, keys := count(t, s, 1500*time.Millisecond); n[Low] < 30 || keys[Low] == 0 || n[Main] < s.Info().FPS {
+		t.Errorf("com a leve ligada: %v, completos %v", n, keys)
+	}
+	s.SetActive(Main, false)
+	count(t, s, 300*time.Millisecond)
+	if n, _ := count(t, s, time.Second); n[Main] != 0 || n[Low] < 20 {
+		t.Errorf("só a leve: %v", n)
+	}
+	s.SetActive(Main, true)
+	if err := s.RequestKeyframe(Main); err != nil {
+		t.Error(err)
+	}
+	if _, keys := count(t, s, 500*time.Millisecond); keys[Main] == 0 {
+		t.Error("a principal voltou sem um quadro completo")
+	}
+	begin := time.Now()
+	if err := s.SetQuality(Qualities["480p30"]); err != nil {
+		t.Fatal(err)
+	}
+	took := time.Since(begin)
+	n, keys := count(t, s, time.Second)
+	info := s.Info()
+	t.Logf("troca em %v, agora %dx%d@%d, %v", took.Round(time.Millisecond), info.Width, info.Height, info.FPS, n)
+	if info.Height != 480 || info.FPS != 30 || n[Main] < 22 || keys[Main] == 0 {
+		t.Errorf("depois da troca: %+v %v %v", info, n, keys)
 	}
 }

@@ -27,6 +27,11 @@ type ScreenOptions struct {
 	Self int
 	// Software força o codificador do processador.
 	Software bool
+	// Window e Monitor vêm da lista do aplicativo no Windows. No Linux quem pergunta é o sistema.
+	Window  uint64
+	Monitor Rect
+	// Title é o nome do que foi escolhido nessa lista.
+	Title string
 	// Pattern troca a tela por uma imagem de teste (testes e medições).
 	Pattern string
 	Log     *slog.Logger
@@ -43,6 +48,8 @@ type Screen interface {
 	Label() string
 	// SetAllowCalls deixa ou não entrar o som do navegador que está em chamada.
 	SetAllowCalls(bool)
+	// SetQuality muda a qualidade no meio da transmissão, sem reconectar ninguém.
+	SetQuality(Layer) error
 	// SafePreview diz se quem transmite pode ver a prévia sem o efeito de espelho dentro de espelho:
 	// é uma janela, ou a janela do aplicativo não aparece na captura.
 	SafePreview() bool

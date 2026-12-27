@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
-      run: { shell: bash }
+      run: { shell: 'bash --noprofile --norc -e {0}' }
     steps:
       - uses: actions/checkout@v7
       - name: Guardar o GStreamer
@@ -33,14 +33,16 @@ jobs:
           curl -sSfL -O https://gstreamer.freedesktop.org/data/pkg/windows/$GST/msvc/$f.sha256sum
           sha256sum -c $f.sha256sum
           MSYS_NO_PATHCONV=1 ./$f /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /TYPE=full '/DIR=C:\gst' || echo "saida $?"
-          ls /c/gst; find /c/gst -maxdepth 3 | head -40
+          ls /c/gst/bin | grep -iE 'pkg|gst-inspect'
       - name: Olhar
         run: |
           R=$(dirname "$(dirname "$(find /c/gst -name gst-inspect-1.0.exe | head -1)")"); echo "raiz $R"; export PATH="$R/bin:$PATH"
           du -sh $R; ls $R/lib/gstreamer-1.0 | wc -l; ls $R/lib/pkgconfig | grep -E 'gstreamer-(1|app|video)' 
           for e in d3d11screencapturesrc d3d11compositor d3d11testsrc d3d11convert d3d11download d3d11upload nvd3d11h264enc nvh264enc amfh264enc qsvh264enc mfh264enc x264enc openh264enc wasapi2src opusenc h264parse proxysrc; do printf "$e: "; gst-inspect-1.0 --exists $e && echo sim || echo nao; done
           gst-inspect-1.0 d3d11screencapturesrc | sed -n '/Element Properties/,$p' | head -90
-          gst-inspect-1.0 mfh264enc | sed -n '/Element Properties/,$p' | grep -E '^  [a-z]' 
+          for e in mfh264enc amfh264enc qsvh264enc nvd3d11h264enc nvh264enc d3d11compositor d3d11testsrc; do echo "== $e"; gst-inspect-1.0 $e | sed -n '/Element Properties/,$p' | grep -E '^  [a-z][a-z0-9-]+ +:' ; done
+          gst-inspect-1.0 d3d11compositor | sed -n '/Pad Properties/,/Element/p' | grep -E '^ +[a-z][a-z-]+ +:'
+          for p in nvcodec amfcodec qsv mediafoundation d3d11 x264 openh264 wasapi2; do f=$(ls $R/lib/gstreamer-1.0/gst$p.dll) && ls -la $f; done
       - name: Capturar
         run: |
           R=$(dirname "$(dirname "$(find /c/gst -name gst-inspect-1.0.exe | head -1)")"); export PATH="$R/bin:$PATH"

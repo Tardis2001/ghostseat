@@ -91,12 +91,23 @@ func (c *Clip) Info() Info {
 func (c *Clip) Video() <-chan EncodedFrame { return c.video }
 func (c *Clip) Audio() <-chan EncodedFrame { return c.audio }
 
+// Layer: o vídeo de teste só tem a versão principal.
+func (c *Clip) Layer(t Tier) Layer {
+	if t != Main {
+		return Layer{}
+	}
+	return Layer{Width: 1280, Height: 720, FPS: clipFPS, Kbps: 4000, MinKbps: 4000}
+}
+
+// SetActive não faz nada: o vídeo de teste toca sempre.
+func (c *Clip) SetActive(Tier, bool) {}
+
 // SetBitrate não faz nada: o vídeo de teste já está pronto.
-func (c *Clip) SetBitrate(int) error { return nil }
+func (c *Clip) SetBitrate(Tier, int) error { return nil }
 
 // RequestKeyframe não faz nada: o vídeo de teste tem um quadro completo a cada segundo.
-func (c *Clip) RequestKeyframe() error { return nil }
-func (c *Clip) Err() <-chan error      { return c.errs }
+func (c *Clip) RequestKeyframe(Tier) error { return nil }
+func (c *Clip) Err() <-chan error          { return c.errs }
 
 func (c *Clip) Stop() error {
 	c.once.Do(func() { close(c.done) })

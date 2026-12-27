@@ -41,20 +41,29 @@ func TestFitRect(t *testing.T) {
 	}
 }
 
-func TestOrdemDosCodificadores(t *testing.T) {
-	has := func(names ...string) func(string) bool {
-		return func(n string) bool { return slices.Contains(names, n) }
+func TestJeitosDeCodificar(t *testing.T) {
+	has := func(missing ...string) func(string) bool {
+		return func(n string) bool { return !slices.Contains(missing, n) }
 	}
-	if got := Encoders(has("x264enc", "vah264enc")); !slices.Equal(got, []Encoder{EncoderVA, EncoderX264}) {
+	got := attempts([]Encoder{EncoderVA, EncoderX264}, pathGL, has())
+	want := []attempt{{EncoderVA, pathGL}, {EncoderX264, pathGL}, {EncoderVA, pathCPU}, {EncoderX264, pathCPU}}
+	if !slices.Equal(got, want) {
 		t.Errorf("%v", got)
 	}
-	if got := Encoders(has()); got != nil {
-		t.Errorf("%v", got)
+	if got := attempts([]Encoder{EncoderVA}, pathGL, has("vapostproc")); !slices.Equal(got, []attempt{{EncoderVA, pathCPU}}) {
+		t.Errorf("sem vapostproc: %v", got)
 	}
-	for _, e := range encoderOrder {
-		d, err := encodePipeline(e.Hardware(), Qualities["720p60"], e)
-		if err != nil || !strings.Contains(d, elements[e]) || strings.Contains(d, "%!") {
-			t.Errorf("%s: %v %s", e, err, d)
+	main := Qualities["1080p60"]
+	low := lowOf(main)
+	if low.Height != 480 || low.FPS != 30 || low.Width != 848 {
+		t.Errorf("versão leve: %+v", low)
+	}
+	for _, p := range []path{pathGL, pathD3D, pathCPU} {
+		for e := range elements {
+			d, err := encodePipeline(attempt{e, p}, [tiers]Layer{Main: main, Low: low})
+			if err != nil || strings.Count(d, elements[e]+" ") != 2 || strings.Contains(d, "%!") {
+				t.Errorf("%s %s: %v %s", p, e, err, d)
+			}
 		}
 	}
 }

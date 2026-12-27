@@ -8,6 +8,7 @@ import "time"
 
 // EncodedFrame é um quadro de vídeo em H.264 (Annex B) ou um pacote de som em Opus.
 type EncodedFrame struct {
+	Tier     Tier
 	Data     []byte
 	Keyframe bool
 	PTS      time.Duration
@@ -33,9 +34,13 @@ type Stream interface {
 	Video() <-chan EncodedFrame
 	// Audio é nil quando a transmissão não tem som.
 	Audio() <-chan EncodedFrame
-	SetBitrate(kbps int) error
+	// Layer descreve uma versão do vídeo. Kbps zero: esta transmissão não tem essa versão.
+	Layer(Tier) Layer
+	// SetActive liga ou desliga uma versão. Desligada, ela não gasta nada.
+	SetActive(t Tier, on bool)
+	SetBitrate(t Tier, kbps int) error
 	// RequestKeyframe pede um quadro completo agora (alguém entrou ou perdeu pacotes).
-	RequestKeyframe() error
+	RequestKeyframe(Tier) error
 	// Err avisa uma vez se a captura morreu.
 	Err() <-chan error
 	Stop() error
