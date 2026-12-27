@@ -38,10 +38,13 @@ function systemCpu() {
   return before && now.all > before.all ? ((now.busy - before.busy) / (now.all - before.all)) * 100 : 0;
 }
 
+/** Só nos testes: finge um computador mais fraco, somando este gasto de processador. */
+const pretend = Number(process.env.GHOSTSEAT_GASTO_DE_TESTE) || 0;
+
 export function readUsage(metrics) {
   return {
     app: {
-      cpu: metrics.reduce((n, m) => n + m.cpu.percentCPUUsage, 0),
+      cpu: metrics.reduce((n, m) => n + m.cpu.percentCPUUsage, pretend),
       memMB: Math.round(metrics.reduce((n, m) => n + memoryMB(m), 0)),
     },
     system: { cpu: systemCpu(), freeMemMB: Math.round(freeMemory()) },
