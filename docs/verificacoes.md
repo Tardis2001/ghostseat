@@ -49,6 +49,8 @@ O dono usou o aplicativo no Linux, com participantes de teste no mesmo PC. Não 
   "discord": abre no canto certo, fica por cima, muda de tamanho, volta ao lugar de antes e lembra onde a
   pessoa a deixou. Em outros ambientes Wayland, um programa não pode se mover nem ficar por cima: a janela só
   encolhe, e um aviso diz como fixar pelo menu da barra dela.
+- **Janelinha no Windows.** O mesmo teste passou numa máquina do GitHub, com um programa vazio chamado
+  `Discord.exe`. Lá ela mantém a barra de título, que serve para arrastar e mudar o tamanho.
 - **É a mesma janela do aplicativo**, menor. Por isso, onde ele já ficava de fora da própria transmissão, a
   janelinha também fica.
 - **Código curto.** São 28 caracteres possíveis em 6 lugares: 480 milhões de códigos. Errar tem limite de 8 por

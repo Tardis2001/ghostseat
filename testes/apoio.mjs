@@ -50,7 +50,8 @@ export async function openApp(name, { server, args = [], size, env = {} }) {
   closers.push(() => a.evaluate(({ app }) => app.exit(0)).catch(() => {}));
   const page = listen(await a.firstWindow(), name);
   if (size) await a.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), size);
-  page.pid = a.process().pid;
+  // No Windows, a.process() é um intermediário: o número certo é o que o próprio aplicativo diz.
+  page.pid = await a.evaluate(() => process.pid);
   /** Onde a janela está, segundo o próprio aplicativo. No Wayland ele não sabe. */
   page.bounds = () => a.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];

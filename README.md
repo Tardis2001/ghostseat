@@ -61,6 +61,7 @@ node configuracoes.mjs    # limites e redução automática
 node sala.mjs             # quadros, ordem, troca de fonte, sons e fechar pelo sistema
 node esconder.mjs         # a imagem volta inteira depois de escondida
 node janelinha.mjs        # a janelinha por cima do Discord (no Linux, num KDE à parte e invisível)
+node queda.mjs            # o aplicativo morre no meio da transmissão
 node sem-som.mjs          # o aviso quando o som não pode começar (só no Linux)
 node sincronia.mjs        # o atraso do som e da imagem, com um clarão e um bipe (só no Linux)
 node chamada.mjs          # um navegador em chamada fica de fora (só no Linux)

@@ -86,6 +86,7 @@ jobs:
           node testes/sala.mjs
           node testes/esconder.mjs
           node testes/janelinha.mjs
+          node testes/queda.mjs
 
   publicar:
     needs: provar
