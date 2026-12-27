@@ -1,0 +1,136 @@
+import { app, BrowserWindow, ipcMain, protocol, session, shell } from 'electron';
+import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Engine } from './engine.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const packed = app.isPackaged;
+const web = packed ? join(process.resourcesPath, 'web') : join(here, '..', 'web');
+const { BRAND } = await import(new URL(`file://${join(web, 'js', 'brand.mjs')}`));
+
+const ORIGIN = 'app://ghostseat';
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.mjs': 'text/javascript', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
+
+/** Endereço do ponto de encontro: do ambiente, ou do arquivo posto pelo gerador do instalador. */
+function serverAddress() {
+  const file = packed ? join(process.resourcesPath, 'servidor.json') : join(here, 'servidor.json');
+  const from = process.env.GHOSTSEAT_SERVIDOR || (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).url : '');
+  const url = new URL(from || 'http://localhost:7800');
+  if (url.protocol !== 'https:' && url.hostname !== 'localhost') throw new Error('o ponto de encontro precisa de https');
+  return url.origin;
+}
+const config = { server: serverAddress(), platform: process.platform, version: app.getVersion() };
+
+app.setName(BRAND.name);
+if (process.env.GHOSTSEAT_PERFIL) app.setPath('userData', resolve(process.env.GHOSTSEAT_PERFIL));
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
+// Na mesma casa, os dois computadores se acham pelo endereço local, sem depender de mDNS.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+
+let win = null;
+let link = null;
+let linkReady = false;
+const engine = new Engine((m) => win?.webContents.send('engine', m), packed ? [join(process.resourcesPath, 'motor')] : [join(here, '..', 'motor', 'bin')]);
+
+/** ghostseat://entrar?sala=<link>&nome=<nome> */
+function openLink(raw) {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== `${BRAND.scheme}:`) return;
+    link = { room: u.searchParams.get('sala') ?? '', name: (u.searchParams.get('nome') ?? '').slice(0, 24) };
+  } catch {
+    return;
+  }
+  if (win?.isMinimized()) win.restore();
+  win?.focus();
+  deliverLink();
+}
+
+function deliverLink() {
+  if (!link || !linkReady || !win) return;
+  win.webContents.send('link', link);
+  link = null;
+}
+
+const linkIn = (argv) => argv.find((a) => a.startsWith(`${BRAND.scheme}://`));
+
+// Uma janela só: abrir de novo, ou por um link, usa a que já está aberta.
+if (!process.env.GHOSTSEAT_PERFIL && !app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', (_e, argv) => {
+  const l = linkIn(argv);
+  if (l) openLink(l);
+  else win?.focus();
+});
+app.on('open-url', (_e, url) => openLink(url));
+
+async function serve(request) {
+  const url = new URL(request.url);
+  const path = normalize(join(web, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
+  if (url.host !== 'ghostseat' || !path.startsWith(web + sep) || !TYPES[extname(path)]) return new Response('', { status: 404 });
+  try {
+    return new Response(await readFile(path), {
+      headers: {
+        'content-type': `${TYPES[extname(path)]}; charset=utf-8`,
+        'cache-control': 'no-store',
+        'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: mediastream:; connect-src https: http://localhost:*; base-uri 'none'; form-action 'none'",
+      },
+    });
+  } catch {
+    return new Response('', { status: 404 });
+  }
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    title: BRAND.name,
+    width: 1180,
+    height: 760,
+    minWidth: 480,
+    minHeight: 420,
+    backgroundColor: '#101116',
+    autoHideMenuBar: true,
+    webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  });
+  win.removeMenu();
+  win.on('closed', () => {
+    win = null;
+    linkReady = false;
+  });
+  // As telas nunca saem do aplicativo. Um link para fora abre no navegador.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.on('did-start-navigation', (d) => d.isMainFrame && !d.isSameDocument && ((linkReady = false), engine.stop()));
+  if (process.env.GHOSTSEAT_DEPURAR) win.webContents.on('console-message', (d) => console.log(`[tela] ${d.message}`));
+  win.loadURL(`${ORIGIN}/`);
+}
+
+const ours = (e) => e.senderFrame?.url.startsWith(`${ORIGIN}/`);
+ipcMain.on('config', (e) => (e.returnValue = config));
+ipcMain.handle('engine:start', (e) => (ours(e) ? engine.start() : Promise.reject(new Error('origem'))));
+ipcMain.on('engine:send', (e, m) => ours(e) && engine.send(m));
+ipcMain.on('engine:stop', (e) => ours(e) && engine.stop());
+ipcMain.on('link:ready', (e) => {
+  if (!ours(e)) return;
+  linkReady = true;
+  deliverLink();
+});
+
+app.whenReady().then(() => {
+  protocol.handle('app', serve);
+  // Nada de microfone, notificações ou localização. A câmera entra na etapa 4.
+  const allowed = new Set(['fullscreen', 'clipboard-sanitized-write']);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
+  if (packed) app.setAsDefaultProtocolClient(BRAND.scheme);
+  const first = linkIn(process.argv);
+  if (first) openLink(first);
+  createWindow();
+});
+
+app.on('window-all-closed', () => app.quit());
+app.on('quit', () => engine.stop());

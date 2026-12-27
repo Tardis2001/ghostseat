@@ -1,0 +1,92 @@
+import { BRAND } from './brand.mjs';
+import { Session } from './session.mjs';
+import { errorText } from './ui/text.mjs';
+import { store, toast } from './ui/dom.mjs';
+import { homeView, joinView } from './ui/home.mjs';
+import { roomView } from './ui/room.mjs';
+
+const bridge = globalThis.ghostseat;
+const root = document.getElementById('app');
+const here = bridge ? bridge.server : location.origin;
+let view = null;
+let session = null;
+
+document.title = BRAND.name;
+
+/** Lê um link de sala, inteiro ou só o código. */
+export function parseLink(text) {
+  const s = String(text ?? '').trim();
+  const code = /(?:^|\/s\/)([a-z2-9]{4}-?[a-z2-9]{4}-?[a-z2-9]{4})(?:$|[/?#])/i.exec(s)?.[1];
+  if (!code) return null;
+  const room = code.toLowerCase().replace(/-/g, '').replace(/(.{4})(?=.)/g, '$1-');
+  let base = here;
+  if (/^https?:\/\//i.test(s)) {
+    const url = new URL(s);
+    if (url.protocol === 'https:' || url.hostname === 'localhost') base = url.origin;
+    else return null;
+  }
+  // A página só pode falar com o próprio endereço.
+  return { room, base: bridge ? base : here };
+}
+
+function show(next) {
+  view?.destroy?.();
+  view = next;
+  root.replaceChildren(next.el);
+}
+
+const client = bridge ? 'app' : 'web';
+const api = {
+  isApp: !!bridge,
+  parseLink,
+  async create(name, password) {
+    store.set('nome', name);
+    enter(await Session.create(here, { name, password, client }), here);
+  },
+  async join(target, name, password) {
+    store.set('nome', name);
+    enter(await Session.join(target.base, { room: target.room, name, password, client }), target.base);
+  },
+  home: (message) => {
+    if (!bridge) history.replaceState(null, '', '/');
+    show(homeView(api, { message }));
+  },
+  openRoom: (target) => {
+    if (!bridge) history.replaceState(null, '', `/s/${target.room}`);
+    show(joinView(api, target));
+  },
+};
+
+function enter(s) {
+  session = s;
+  if (!bridge) history.replaceState(null, '', `/s/${s.room}`);
+  s.addEventListener('ended', ({ detail }) => {
+    session = null;
+    api.home(errorText(detail));
+  });
+  show(roomView(api, s, () => {
+    session = null;
+    s.leave();
+    api.home();
+  }));
+  s.start();
+}
+
+addEventListener('pagehide', () => session?.leave());
+
+if (bridge) {
+  bridge.onLink((link) => {
+    const target = parseLink(link.room);
+    if (!target) return toast(errorText('link_invalido'));
+    const name = link.name || store.get('nome');
+    session?.leave();
+    session = null;
+    if (!name) return api.openRoom(target);
+    api.join(target, name).catch(() => api.openRoom(target));
+  });
+  api.home();
+} else {
+  const target = parseLink(location.href);
+  if (target) api.openRoom(target);
+  else api.home(location.pathname.startsWith('/s/') ? errorText('link_invalido') : '');
+}

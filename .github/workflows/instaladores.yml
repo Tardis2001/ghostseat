@@ -1,0 +1,60 @@
+name: Instaladores
+# Roda ao marcar uma versão (v0.1.0) e publica os arquivos nela. À mão, só gera e guarda.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gerar:
+    strategy:
+      matrix:
+        include:
+          - { sistema: ubuntu-latest, alvo: --linux, motor: ghostseat-motor, arquivo: Ghostseat-Linux.AppImage }
+          - { sistema: windows-latest, alvo: --win, motor: ghostseat-motor.exe, arquivo: Ghostseat-Setup.exe }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 25
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
+      - name: Motor
+        env: { CGO_ENABLED: '0' }
+        run: |
+          (cd motor && go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "bin/${{ matrix.motor }}" ./cmd/motor)
+          node scripts/licencas-motor.mjs
+      - name: Endereço do ponto de encontro
+        env: { SERVIDOR: '${{ secrets.GHOSTSEAT_SERVIDOR }}' }
+        run: |
+          test -n "$SERVIDOR" || { echo 'Falta o segredo GHOSTSEAT_SERVIDOR'; exit 1; }
+          node -e 'require("fs").writeFileSync("app/servidor.json", JSON.stringify({ url: process.env.SERVIDOR }))'
+      - name: Instalador
+        working-directory: app
+        run: |
+          npm ci
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"; fi
+          npm run instalador -- ${{ matrix.alvo }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.arquivo }}
+          path: app/dist/${{ matrix.arquivo }}
+          retention-days: 7
+          if-no-files-found: error
+  publicar:
+    needs: gerar
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { path: arquivos, merge-multiple: true }
+      - name: Publicar a versão
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "$GITHUB_REF_NAME" arquivos/* --title "Ghostseat ${GITHUB_REF_NAME#v}" --notes-file docs/novidades.md

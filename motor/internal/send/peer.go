@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// O controle de banda e o relógio dos quadros vêm do Openlive, helper/internal/rtc/publisher.go
+// (https://github.com/henriquefps/openlive).
+
+package send
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"sync"
+	"time"
+
+	"github.com/pion/interceptor"
+	"github.com/pion/interceptor/pkg/cc"
+	"github.com/pion/interceptor/pkg/gcc"
+	"github.com/pion/rtcp"
+	"github.com/pion/webrtc/v4"
+	pionmedia "github.com/pion/webrtc/v4/pkg/media"
+
+	"github.com/wycktor-dev/ghostseat/motor/internal/media"
+)
+
+const (
+	// videoQueue é quantos quadros podem esperar por pessoa: meio segundo a 60 fps. Passou
+	// disso, a fila é jogada fora e o vídeo recomeça num quadro completo, sem acumular atraso.
+	videoQueue = 30
+	audioQueue = 25
+	// answerWait é quanto a resposta espera pelos primeiros endereços, para irem juntos.
+	answerWait = 200 * time.Millisecond
+	streamID   = "ghostseat"
+)
+
+// Path é o caminho que a conexão escolheu. Não leva endereços, só o tipo deles.
+type Path struct {
+	Local  string `json:"local"`
+	Remote string `json:"remote"`
+	IPv6   bool   `json:"ipv6"`
+	// Direto na mesma rede, sem passar pela internet.
+	LAN bool `json:"lan"`
+}
+
+// PeerStats é um retrato do envio para uma pessoa.
+type PeerStats struct {
+	Peer         string  `json:"peer"`
+	Connected    bool    `json:"connected"`
+	SentKbps     int     `json:"sentKbps"`
+	EstimateKbps int     `json:"estimateKbps"`
+	Loss         float64 `json:"loss"`
+	RTTms        int     `json:"rttMs"`
+	Dropped      int     `json:"dropped"`
+	Path         *Path   `json:"path,omitempty"`
+}
+
+// Peer é a conexão com uma pessoa que assiste.
+type Peer struct {
+	hub      *Hub
+	id, call string
+	asked    time.Time
+	pc       *webrtc.PeerConnection
+	video    *webrtc.TrackLocalStaticSample
+	audio    *webrtc.TrackLocalStaticSample
+	videoIn  chan media.EncodedFrame
+	audioIn  chan media.EncodedFrame
+
+	mu        sync.Mutex
+	estimator cc.BandwidthEstimator
+	connected bool
+	everUp    bool
+	// needKey: o próximo quadro enviado tem de ser completo.
+	needKey   bool
+	dropped   int
+	bytes     int
+	lastBytes int
+	lastStats time.Time
+	loss      float64
+
+	done chan struct{}
+	once sync.Once
+}
+
+func newPeer(h *Hub, id, call string) (*Peer, error) {
+	p := &Peer{
+		hub: h, id: id, call: call, asked: time.Now(), needKey: true, lastStats: time.Now(),
+		videoIn: make(chan media.EncodedFrame, videoQueue),
+		audioIn: make(chan media.EncodedFrame, audioQueue),
+		done:    make(chan struct{}),
+	}
+	api, err := p.newAPI()
+	if err != nil {
+		return nil, err
+	}
+	if p.pc, err = api.NewPeerConnection(webrtc.Configuration{ICEServers: h.cfg.ICEServers, BundlePolicy: webrtc.BundlePolicyMaxBundle}); err != nil {
+		return nil, fmt.Errorf("criar conexão: %w", err)
+	}
+	if err := p.addTracks(); err != nil {
+		_ = p.pc.Close()
+		return nil, err
+	}
+	p.pc.OnICECandidate(p.onCandidate)
+	p.pc.OnConnectionStateChange(p.onState)
+	return p, nil
+}
+
+func (p *Peer) newAPI() (*webrtc.API, error) {
+	m := &webrtc.MediaEngine{}
+	if err := m.RegisterDefaultCodecs(); err != nil {
+		return nil, err
+	}
+	ir := &interceptor.Registry{}
+	target := p.hub.stream.Info().Kbps * 1000
+	controller, err := cc.NewInterceptor(func() (cc.BandwidthEstimator, error) {
+		return gcc.NewSendSideBWE(
+			gcc.SendSideBWEInitialBitrate(target),
+			gcc.SendSideBWEMinBitrate(200_000),
+			gcc.SendSideBWEMaxBitrate(max(target*2, 16_000_000)),
+			// Sem espaçar os pacotes: cada quadro sai assim que fica pronto.
+			gcc.SendSideBWEPacer(gcc.NewNoOpPacer()),
+		)
+	})
+	if err != nil {
+		return nil, err
+	}
+	controller.OnNewPeerConnection(func(_ string, e cc.BandwidthEstimator) {
+		p.mu.Lock()
+		p.estimator = e
+		p.mu.Unlock()
+	})
+	ir.Add(controller)
+	if err := webrtc.ConfigureTWCCHeaderExtensionSender(m, ir); err != nil {
+		return nil, err
+	}
+	if err := webrtc.RegisterDefaultInterceptors(m, ir); err != nil {
+		return nil, err
+	}
+	var se webrtc.SettingEngine
+	// Uma queda curta não derruba: a conexão volta sozinha se a rede voltar em 20 segundos.
+	se.SetICETimeouts(4*time.Second, 20*time.Second, 2*time.Second)
+	if p.hub.cfg.Setting != nil {
+		p.hub.cfg.Setting(&se)
+	}
+	return webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir), webrtc.WithSettingEngine(se)), nil
+}
+
+func (p *Peer) addTracks() error {
+	add := func(c webrtc.RTPCodecCapability, id string) (*webrtc.TrackLocalStaticSample, *webrtc.RTPSender, error) {
+		t, err := webrtc.NewTrackLocalStaticSample(c, id, streamID)
+		if err != nil {
+			return nil, nil, err
+		}
+		tr, err := p.pc.AddTransceiverFromTrack(t, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
+		if err != nil {
+			return nil, nil, err
+		}
+		return t, tr.Sender(), nil
+	}
+	v, vs, err := add(webrtc.RTPCodecCapability{
+		MimeType: webrtc.MimeTypeH264, ClockRate: 90000,
+		SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+	}, "video")
+	if err != nil {
+		return fmt.Errorf("trilha de vídeo: %w", err)
+	}
+	p.video = v
+	go p.readRTCP(vs, true)
+	if p.hub.stream.Audio() != nil {
+		a, as, err := add(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2}, "audio")
+		if err != nil {
+			return fmt.Errorf("trilha de som: %w", err)
+		}
+		p.audio = a
+		go p.readRTCP(as, false)
+	}
+	return nil
+}
+
+func (p *Peer) answer(sdp string) error {
+	if err := p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: sdp}); err != nil {
+		return fmt.Errorf("pedido inválido: %w", err)
+	}
+	ans, err := p.pc.CreateAnswer(nil)
+	if err != nil {
+		return fmt.Errorf("resposta: %w", err)
+	}
+	gathered := webrtc.GatheringCompletePromise(p.pc)
+	if err := p.pc.SetLocalDescription(ans); err != nil {
+		return fmt.Errorf("resposta: %w", err)
+	}
+	go p.writeVideo()
+	go p.writeAudio()
+	go func() {
+		select {
+		case <-gathered:
+		case <-time.After(answerWait):
+		case <-p.done:
+			return
+		}
+		// Os endereços achados até aqui vão na resposta. Os outros seguem depois.
+		p.emit(Event{Kind: KindAnswer, SDP: p.pc.LocalDescription().SDP})
+		select {
+		case <-time.After(p.hub.cfg.GiveUp):
+			p.mu.Lock()
+			up := p.everUp
+			p.mu.Unlock()
+			if !up {
+				p.hub.drop(p, "failed")
+			}
+		case <-p.done:
+		}
+	}()
+	return nil
+}
+
+func (p *Peer) emit(e Event) {
+	e.Peer, e.Call = p.id, p.call
+	p.hub.cfg.OnEvent(e)
+}
+
+func (p *Peer) onCandidate(c *webrtc.ICECandidate) {
+	if c == nil {
+		return
+	}
+	init := c.ToJSON()
+	p.emit(Event{Kind: KindCandidate, Candidate: &init})
+}
+
+func (p *Peer) onState(s webrtc.PeerConnectionState) {
+	switch s {
+	case webrtc.PeerConnectionStateConnected:
+		p.mu.Lock()
+		first := !p.everUp
+		p.connected, p.everUp, p.needKey = true, true, true
+		p.mu.Unlock()
+		p.hub.keyframes.Request()
+		e := Event{Kind: KindState, State: "connected", Path: p.path()}
+		if first {
+			e.After = time.Since(p.asked)
+		}
+		p.emit(e)
+	case webrtc.PeerConnectionStateDisconnected:
+		p.mu.Lock()
+		p.connected = false
+		p.mu.Unlock()
+		p.emit(Event{Kind: KindState, State: "lost"})
+	case webrtc.PeerConnectionStateFailed:
+		go p.hub.drop(p, "failed")
+	case webrtc.PeerConnectionStateClosed:
+		go p.hub.drop(p, "closed")
+	}
+}
+
+func (p *Peer) close(state string) {
+	p.once.Do(func() {
+		close(p.done)
+		_ = p.pc.Close()
+		if state != "" {
+			p.emit(Event{Kind: KindState, State: state})
+		}
+	})
+}
+
+// pushVideo nunca espera: quem tem internet lenta não atrasa os outros.
+func (p *Peer) pushVideo(f media.EncodedFrame) {
+	p.mu.Lock()
+	if !p.connected || (p.needKey && !f.Keyframe) {
+		p.mu.Unlock()
+		return
+	}
+	select {
+	case p.videoIn <- f:
+		p.needKey = false
+		p.mu.Unlock()
+		return
+	default:
+	}
+	// A fila encheu: joga fora o que está velho e recomeça no próximo quadro completo.
+	for empty := false; !empty; {
+		select {
+		case <-p.videoIn:
+			p.dropped++
+		default:
+			empty = true
+		}
+	}
+	p.dropped++
+	p.needKey = true
+	p.mu.Unlock()
+	p.hub.keyframes.Request()
+}
+
+func (p *Peer) pushAudio(f media.EncodedFrame) {
+	if p.audio == nil {
+		return
+	}
+	select {
+	case p.audioIn <- f:
+	default:
+	}
+}
+
+func (p *Peer) writeVideo() {
+	var clock media.FrameClock
+	for {
+		select {
+		case f := <-p.videoIn:
+			// O carimbo de tempo segue o intervalo real entre os quadros, não 1/fps: senão quem
+			// assiste acumula atraso quando a captura pula quadros.
+			if gap := clock.Gap(f.PTS, time.Now()); gap > 0 {
+				_ = p.video.WriteSample(pionmedia.Sample{Duration: gap})
+			}
+			if err := p.video.WriteSample(pionmedia.Sample{Data: f.Data}); err != nil && !errors.Is(err, io.ErrClosedPipe) {
+				p.hub.cfg.Log.Debug("enviar vídeo", "err", err)
+			}
+			p.mu.Lock()
+			p.bytes += len(f.Data)
+			p.mu.Unlock()
+		case <-p.done:
+			return
+		}
+	}
+}
+
+func (p *Peer) writeAudio() {
+	if p.audio == nil {
+		return
+	}
+	for {
+		select {
+		case f := <-p.audioIn:
+			if err := p.audio.WriteSample(pionmedia.Sample{Data: f.Data, Duration: f.Duration}); err != nil && !errors.Is(err, io.ErrClosedPipe) {
+				p.hub.cfg.Log.Debug("enviar som", "err", err)
+			}
+		case <-p.done:
+			return
+		}
+	}
+}
+
+// readRTCP lê o que a pessoa responde: pedidos de quadro completo e a perda de pacotes.
+func (p *Peer) readRTCP(s *webrtc.RTPSender, video bool) {
+	for {
+		pkts, _, err := s.ReadRTCP()
+		if err != nil {
+			return
+		}
+		if !video {
+			continue
+		}
+		for _, pkt := range pkts {
+			switch pkt := pkt.(type) {
+			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
+				p.hub.keyframes.Request()
+			case *rtcp.ReceiverReport:
+				for _, r := range pkt.Reports {
+					p.mu.Lock()
+					p.loss = float64(r.FractionLost) / 256
+					p.mu.Unlock()
+				}
+			}
+		}
+	}
+}
+
+func (p *Peer) stats() PeerStats {
+	path, rtt := p.path(), 0
+	if t := p.iceTransport(); t != nil {
+		if s, ok := t.GetSelectedCandidatePairStats(); ok {
+			rtt = int(s.CurrentRoundTripTime * 1000)
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	out := PeerStats{Peer: p.id, Connected: p.connected, Loss: p.loss, RTTms: rtt, Dropped: p.dropped, Path: path}
+	if ms := now.Sub(p.lastStats).Milliseconds(); ms > 0 {
+		out.SentKbps = int(int64(p.bytes-p.lastBytes) * 8 / ms)
+	}
+	p.lastBytes, p.lastStats = p.bytes, now
+	if p.estimator != nil {
+		out.EstimateKbps = p.estimator.GetTargetBitrate() / 1000
+	}
+	return out
+}
+
+func (p *Peer) iceTransport() *webrtc.ICETransport {
+	for _, s := range p.pc.GetSenders() {
+		if t := s.Transport(); t != nil {
+			return t.ICETransport()
+		}
+	}
+	return nil
+}
+
+func (p *Peer) path() *Path {
+	t := p.iceTransport()
+	if t == nil {
+		return nil
+	}
+	pair, err := t.GetSelectedCandidatePair()
+	if err != nil || pair == nil {
+		return nil
+	}
+	out := &Path{Local: pair.Local.Typ.String(), Remote: pair.Remote.Typ.String()}
+	if a, err := netip.ParseAddr(pair.Remote.Address); err == nil {
+		out.IPv6 = a.Is6() && !a.Is4In6()
+		out.LAN = a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast()
+	}
+	return out
+}

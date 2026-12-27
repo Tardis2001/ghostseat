@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package send
+
+import (
+	"net"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/pion/webrtc/v4"
+
+	"github.com/wycktor-dev/ghostseat/motor/internal/media"
+)
+
+func loopback(se *webrtc.SettingEngine) {
+	se.SetIncludeLoopbackCandidate(true)
+	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
+	se.SetIPFilter(func(ip net.IP) bool { return ip.IsLoopback() })
+}
+
+// viewer é quem assiste, no lugar do navegador.
+type viewer struct {
+	pc           *webrtc.PeerConnection
+	video, audio atomic.Int64
+	pli          atomic.Int64
+}
+
+func newViewer(t *testing.T) (*viewer, string) {
+	t.Helper()
+	m := &webrtc.MediaEngine{}
+	if err := m.RegisterDefaultCodecs(); err != nil {
+		t.Fatal(err)
+	}
+	var se webrtc.SettingEngine
+	loopback(&se)
+	pc, err := webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithSettingEngine(se)).NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pc.Close() })
+	v := &viewer{pc: pc}
+	pc.OnTrack(func(tr *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+		n := &v.audio
+		if tr.Kind() == webrtc.RTPCodecTypeVideo {
+			n = &v.video
+		}
+		for {
+			if _, _, err := tr.ReadRTP(); err != nil {
+				return
+			}
+			n.Add(1)
+		}
+	})
+	for _, k := range []webrtc.RTPCodecType{webrtc.RTPCodecTypeVideo, webrtc.RTPCodecTypeAudio} {
+		if _, err := pc.AddTransceiverFromKind(k, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offer, err := pc.CreateOffer(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := webrtc.GatheringCompletePromise(pc)
+	if err := pc.SetLocalDescription(offer); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	return v, pc.LocalDescription().SDP
+}
+
+func TestUmVideoParaVariasPessoas(t *testing.T) {
+	clip, err := media.NewClip()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = clip.Stop() }()
+
+	var mu sync.Mutex
+	viewers := map[string]*viewer{}
+	states := map[string][]string{}
+	hub := NewHub(Config{Setting: loopback, OnEvent: func(e Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		v := viewers[e.Peer]
+		switch e.Kind {
+		case KindAnswer:
+			if err := v.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: e.SDP}); err != nil {
+				t.Error(err)
+			}
+		case KindCandidate:
+			if v.pc.RemoteDescription() != nil {
+				_ = v.pc.AddICECandidate(*e.Candidate)
+			}
+		case KindState:
+			states[e.Peer] = append(states[e.Peer], e.State)
+			if e.State == "connected" && (e.Path == nil || !e.Path.LAN) {
+				t.Errorf("caminho: %+v", e.Path)
+			}
+		}
+	}}, clip)
+	defer hub.Close()
+
+	for _, id := range []string{"ana", "bia", "caio"} {
+		v, sdp := newViewer(t)
+		mu.Lock()
+		viewers[id] = v
+		mu.Unlock()
+		if err := hub.Offer(id, "1", sdp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(3 * time.Second)
+	for id, v := range viewers {
+		// 4 Mbps em pacotes de 1200 bytes: perto de 400 por segundo.
+		if v.video.Load() < 500 || v.audio.Load() < 80 {
+			t.Errorf("%s recebeu %d pacotes de vídeo e %d de som", id, v.video.Load(), v.audio.Load())
+		}
+	}
+	for _, s := range hub.Stats() {
+		if !s.Connected || s.SentKbps < 2000 {
+			t.Errorf("%+v", s)
+		}
+	}
+
+	// Sair de uma pessoa não mexe nas outras.
+	hub.Drop("bia", "1")
+	before := viewers["ana"].video.Load()
+	gone := viewers["bia"].video.Load()
+	time.Sleep(700 * time.Millisecond)
+	if viewers["ana"].video.Load() <= before {
+		t.Error("ana parou de receber")
+	}
+	if n := viewers["bia"].video.Load() - gone; n > 60 {
+		t.Errorf("bia ainda recebeu %d pacotes", n)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if got := states["bia"]; len(got) != 2 || got[0] != "connected" || got[1] != "closed" {
+		t.Errorf("estados de bia: %v", got)
+	}
+}
+
+func TestPedidoNovoSubstituiOAnterior(t *testing.T) {
+	clip, err := media.NewClip()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = clip.Stop() }()
+	hub := NewHub(Config{Setting: loopback}, clip)
+	defer hub.Close()
+	_, a := newViewer(t)
+	_, b := newViewer(t)
+	if err := hub.Offer("ana", "1", a); err != nil {
+		t.Fatal(err)
+	}
+	if err := hub.Offer("ana", "2", b); err != nil {
+		t.Fatal(err)
+	}
+	// Um "sair" atrasado do pedido velho não derruba o novo.
+	hub.Drop("ana", "1")
+	if n := len(hub.Stats()); n != 1 {
+		t.Fatalf("%d conexões", n)
+	}
+	if err := hub.Offer("mal", "1", "lixo"); err == nil {
+		t.Fatal("aceitou um pedido inválido")
+	}
+	if n := len(hub.Stats()); n != 1 {
+		t.Fatalf("%d conexões depois do pedido inválido", n)
+	}
+}
+
+// quietStream é uma transmissão que só manda o que o teste pede.
+type quietStream struct {
+	video chan media.EncodedFrame
+	keys  atomic.Int64
+}
+
+func (s *quietStream) Info() media.Info                 { return media.Info{Kbps: 1000} }
+func (s *quietStream) Video() <-chan media.EncodedFrame { return s.video }
+func (s *quietStream) Audio() <-chan media.EncodedFrame { return nil }
+func (s *quietStream) SetBitrate(int) error             { return nil }
+func (s *quietStream) RequestKeyframe() error           { s.keys.Add(1); return nil }
+func (s *quietStream) Err() <-chan error                { return nil }
+func (s *quietStream) Stop() error                      { return nil }
+
+func TestFilaCheiaRecomecaNumQuadroCompleto(t *testing.T) {
+	s := &quietStream{video: make(chan media.EncodedFrame)}
+	hub := NewHub(Config{Setting: loopback}, s)
+	defer hub.Close()
+	p, err := newPeer(hub, "lento", "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.close("")
+	p.connected = true
+	p.pushVideo(media.EncodedFrame{Data: []byte{1}})
+	if len(p.videoIn) != 0 {
+		t.Fatal("começou por um quadro incompleto")
+	}
+	p.pushVideo(media.EncodedFrame{Data: []byte{1}, Keyframe: true})
+	for range videoQueue {
+		p.pushVideo(media.EncodedFrame{Data: []byte{1}})
+	}
+	if len(p.videoIn) != 0 || !p.needKey || p.dropped != videoQueue+1 {
+		t.Fatalf("fila %d, needKey %v, descartados %d", len(p.videoIn), p.needKey, p.dropped)
+	}
+	if s.keys.Load() == 0 {
+		t.Fatal("não pediu um quadro completo")
+	}
+}

@@ -17,7 +17,7 @@ const REGRAS = [
 
 // Endereços IPv4 públicos ou de rede de casa. Livres: exemplo, documentação e este computador.
 const IP = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g;
-const IP_LIVRE = /^(?:0\.0\.0\.0|127\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|255\.)/;
+const IP_LIVRE = /^(?:0\.0\.0\.0|127\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|255\.|100\.64\.0\.0$)/;
 
 const extras = existsSync('docs/privado/termos.txt')
   ? readFileSync('docs/privado/termos.txt', 'utf8').split('\n').map((l) => l.trim()).filter(Boolean)

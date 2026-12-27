@@ -16,3 +16,4 @@ build/
 motor/bin/
 .ferramentas/
 *.log
+app/servidor.json

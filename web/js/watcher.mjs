@@ -1,0 +1,187 @@
+// Assistir a uma transmissão: uma conexão direta com quem transmite, aberta só enquanto a
+// pessoa está vendo. Quem assiste começa a conversa e já manda os seus endereços.
+
+const TIMEOUT_MS = 10_000;
+const FIRST_WAIT_MS = 250;
+const BATCH_MS = 150;
+/** Com a imagem parada por este tempo, abre uma conexão nova. */
+const LOST_MS = 6000;
+
+/** Só H.264: é o que o motor envia, e quase toda placa decodifica. */
+function onlyH264(transceiver) {
+  const all = RTCRtpReceiver.getCapabilities('video')?.codecs ?? [];
+  const keep = all.filter((c) => /h264|rtx|red|ulpfec/i.test(c.mimeType));
+  if (keep.some((c) => /h264/i.test(c.mimeType))) transceiver.setCodecPreferences?.(keep);
+}
+
+/** Sem isto o navegador recebe o som em um canal só. */
+const stereo = (sdp) => sdp.replace(/(a=fmtp:(\d+) [^\r\n]*useinbandfec=1)/g, (line, all, pt) => (sdp.includes(`a=rtpmap:${pt} opus`) ? `${all};stereo=1;sprop-stereo=1` : line));
+
+/**
+ * Eventos: `status`. Estados: connecting, live, slow (passou de 10 s sem conectar), lost e closed.
+ * Motivo de `slow`: `rede` (houve resposta, mas os PCs não se alcançam) ou `sem_resposta`.
+ */
+export class Watcher extends EventTarget {
+  #session;
+  #media;
+  #pc = null;
+  #call = '';
+  #answered = false;
+  #pending = [];
+  #timers = new Set();
+  #connectTimer = 0;
+  #lostTimer = 0;
+  #askedAt = 0;
+
+  constructor(session, peer, media = 'screen') {
+    super();
+    this.#session = session;
+    this.#media = media;
+    this.peer = peer;
+    this.stream = new MediaStream();
+    this.status = 'connecting';
+    this.reason = '';
+    /** Tempo até conectar, em ms. */
+    this.took = 0;
+  }
+
+  get key() {
+    return `${this.peer}:${this.#media}`;
+  }
+
+  async start() {
+    this.#reset();
+    const call = (this.#call = crypto.randomUUID().slice(0, 13));
+    this.#askedAt = performance.now();
+    this.#set('connecting');
+    const pc = (this.#pc = new RTCPeerConnection({ iceServers: this.#session.ice, bundlePolicy: 'max-bundle' }));
+    onlyH264(pc.addTransceiver('video', { direction: 'recvonly' }));
+    if (this.#media === 'screen') pc.addTransceiver('audio', { direction: 'recvonly' });
+    // Os emotes passam por aqui. O canal aberto também evita que o navegador adormeça a página.
+    this.channel = pc.createDataChannel('ghostseat', { ordered: true });
+
+    const late = [];
+    let sent = false;
+    let batch = 0;
+    pc.onicecandidate = ({ candidate }) => {
+      if (!candidate || !sent) return;
+      late.push(candidate.toJSON());
+      batch ||= this.#after(BATCH_MS, () => {
+        batch = 0;
+        this.#session.send(this.peer, 'candidates', this.#media, call, late.splice(0));
+      });
+    };
+    pc.ontrack = ({ track, receiver }) => {
+      // O menor atraso possível: jogo e conversa ao mesmo tempo.
+      if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0;
+      this.stream.addTrack(track);
+    };
+    pc.onconnectionstatechange = () => this.#onState(pc);
+
+    const offer = await pc.createOffer();
+    if (this.#pc !== pc) return;
+    await pc.setLocalDescription({ type: 'offer', sdp: stereo(offer.sdp) });
+    await Promise.race([
+      new Promise((r) => pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && r())),
+      new Promise((r) => this.#after(FIRST_WAIT_MS, r)),
+    ]);
+    if (this.#pc !== pc) return;
+    sent = true;
+    this.#session.send(this.peer, 'watch', this.#media, call, { sdp: pc.localDescription.sdp });
+    this.#connectTimer = this.#after(TIMEOUT_MS, () => this.#set('slow', this.#answered ? 'rede' : 'sem_resposta'));
+  }
+
+  /** O recado é desta conexão? Os de uma tentativa anterior são ignorados. */
+  owns(msg) {
+    return msg.media === this.#media && msg.call === this.#call && msg.from === this.peer;
+  }
+
+  /** Recado de quem transmite. */
+  async receive(msg) {
+    if (!this.owns(msg) || !this.#pc) return;
+    const pc = this.#pc;
+    try {
+      if (msg.type === 'answer') {
+        this.#answered = true;
+        await pc.setRemoteDescription({ type: 'answer', sdp: msg.data.sdp });
+        for (const c of this.#pending.splice(0)) await pc.addIceCandidate(c);
+      } else if (msg.type === 'candidates') {
+        if (pc.remoteDescription) for (const c of msg.data) await pc.addIceCandidate(c);
+        else this.#pending.push(...msg.data);
+      } else if (msg.type === 'refuse') {
+        this.#set('slow', 'recusado');
+      }
+    } catch (e) {
+      if (this.#pc === pc) console.warn('conexão:', e.message);
+    }
+  }
+
+  stop({ tell = true } = {}) {
+    if (this.status === 'closed') return;
+    if (tell && this.#call) this.#session.send(this.peer, 'unwatch', this.#media, this.#call);
+    this.#reset();
+    this.#set('closed');
+  }
+
+  #onState(pc) {
+    if (this.#pc !== pc) return;
+    if (pc.connectionState === 'connected') {
+      clearTimeout(this.#connectTimer);
+      clearTimeout(this.#lostTimer);
+      this.took ||= Math.round(performance.now() - this.#askedAt);
+      this.#set('live');
+    } else if (pc.connectionState === 'disconnected') {
+      this.#set('lost');
+      this.#lostTimer = this.#after(LOST_MS, () => this.start());
+    } else if (pc.connectionState === 'failed') {
+      // Já esteve no ar: tenta de novo. Nunca conectou: a rede não deixou.
+      if (this.status === 'lost' || this.status === 'live') this.start();
+      else this.#set('slow', 'rede');
+    }
+  }
+
+  /** Números para a tela de detalhes e para os testes. */
+  async stats() {
+    if (!this.#pc) return null;
+    const all = new Map();
+    (await this.#pc.getStats()).forEach((s) => all.set(s.id, s));
+    const list = [...all.values()];
+    const video = list.find((s) => s.type === 'inbound-rtp' && s.kind === 'video');
+    const audio = list.find((s) => s.type === 'inbound-rtp' && s.kind === 'audio');
+    const transport = list.find((s) => s.type === 'transport');
+    const pair = all.get(transport?.selectedCandidatePairId);
+    const local = all.get(pair?.localCandidateId);
+    const remote = all.get(pair?.remoteCandidateId);
+    return {
+      at: performance.now(),
+      video,
+      audio,
+      rttMs: pair?.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null,
+      path: pair ? { local: local?.candidateType, remote: remote?.candidateType, ipv6: (remote?.address ?? '').includes(':') } : null,
+    };
+  }
+
+  #set(status, reason = '') {
+    if (this.status === status && this.reason === reason) return;
+    this.status = status;
+    this.reason = reason;
+    this.dispatchEvent(new CustomEvent('status'));
+  }
+
+  #after(ms, fn) {
+    const t = setTimeout(() => (this.#timers.delete(t), fn()), ms);
+    this.#timers.add(t);
+    return t;
+  }
+
+  #reset() {
+    for (const t of this.#timers) clearTimeout(t);
+    this.#timers.clear();
+    const pc = this.#pc;
+    this.#pc = null;
+    pc?.close();
+    this.#answered = false;
+    this.#pending = [];
+    for (const t of this.stream.getTracks()) this.stream.removeTrack(t);
+  }
+}

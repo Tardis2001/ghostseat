@@ -1,0 +1,20 @@
+{
+  "name": "ghostseat",
+  "productName": "Ghostseat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Transmissão de tela direta entre amigos",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "instalador": "electron-builder --config electron-builder.config.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "author": "wycktor-dev",
+  "homepage": "https://github.com/wycktor-dev/ghostseat"
+}

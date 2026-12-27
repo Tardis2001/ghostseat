@@ -1,0 +1,125 @@
+import { BRAND, DOWNLOADS } from '../brand.mjs';
+import { look } from '../session.mjs';
+import { h, store } from './dom.mjs';
+import { errorText } from './text.mjs';
+
+const field = (label, props) => {
+  const input = h('input', props);
+  return { el: h('label.campo', {}, h('span', {}, label), input), input };
+};
+
+/** Um envio por vez: o botão mostra que está trabalhando e volta se der erro. */
+function busy(button, error, label, run) {
+  return async (e) => {
+    e?.preventDefault();
+    if (button.disabled) return;
+    const old = button.textContent;
+    button.disabled = true;
+    button.textContent = label;
+    error.textContent = '';
+    try {
+      await run();
+    } catch (err) {
+      error.textContent = errorText(err);
+    }
+    button.disabled = false;
+    button.textContent = old;
+  };
+}
+
+export function homeView(api, { message = '' } = {}) {
+  const name = field('Seu nome', { value: store.get('nome') ?? '', maxLength: 24, autocomplete: 'nickname', placeholder: 'Como seus amigos chamam você' });
+  const error = h('p.erro', { role: 'alert' }, message);
+  const named = (fn) => () => {
+    const v = name.input.value.trim();
+    if (v) return fn(v);
+    name.input.focus();
+    throw { code: 'falta_nome' };
+  };
+
+  const link = field('Link da sala', { placeholder: 'Cole o link que você recebeu', autocomplete: 'off', spellcheck: false });
+  link.el.hidden = api.isApp;
+  const enter = h('button.botao.grande', { type: 'button' }, 'Entrar numa sala');
+  enter.classList.toggle('principal', !api.isApp);
+  enter.onclick = busy(enter, error, 'Entrando…', named((v) => {
+    if (link.el.hidden) {
+      link.el.hidden = false;
+      link.input.focus();
+      return;
+    }
+    const target = api.parseLink(link.input.value);
+    if (!target) throw { code: 'link_invalido' };
+    return api.join(target, v).catch((e) => {
+      if (e.code !== 'precisa_senha') throw e;
+      store.set('nome', v);
+      api.openRoom(target);
+    });
+  }));
+  link.input.onkeydown = (e) => e.key === 'Enter' && enter.click();
+
+  const password = field('Senha da sala (opcional)', { maxLength: 64, autocomplete: 'off' });
+  password.el.hidden = true;
+  const create = h('button.botao.principal.grande', { type: 'button' }, 'Criar sala');
+  create.onclick = busy(create, error, 'Criando…', named((v) => api.create(v, password.input.value)));
+  const withPassword = h('button.botao.apagado', { type: 'button', onclick: () => {
+    password.el.hidden = false;
+    withPassword.hidden = true;
+    password.input.focus();
+  } }, 'Criar com senha');
+
+  const el = h('main.inicio', {},
+    h('div.cartao', {},
+      h('h1', {}, BRAND.name),
+      h('p.sub', {}, api.isApp ? 'Transmita a sua tela direto para os seus amigos.' : 'Assista à tela dos seus amigos, sem instalar nada.'),
+      name.el,
+      api.isApp && [password.el, create, withPassword],
+      link.el,
+      enter,
+      error,
+      !api.isApp && h('p.sub', {}, 'Para criar uma sala ou transmitir, ', h('a', { href: downloadLink() ?? DOWNLOADS.windows, style: { color: 'var(--foco)' } }, 'baixe o aplicativo'), '.'),
+    ));
+  queueMicrotask(() => (name.input.value ? null : name.input.focus()));
+  return { el };
+}
+
+/** Quem abriu o link: falta só o nome e, se houver, a senha. */
+export function joinView(api, target) {
+  const name = field('Seu nome', { value: store.get('nome') ?? '', maxLength: 24, autocomplete: 'nickname', required: true });
+  const password = field('Senha da sala', { type: 'password', maxLength: 64, autocomplete: 'off' });
+  password.el.hidden = true;
+  const error = h('p.erro', { role: 'alert' });
+  const enter = h('button.botao.principal.grande', { type: 'submit' }, 'Entrar');
+  const form = h('form.cartao', {},
+    h('h1', {}, BRAND.name),
+    h('p.sub', {}, 'Você foi convidado para assistir.'),
+    name.el, password.el, enter, error);
+  form.onsubmit = busy(enter, error, 'Entrando…', async () => {
+    const v = name.input.value.trim();
+    if (!v) throw { code: 'falta_nome' };
+    try {
+      await api.join(target, v, password.input.value);
+    } catch (e) {
+      if (e.code === 'precisa_senha' && password.el.hidden) {
+        password.el.hidden = false;
+        password.input.focus();
+        return;
+      }
+      throw e;
+    }
+  });
+  look(target.base, target.room).then((r) => {
+    if (!r.exists) error.textContent = errorText('sala_nao_existe');
+    password.el.hidden = !r.password;
+  }, () => {});
+  queueMicrotask(() => (name.input.value ? enter : name.input).focus());
+  return { el: h('main.inicio', {}, form) };
+}
+
+/** O instalador certo para este computador, ou null no celular. */
+export function downloadLink() {
+  const ua = navigator.userAgent;
+  if (/android|iphone|ipad|mobile/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return null;
+  if (/windows/i.test(ua)) return DOWNLOADS.windows;
+  if (/linux|x11/i.test(ua)) return DOWNLOADS.linux;
+  return null;
+}
