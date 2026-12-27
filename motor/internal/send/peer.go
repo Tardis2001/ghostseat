@@ -69,6 +69,11 @@ type Peer struct {
 	mu        sync.Mutex
 	estimator cc.BandwidthEstimator
 	rate      *RateController
+	recovery  recovery
+	// sentKbps é a média do último segundo; stepBytes e stepAt, onde a conta parou.
+	sentKbps  float64
+	stepBytes int
+	stepAt    time.Time
 	connected bool
 	everUp    bool
 	choice    chooser
@@ -129,6 +134,7 @@ func newRate(kbps int) *RateController {
 func (p *Peer) restart() {
 	p.mu.Lock()
 	p.rate = newRate(p.hub.stream.Info().Kbps)
+	p.recovery = recovery{}
 	p.needKey = true
 	p.mu.Unlock()
 }
@@ -167,7 +173,14 @@ func (p *Peer) step(now time.Time, full [len(allTiers)]media.Layer) (tier media.
 	hasLow := full[media.Low].Kbps > 0
 	loss := p.loss
 	if p.estimator != nil {
-		kbps = p.rate.Step(now, p.estimator.GetTargetBitrate(), loss).Kbps
+		if dt := now.Sub(p.stepAt); !p.stepAt.IsZero() && dt > 0 {
+			rate := float64(p.bytes-p.stepBytes) * 8 / float64(dt.Milliseconds()+1)
+			p.sentKbps += (rate - p.sentKbps) * min(dt.Seconds(), 1)
+		}
+		p.stepAt, p.stepBytes = now, p.bytes
+		estimate := p.estimator.GetTargetBitrate()
+		kbps = p.rate.Step(now, estimate, loss).Kbps
+		kbps = p.recovery.step(now, estimate, loss, int(p.sentKbps), kbps, p.hub.stream.Info().Kbps)
 	}
 	switch {
 	case !hasLow || p.id == Preview:
