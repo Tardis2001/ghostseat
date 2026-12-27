@@ -59,7 +59,11 @@ await run(async () => {
   await bia.evaluate(() => (window.semCamera = ''));
   step('os campos de câmera e qualidade aparecem sempre, sem a janela mudar de tamanho');
 
+  // O risco no desenho da barra: só com a câmera desligada, e a prévia ainda não é ligada.
+  const crossed = (page) => page.locator('.grupo .controle').first().evaluate((b) => b.innerHTML.includes('m2 2 20 20'));
+  assert.equal(await crossed(bia), true, 'desligada, o desenho tem de estar riscado');
   let box = await turnOn(bia);
+  assert.equal(await crossed(bia), true, 'a prévia ainda não é a câmera ligada');
   await bia.waitForTimeout(500);
   assert.equal(await cameras(ana), 0, 'a prévia apareceu para os outros antes da confirmação');
   await box.getByRole('button', { name: 'Cancelar' }).click();
@@ -71,6 +75,7 @@ await run(async () => {
   await bia.screenshot({ path: join(shots, 'camera-previa.png') });
   await box.getByRole('button', { name: 'Ligar câmera' }).click();
   await Promise.all([seen(ana, 'Bia'), seen(bia, 'Bia')]);
+  assert.equal(await crossed(bia), false, 'ligada, o desenho não pode estar riscado');
   step('a câmera do navegador aparece no aplicativo');
 
   box = await turnOn(ana);
@@ -86,6 +91,7 @@ await run(async () => {
 
   await button(bia, 'Desligar câmera').click();
   await ana.waitForFunction(() => document.querySelectorAll('.quadro.pessoa.vivo').length === 1);
+  assert.equal(await crossed(bia), true);
   step('desligar a câmera some para todos');
 
   const asked = await bia.evaluate(() => window.pedidos.map((c) => c.audio));

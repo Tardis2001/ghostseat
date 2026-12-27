@@ -48,7 +48,8 @@ export function roomView(api, session, leave) {
   const control = (name, label, onclick, kind = '') => h(`button.controle${kind}`, { type: 'button', 'aria-label': label, onclick }, icon(name, 22));
 
   // A ordem é a de quem vem do Discord: câmera, transmitir e opções no meio, e sair separado.
-  const cam = control('video', 'Ligar câmera', () => (camera.on ? camera.stop() : onCamera()));
+  // O desenho diz como a câmera está, como no Discord: riscada é desligada. O texto diz o que o clique faz.
+  const cam = control('video-off', 'Ligar câmera', () => (camera.on ? camera.stop() : onCamera()));
   const camPick = control('chevron-up', 'Escolher a câmera', onCamera, '.seta');
   const cams = h('div.grupo', { hidden: !CameraPublisher.available }, cam, camPick);
   const share = control('monitor-up', 'Transmitir', onShare, api.isApp ? '.principal' : '.apagado');
@@ -79,7 +80,7 @@ export function roomView(api, session, leave) {
   const miniBar = h('div.minibarra', {}, hush, next, grow);
   const status = h('button.botao.simples', { type: 'button', hidden: true, 'aria-label': 'Detalhes da sua transmissão', onclick: () => showPanel(panel.hidden) });
   const bar = h('footer.barra', {}, h('div.lado', {}, code, copy, status), cams, h('div.grupo', {}, sharing, gear), exit, h('div.lado.fim', {}, peopleButton, back, small, full));
-  hoverMenu(sharing, shareMore, [{ icon: 'replace', label: 'Trocar o que está transmitindo', onclick: onChangeSource }], () => publisher?.status === 'live' && !publisher.changing);
+  hoverMenu(sharing, shareMore, [{ icon: 'replace', label: 'Trocar o que está transmitindo', onclick: onChangeSource }, { icon: 'circle-stop', label: 'Parar de transmitir', onclick: onShare }], () => publisher?.status === 'live' && !publisher.changing);
   const panel = h('aside.painel', { hidden: true });
   const el = h('div.sala', {}, stage, invite, empty, panel, bar, offline, miniBar, grip);
 
@@ -404,9 +405,10 @@ export function roomView(api, session, leave) {
 
   function onPublisher() {
     const { status: s, viewers, info, sound, kbps } = publisher;
-    share.classList.toggle('perigo', s === 'live');
+    // A mesma regra da câmera: aceso é ligado. O vermelho fica só para Sair.
+    share.classList.toggle('ligado', s === 'live');
     share.classList.toggle('principal', s !== 'live');
-    setIcon(share, s === 'live' ? 'circle-stop' : s === 'starting' ? 'x' : 'monitor-up', s === 'live' ? 'Parar de transmitir' : s === 'starting' ? 'Cancelar' : 'Transmitir');
+    setIcon(share, s === 'starting' ? 'x' : 'monitor-up', s === 'live' ? 'Parar de transmitir' : s === 'starting' ? 'Cancelar' : 'Transmitir');
     showCode();
     status.hidden = s !== 'live';
     shareMore.hidden = s !== 'live';
@@ -456,7 +458,7 @@ export function roomView(api, session, leave) {
   // --- a sala ---
 
   camera.addEventListener('change', () => {
-    setIcon(cam, camera.on ? 'video-off' : 'video', camera.on ? 'Desligar câmera' : 'Ligar câmera');
+    setIcon(cam, camera.on ? 'video' : 'video-off', camera.on ? 'Desligar câmera' : 'Ligar câmera');
     cam.classList.toggle('ligado', camera.on);
     play(camera.on ? 'camera' : 'semCamera');
     sync();

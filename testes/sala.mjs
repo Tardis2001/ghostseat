@@ -138,6 +138,8 @@ await run(async () => {
   await button(ana, 'Parar de transmitir').hover();
   const item = ana.getByRole('menuitem', { name: 'Trocar o que está transmitindo' });
   await item.waitFor();
+  assert.match(await button(ana, 'Parar de transmitir').getAttribute('class'), /ligado/);
+  assert.equal(await ana.getByRole('menuitem', { name: 'Parar de transmitir' }).isVisible(), true);
   await ana.screenshot({ path: join(shots, 'sala-menu.png') });
   await item.click();
   await ana.getByRole('dialog').getByText('Janela', { exact: true }).click();
