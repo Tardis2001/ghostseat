@@ -175,7 +175,12 @@ try {
 
     await button(ana, 'Restaurar janela').click();
     await ana.locator('.sala:not(.janelinha)').waitFor();
-    await ana.waitForTimeout(800);
+    const back = async () => {
+      const now = await mine();
+      return ['x', 'y', 'w', 'h'].every((k) => Math.abs(now[k] - before[k]) <= 3);
+    };
+    for (let i = 0; i < 12 && !(await back()); i++) await ana.waitForTimeout(250);
+    await ana.waitForTimeout(500);
     const after = await mine();
     console.log('  depois:', JSON.stringify(after));
     assert.ok(!after.above && (!linux || !after.bare));

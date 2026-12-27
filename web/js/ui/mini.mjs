@@ -60,6 +60,19 @@ export class Mini {
     store.set(SAVED, last ?? moved ?? store.get(SAVED));
     this.on = false;
     this.#onChange(false);
+    if (this.#placed) await this.#settle();
+  }
+
+  /**
+   * The window grows back in its own time, and on a busy computer it may do so after KWin moved it, and end up
+   * somewhere else. Checks where it is and asks again until it stays.
+   */
+  async #settle() {
+    for (let i = 0; i < 5 && this.#back; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      const { was, done } = await this.#float({ on: false, back: this.#back });
+      if (!done || !was || ['x', 'y', 'w', 'h'].every((k) => Math.abs(was[k] - this.#back[k]) <= 2)) return;
+    }
   }
 
   /** Dragging the bottom corner changes the size. The top one does not move. */
