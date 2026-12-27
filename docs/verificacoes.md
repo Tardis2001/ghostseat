@@ -34,6 +34,9 @@ funcionando, com até 2 segundos a mais para conectar.
 os vídeos não pararam, a sala se refez com a mesma senha e os mesmos lugares, e uma pessoa nova
 entrou nela em 4,5 segundos.
 
+**Atualização na hospedagem real, com uma sala aberta.** O processo novo assumiu em 14 segundos, sem
+nenhuma consulta com erro. A sala, a senha, a dona e o lugar dela continuaram iguais.
+
 **Teste completo pela hospedagem real.** Dois aplicativos e um navegador, na mesma sala: cada vídeo
 levou 2 segundos entre o pedido e a imagem conectada.
 
