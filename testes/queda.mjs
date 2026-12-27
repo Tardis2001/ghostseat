@@ -22,8 +22,10 @@ await run(async () => {
   assert.equal(mine.length, 1, 'o motor deveria estar aberto');
   const t = Date.now();
   process.kill(ana.pid, 'SIGKILL');
-  await bia.waitForTimeout(2000);
-  assert.ok(!engines().includes(mine[0]), 'o motor continuou vivo sem o aplicativo');
+  // The engine gives itself 3 s to close (motor/cmd/motor/main.go).
+  while (engines().includes(mine[0]) && Date.now() - t < 5000) await bia.waitForTimeout(200);
+  assert.ok(!engines().includes(mine[0]), 'the engine stayed alive without the app');
+  step(`the engine closed ${((Date.now() - t) / 1000).toFixed(1)} s after the app died`);
   await bia.waitForFunction(() => document.querySelector('.quadro.ausente'), null, { timeout: 15_000 });
   step(`o motor fecha junto, e a sala mostra quem caiu em ${((Date.now() - t) / 1000).toFixed(1)} s`);
 }, server);

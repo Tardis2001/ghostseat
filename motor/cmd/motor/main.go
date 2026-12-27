@@ -27,6 +27,9 @@ import (
 	"github.com/wycktor-dev/ghostseat/motor/internal/usage"
 )
 
+// longestEnd is how long the engine has to close after the app is gone. The app itself waits a little longer.
+const longestEnd = 3 * time.Second
+
 // version is set when the installer is built.
 var version = "dev"
 
@@ -113,7 +116,7 @@ func (e *engine) emit(o out) {
 	defer e.outMu.Unlock()
 	if err := e.enc.Encode(o); err != nil {
 		// Nobody is listening: the app is gone.
-		os.Exit(0)
+		end()
 	}
 }
 
@@ -403,5 +406,9 @@ func main() {
 			e.fail(m.Op, err)
 		}
 	}
+	// The app closed or crashed. Letting go of the capture and of the connections takes a moment, and nothing in it
+	// may keep the engine alive.
+	time.AfterFunc(longestEnd, end)
 	e.halt("")
+	end()
 }
