@@ -60,6 +60,7 @@ jobs:
       - run: node testes/cliques.mjs
       - run: node testes/camera.mjs
       - run: node testes/configuracoes.mjs
+      - run: node testes/modais.mjs
       - run: node testes/sala.mjs
       - run: node testes/esconder.mjs
       - run: node testes/janelinha.mjs

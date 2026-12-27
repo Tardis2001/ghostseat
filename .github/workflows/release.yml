@@ -1,8 +1,10 @@
 name: Release
-# A version tag (v0.5.0) builds, proves on clean machines and publishes. By hand, it stops before publishing.
+# A version tag (v0.5.0) builds, proves on clean machines and publishes. By hand, or on a push to the
+# rehearsal branch, it stops before publishing.
 on:
   push:
     tags: ['v*']
+    branches: [rehearsal]
   workflow_dispatch:
 permissions:
   contents: read
