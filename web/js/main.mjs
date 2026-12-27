@@ -73,6 +73,8 @@ function enter(s) {
 }
 
 addEventListener('pagehide', () => session?.leave());
+// O celular guarda a página fechada e a mostra de novo ao voltar: a sala dela já acabou.
+addEventListener('pageshow', (e) => e.persisted && location.reload());
 
 if (bridge) {
   bridge.onLink((link) => {

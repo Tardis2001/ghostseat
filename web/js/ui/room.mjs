@@ -167,7 +167,7 @@ class Tile {
     };
     this.actions = h('div.acoes', {},
       this.volume,
-      h('button.botao', { type: 'button', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : this.el.requestFullscreen()) }, 'Tela cheia'),
+      h('button.botao', { type: 'button', onclick: () => this.fullscreen() }, 'Tela cheia'),
       h('button.botao', { type: 'button', onclick: () => this.pause() }, 'Fechar'));
     this.el = h('section.quadro', {}, this.video, this.detail, this.note, this.label, this.actions);
     if (closed) this.pause();
@@ -177,6 +177,12 @@ class Tile {
   name(v) {
     this.label.textContent = v;
     this.el.setAttribute('aria-label', `Transmissão de ${v}`);
+  }
+
+  fullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (this.el.requestFullscreen) this.el.requestFullscreen().catch(() => {});
+    else this.video.webkitEnterFullscreen?.(); // iPhone: só o próprio vídeo.
   }
 
   open() {
