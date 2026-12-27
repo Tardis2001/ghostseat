@@ -19,6 +19,10 @@
 - The sound of the browser always goes along with the screen. The Discord **app** never does. A call open in a browser tab cannot be separated from the browser.
 - Every text was rewritten.
 
+### Known issue
+
+- **Windows:** if the app crashes in the middle of a stream, `ghostseat-motor.exe` can stay open for a while. Closing it in the Task Manager is safe. Already fixed for the next version.
+
 ### Install
 
 **Windows:** download `Ghostseat-Setup.exe` and open it. Windows warns about an unknown publisher, because the installer has no paid signature. Choose *More info* and then *Run anyway*. This is the last time you install it by hand.

@@ -1,21 +1,26 @@
 name: Release
 # A version tag (v0.5.0) builds, proves on clean machines and publishes. By hand, or on a push to the
-# rehearsal branch, it stops before publishing.
+# rehearsal branch, it stops before publishing. By hand with the number of an earlier run, it only publishes what
+# that run built, without building or testing again.
 on:
   push:
     tags: ['v*']
     branches: [rehearsal]
   workflow_dispatch:
+    inputs:
+      run: { description: 'Publish the packages of this earlier run', type: string }
+      version: { description: 'Its version tag, like v0.5.0-beta', type: string }
 permissions:
   contents: read
 env:
   # Without a tag, an old version, so the update tests still have somewhere to go.
-  VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.1' }}
+  VERSION: ${{ inputs.version || startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.1' }}
   # Never published: the update tests go from VERSION to this one.
   NEXT: 99.0.0
   PAGES: https://wycktor-dev.github.io/ghostseat
 jobs:
   build:
+    if: ${{ !inputs.run }}
     strategy:
       matrix:
         include:
@@ -160,9 +165,10 @@ jobs:
 
   publish:
     needs: [prove, prove-flatpak]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && (inputs.run || (startsWith(github.ref, 'refs/tags/v') && needs.prove.result == 'success' && needs.prove-flatpak.result == 'success')) }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
       pages: write
       id-token: write
@@ -172,9 +178,9 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - uses: actions/download-artifact@v8
-        with: { pattern: 'Ghostseat-*', path: files, merge-multiple: true }
+        with: { pattern: 'Ghostseat-*', path: files, merge-multiple: true, run-id: '${{ inputs.run || github.run_id }}', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v8
-        with: { name: flatpak }
+        with: { name: flatpak, run-id: '${{ inputs.run || github.run_id }}', github-token: '${{ github.token }}' }
       - name: Sign the list of files
         env: { GHOSTSEAT_UPDATE_KEY: '${{ secrets.GHOSTSEAT_UPDATE_KEY }}' }
         run: node packaging/sign-update.mjs "$VERSION" files
