@@ -4,7 +4,7 @@
 const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
 /** No animation: asked in the system, or a computer short of resources. */
-export const calm = () => document.documentElement.dataset.efeitos === 'menos' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const calm = () => document.documentElement.dataset.effects === 'less' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Puts the tile in a new place. It slides from where it is now, even in the middle of another movement. */
 export function moveTo(el, to, { animate = true } = {}) {

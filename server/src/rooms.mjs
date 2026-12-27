@@ -104,8 +104,8 @@ export class Rooms {
 
   create({ code = newRoomCode(), short = null, password = null, ownerId = null, createdAt = this.#now() } = {}) {
     if (this.#rooms.size >= this.maxRooms) this.sweep();
-    if (this.#rooms.size >= this.maxRooms) throw new RoomError('muitas_salas', 503);
-    if (this.#rooms.has(code)) throw new RoomError('sala_existe', 409);
+    if (this.#rooms.size >= this.maxRooms) throw new RoomError('too_many_rooms', 503);
+    if (this.#rooms.has(code)) throw new RoomError('room_exists', 409);
     // A room that comes back after a restart keeps the same code, unless another one already has it.
     while (!short || this.#shorts.has(short)) short = newShortCode();
     const room = { code, short, password, ownerId, members: new Map(), removed: new Set(), rev: 1, createdAt: Math.min(createdAt, this.#now()) };
@@ -121,13 +121,13 @@ export class Rooms {
 
   /** Puts someone in the room. `id` only comes from a seat token: it is the same person coming back. */
   enter(room, { id, name, client, order }) {
-    if (id && room.removed.has(id)) throw new RoomError('removido', 403);
+    if (id && room.removed.has(id)) throw new RoomError('removed', 403);
     const back = id && room.members.get(id);
     if (back) {
       this.touch(room, back);
       return back;
     }
-    if (room.members.size >= this.maxMembers) throw new RoomError('sala_cheia', 409);
+    if (room.members.size >= this.maxMembers) throw new RoomError('room_full', 409);
     const member = {
       id: id ?? randomBytes(9).toString('base64url'),
       base: name,
@@ -199,7 +199,7 @@ export class Rooms {
     if (!state || typeof state !== 'object') return;
     let screen = null;
     if (state.screen) {
-      if (member.client !== 'app') throw new RoomError('transmitir_so_no_aplicativo', 403);
+      if (member.client !== 'app') throw new RoomError('stream_only_in_app', 403);
       const { w, h, fps, audio, kind } = state.screen;
       const int = (v, max) => (Number.isInteger(v) && v > 0 && v <= max ? v : 0);
       screen = { w: int(w, 7680), h: int(h, 4320), fps: int(fps, 240), audio: audio === true, kind: kind === 'window' || kind === 'test' ? kind : 'screen' };
@@ -216,14 +216,14 @@ export class Rooms {
   send(room, from, msg) {
     if (!msg || typeof msg !== 'object' || !MESSAGE_TYPES.has(msg.type) || !MEDIA.has(msg.media)) throw new RoomError('recado_invalido');
     // The server also blocks screen streaming from the browser, not just the button.
-    if (msg.type === 'answer' && msg.media === 'screen' && from.client !== 'app') throw new RoomError('transmitir_so_no_aplicativo', 403);
+    if (msg.type === 'answer' && msg.media === 'screen' && from.client !== 'app') throw new RoomError('stream_only_in_app', 403);
     // `n` grows with each message: a repeated send, after a network drop, does not arrive twice.
     if (!Number.isInteger(msg.n) || msg.n <= from.lastSent) return false;
     const to = room.members.get(msg.to);
     from.lastSent = msg.n;
     if (!to || to === from) return false;
     const data = JSON.stringify(msg.data ?? null);
-    if (data.length > MAX_DATA_BYTES) throw new RoomError('recado_grande', 413);
+    if (data.length > MAX_DATA_BYTES) throw new RoomError('message_too_large', 413);
     if (to.box.length >= MAX_MAILBOX || to.boxBytes + data.length > MAX_MAILBOX_BYTES) return false;
     to.seq++;
     to.boxBytes += data.length;
@@ -248,8 +248,8 @@ export class Rooms {
 
   /** Whoever created the room takes someone out of it. */
   remove(room, by, id) {
-    if (room.ownerId !== by.id) throw new RoomError('so_quem_criou', 403);
-    if (id === by.id || !room.members.has(id)) throw new RoomError('pessoa_nao_esta', 404);
+    if (room.ownerId !== by.id) throw new RoomError('only_the_owner', 403);
+    if (id === by.id || !room.members.has(id)) throw new RoomError('not_here', 404);
     room.removed.add(id);
     this.leave(room, id);
     this.onWake(id);

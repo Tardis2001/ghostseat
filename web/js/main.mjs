@@ -47,12 +47,12 @@ const api = {
   parseLink,
   async create(name, password) {
     hide(name, password);
-    store.set('nome', name);
+    store.set('name', name);
     enter(await Session.create(here, { name, password, client }), here);
   },
   async join(target, name, password) {
     hide(name, password);
-    store.set('nome', name);
+    store.set('name', name);
     enter(await Session.join(target.base, { room: target.room, name, password, client }), target.base);
   },
   home: (message) => {
@@ -70,7 +70,7 @@ const api = {
 function enter(s) {
   session = s;
   bridge?.setRoom(true);
-  log('sala', `entrou, ${s.members.length} na sala`);
+  log('room', `joined, ${s.members.length} in the room`);
   if (!bridge) history.replaceState(null, '', `/s/${s.room}`);
   s.addEventListener('ended', ({ detail }) => {
     session = null;
@@ -89,14 +89,14 @@ addEventListener('pagehide', () => session?.leave());
 addEventListener('pageshow', (e) => e.persisted && location.reload());
 
 if (bridge) {
-  bridge.onLog((line) => log('motor', line));
+  bridge.onLog((line) => log('engine', line));
   bridge.onClosing(async () => {
     if (await confirm({ title: `Fechar o ${BRAND.name}?`, text: 'Sua transmissão será encerrada.', yes: 'Fechar' })) bridge.close();
   });
   bridge.onLink((link) => {
     const target = parseLink(link.room);
-    if (!target) return toast(errorText('link_invalido'));
-    const name = link.name || store.get('nome');
+    if (!target) return toast(errorText('bad_link'));
+    const name = link.name || store.get('name');
     session?.leave();
     session = null;
     // Any site can call this link: on a signaling server that is not ours, the person confirms before
@@ -108,5 +108,5 @@ if (bridge) {
 } else {
   const target = parseLink(location.href);
   if (target) api.openRoom(target);
-  else api.home(location.pathname.startsWith('/s/') ? errorText('link_invalido') : '');
+  else api.home(location.pathname.startsWith('/s/') ? errorText('bad_link') : '');
 }

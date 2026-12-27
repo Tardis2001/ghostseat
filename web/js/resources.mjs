@@ -6,7 +6,7 @@ import { capQuality, load } from './settings.mjs';
 
 const bridge = globalThis.ghostseat;
 
-/** Eventos: `usage` (medidas novas) e `change` (reduziu ou devolveu). */
+/** Events: `usage` (new readings) and `change` (it reduced or gave back). */
 export class Resources extends EventTarget {
   #governor = new Governor();
   #publisher;
@@ -33,7 +33,7 @@ export class Resources extends EventTarget {
 
   /** Whoever watches asks for the light version: by choice in the settings or for lack of resources. */
   get light() {
-    return this.limits.maxWatch === 'leve' || !this.plan.watching;
+    return this.limits.maxWatch === 'light' || !this.plan.watching;
   }
 
   setLimits(limits) {
@@ -50,7 +50,7 @@ export class Resources extends EventTarget {
     const sample = { usage: this.usage, system, limits: this.limits, fps: live ? this.#publisher.fps : -1, wantFps: live && !this.#publisher.settling ? this.#publisher.info.fps : 0 };
     if (this.#governor.step(performance.now(), sample, steps)) {
       this.#apply();
-      log('recursos', `nível ${this.#governor.level}${this.cause ? ` por ${this.cause}` : ''}: ${JSON.stringify(this.plan)}; uso ${this.usage.cpu.toFixed(1)}% e ${this.usage.memMB} MB; computador ${system.cpu.toFixed(0)}%`);
+      log('resources', `level ${this.#governor.level}${this.cause ? ` for ${this.cause}` : ''}: ${JSON.stringify(this.plan)}; use ${this.usage.cpu.toFixed(1)}% and ${this.usage.memMB} MB; computer ${system.cpu.toFixed(0)}%`);
       this.dispatchEvent(new CustomEvent('change'));
     }
     this.dispatchEvent(new CustomEvent('usage'));
@@ -68,8 +68,8 @@ export class Resources extends EventTarget {
 
   #apply() {
     this.plan = this.#governor.plan(this.#steps(), this.#wanted());
-    if (this.plan.effects) delete document.documentElement.dataset.efeitos;
-    else document.documentElement.dataset.efeitos = 'menos';
+    if (this.plan.effects) delete document.documentElement.dataset.effects;
+    else document.documentElement.dataset.effects = 'less';
     if (this.#publisher.status !== 'live') return;
     const next = { quality: this.plan.quality, upload: Math.round(this.limits.uploadMbps * 1000), bitrate: Math.round(this.limits.bitrateMbps * 1000), reduced: this.plan.quality !== this.#publisher.quality };
     if (JSON.stringify(next) === this.#applied) return;
@@ -86,6 +86,6 @@ export class Resources extends EventTarget {
   close() {
     this.#off();
     bridge.watchUsage(false);
-    delete document.documentElement.dataset.efeitos;
+    delete document.documentElement.dataset.effects;
   }
 }

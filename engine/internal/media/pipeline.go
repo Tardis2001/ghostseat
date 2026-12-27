@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Adapted from Openlive, helper/internal/media/linux.go (https://github.com/henriquefps/openlive):
+// here there is only one quality at a time and no thumbnail.
+
+package media
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Names of the elements the code looks for in GStreamer.
+const (
+	nameMixer  = "mix"
+	nameSource = "capsrc"
+	nameSink   = "capsink"
+	nameAudio  = "audio"
+)
+
+// mixerWait is the extra wait for a late frame. At zero, a slightly late frame would become a black
+// one.
+const mixerWait = 20 * time.Millisecond
+
+// path is the way the picture takes to the encoder.
+type path string
+
+const (
+	// pathGL and pathD3D keep the picture on the card, on Linux and Windows.
+	pathGL  path = "opengl"
+	pathD3D path = "d3d11"
+	// pathCPU is the reserve: it works anywhere, but cannot sustain 1080p60.
+	pathCPU path = "cpu"
+)
+
+// needs are the elements each path depends on.
+func (p path) needs(e Encoder) []string {
+	switch p {
+	case pathGL:
+		n := []string{"glupload", "glcolorconvert", "glcolorscale", "glvideomixer", "gldownload"}
+		if e == EncoderNVENC {
+			return append(n, "cudaupload")
+		}
+		if e.va() {
+			return append(n, "vapostproc")
+		}
+		return n
+	case pathD3D:
+		return []string{"d3d11compositor", "d3d11convert", "d3d11testsrc", "d3d11download"}
+	}
+	return []string{"compositor", "videoscale", "videoconvert"}
+}
+
+// attempt is one way of encoding.
+type attempt struct {
+	enc  Encoder
+	path path
+}
+
+// attempts lists the ways possible here, from the best to the last reserve: first every encoder with the picture
+// on the card, then through the CPU.
+func attempts(encoders []Encoder, gpu path, has func(string) bool) []attempt {
+	var out []attempt
+	for _, p := range []path{gpu, pathCPU} {
+		for _, e := range encoders {
+			ok := true
+			for _, n := range p.needs(e) {
+				ok = ok && has(n)
+			}
+			if ok {
+				out = append(out, attempt{e, p})
+			}
+		}
+	}
+	return out
+}
+
+// Tier separates the two versions of the video: the one the person chose, and a light one for whoever has a slow
+// connection or is watching in a thumbnail. The light one is only made when someone needs it.
+type Tier int
+
+const (
+	Main Tier = iota
+	Low
+	tiers
+)
+
+func (t Tier) String() string  { return [...]string{"main", "light"}[t] }
+func (t Tier) valve() string   { return [...]string{"valve0", "valve1"}[t] }
+func (t Tier) encoder() string { return [...]string{"enc0", "enc1"}[t] }
+func (t Tier) sink() string    { return [...]string{"video0", "video1"}[t] }
+
+// lowOf is the light version of a quality: 480 lines at 30 frames, in the same proportion.
+func lowOf(l Layer) Layer {
+	q := Qualities["480p30"]
+	q.FPS = min(q.FPS, l.FPS)
+	q.Kbps = min(q.Kbps, l.Kbps)
+	return q.Fit(l.Width, l.Height)
+}
+
+// encodePipeline is the part that encodes. It does not stop while the stream exists: the capture comes in over a
+// bridge (proxysrc) and can be swapped on the way, for example when the window changes size. The black input of
+// the mixer guarantees frames even without a capture, and is the border of whatever does not have the same
+// proportion.
+//
+// On AMD with Linux, the card already delivers the picture in NV12, the format of the encoder. Two reasons: it is
+// less than half the data, and vapostproc swaps the colours of an RGBA picture (measured with Mesa 26.3 and
+// GStreamer 1.28; docs/testing.md).
+func encodePipeline(a attempt, layers [tiers]Layer) (string, error) {
+	top := layers[Main]
+	bridge := fmt.Sprintf("proxysrc name=%s ! queue name=capq max-size-buffers=1 max-size-bytes=0 max-size-time=100000000 leaky=downstream", nameSource)
+	mixer := fmt.Sprintf("name=%s background=black latency=%d start-time-selection=first sink_0::width=%d sink_0::height=%d sink_0::zorder=0",
+		nameMixer, mixerWait.Nanoseconds(), top.Width, top.Height)
+	size := fmt.Sprintf("width=%d,height=%d,framerate=%d/1,pixel-aspect-ratio=1/1", top.Width, top.Height, top.FPS)
+	black := fmt.Sprintf("width=16,height=16,framerate=%d/1 ! queue name=bgq max-size-buffers=1 leaky=downstream ! %s.sink_0", top.FPS, nameMixer)
+
+	var b strings.Builder
+	switch a.path {
+	case pathGL:
+		fmt.Fprintf(&b, "glvideomixer %s ! video/x-raw(memory:GLMemory),format=RGBA,%s ! tee name=t "+
+			"gltestsrc is-live=true pattern=black ! video/x-raw(memory:GLMemory),format=RGBA,%s "+
+			"%s ! glupload ! glcolorconvert ! video/x-raw(memory:GLMemory),format=RGBA ! %s.sink_1 ", mixer, size, black, bridge, nameMixer)
+	case pathD3D:
+		fmt.Fprintf(&b, "d3d11compositor %s ! video/x-raw(memory:D3D11Memory),format=BGRA,%s ! tee name=t "+
+			"d3d11testsrc is-live=true pattern=black ! video/x-raw(memory:D3D11Memory),format=BGRA,%s "+
+			"%s ! d3d11upload ! d3d11convert ! video/x-raw(memory:D3D11Memory),format=BGRA ! %s.sink_1 ", mixer, size, black, bridge, nameMixer)
+	default:
+		fmt.Fprintf(&b, "compositor %s ! video/x-raw,format=I420,%s ! tee name=t "+
+			"videotestsrc is-live=true pattern=black ! video/x-raw,%s "+
+			"%s ! videoconvert ! %s.sink_1 ", mixer, size, black, bridge, nameMixer)
+	}
+	for t := range tiers {
+		l := layers[t]
+		enc, err := encoderElement(a.enc, l, t.encoder())
+		if err != nil {
+			return "", err
+		}
+		// A closed valve does not even let the conversion happen: a version nobody sees costs nothing.
+		fmt.Fprintf(&b, "t. ! queue max-size-buffers=2 leaky=downstream ! valve name=%s drop=%t ! %s ! %s "+
+			"! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au "+
+			"! appsink name=%s emit-signals=true sync=false async=false max-buffers=4 drop=false ",
+			t.valve(), t != Main, prepare(a, l, l.FPS != top.FPS), enc, t.sink())
+	}
+	return strings.TrimSpace(b.String()), nil
+}
+
+// prepare takes the picture from the mixer to the size, pace and format of the encoder.
+func prepare(a attempt, l Layer, slower bool) string {
+	rate := func(mem string) string {
+		if !slower {
+			return ""
+		}
+		return fmt.Sprintf("videorate drop-only=true ! video/x-raw%s,framerate=%d/1 ! ", mem, l.FPS)
+	}
+	size := fmt.Sprintf("width=%d,height=%d", l.Width, l.Height)
+	switch a.path {
+	case pathGL:
+		const gl = "(memory:GLMemory)"
+		scale := rate(gl) + "glcolorscale ! video/x-raw" + gl + "," + size + " ! "
+		switch {
+		case a.enc == EncoderNVENC:
+			return scale + "cudaupload ! video/x-raw(memory:CUDAMemory)"
+		case a.enc.va():
+			return scale + "glcolorconvert ! video/x-raw" + gl + ",format=NV12 ! gldownload ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12"
+		}
+		return scale + "glcolorconvert ! video/x-raw" + gl + ",format=I420 ! gldownload"
+	case pathD3D:
+		const d3d = "(memory:D3D11Memory)"
+		out := rate(d3d) + "d3d11convert ! video/x-raw" + d3d + ",format=NV12," + size
+		if !a.enc.Hardware() {
+			return out + " ! d3d11download ! videoconvert ! video/x-raw,format=I420"
+		}
+		return out
+	}
+	format := "I420"
+	if a.enc.Hardware() {
+		format = "NV12"
+	}
+	return rate("") + "videoscale ! videoconvert ! video/x-raw,format=" + format + "," + size
+}
+
+// audioPipeline encodes the sound that arrives through src. Constant silence keeps the sound running when
+// no program plays.
+func audioPipeline(src string) string {
+	return fmt.Sprintf("audiomixer name=amix ! opusenc bitrate=128000 frame-size=20 audio-type=generic "+
+		"! appsink name=%s emit-signals=true sync=false max-buffers=16 drop=false "+
+		"%s ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! queue max-size-time=200000000 max-size-buffers=0 max-size-bytes=0 leaky=downstream ! amix. "+
+		"audiotestsrc wave=silence is-live=true samplesperbuffer=960 ! audio/x-raw,rate=48000,channels=2 ! amix.",
+		nameAudio, src)
+}
+
+// restartReason says why the capture has to start over.
+type restartReason string
+
+const (
+	restartNone    restartReason = ""
+	restartResize  restartReason = "changed size"
+	restartTimeout restartReason = "no frames"
+)
+
+// capturePolicy decides when the capture starts over. It comes from Openlive, sourcePolicy.
+//
+//   - The size changed: start over, because pipewiresrc negotiates the new size and gets stuck.
+//   - No frames for frameTimeout: start over once. If there is still nothing, the capture died.
+//   - Restarts have a limit, so a window being dragged does not restart without end.
+type capturePolicy struct {
+	frameTimeout time.Duration
+	burst        int
+	burstWindow  time.Duration
+
+	mu        sync.Mutex
+	w, h      int
+	started   time.Time
+	lastFrame time.Time
+	frames    uint64
+	restarts  []time.Time
+	timedOut  bool
+}
+
+func newCapturePolicy(now time.Time) *capturePolicy {
+	return &capturePolicy{frameTimeout: 10 * time.Second, burst: 6, burstWindow: 30 * time.Second, started: now}
+}
+
+func (p *capturePolicy) onCaps(w, h int) restartReason {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.w == 0 && p.h == 0 {
+		p.w, p.h = w, h
+		return restartNone
+	}
+	if w == p.w && h == p.h {
+		return restartNone
+	}
+	return restartResize
+}
+
+func (p *capturePolicy) onFrame(now time.Time) {
+	p.mu.Lock()
+	p.lastFrame = now
+	p.frames++
+	p.timedOut = false
+	p.mu.Unlock()
+}
+
+func (p *capturePolicy) count() uint64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.frames
+}
+
+func (p *capturePolicy) check(now time.Time) (restartReason, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	since := p.started
+	if p.lastFrame.After(since) {
+		since = p.lastFrame
+	}
+	if now.Sub(since) < p.frameTimeout {
+		return restartNone, nil
+	}
+	if p.timedOut {
+		return restartNone, ErrStalled
+	}
+	return restartTimeout, nil
+}
+
+// allow says if one more restart fits, and counts it.
+func (p *capturePolicy) allow(now time.Time, reason restartReason) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	kept := p.restarts[:0]
+	for _, t := range p.restarts {
+		if now.Sub(t) < p.burstWindow {
+			kept = append(kept, t)
+		}
+	}
+	p.restarts = kept
+	if len(p.restarts) >= p.burst {
+		return false
+	}
+	p.restarts = append(p.restarts, now)
+	p.w, p.h = 0, 0
+	p.started = now
+	p.timedOut = reason == restartTimeout
+	return true
+}
+
+// sourceEnded recognises the pipewiresrc error when the window closes.
+func sourceEnded(text string) bool {
+	t := strings.ToLower(text)
+	return strings.Contains(t, "target not found") || strings.Contains(t, "stream error: unconnected") || strings.Contains(t, "node has been removed")
+}

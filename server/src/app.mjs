@@ -17,6 +17,13 @@ const MAX_BODY = 256 * 1024;
 const TOKEN_AGE = 24 * 3600_000;
 const MAX_PASSWORD = 64;
 
+/** Up to 0.5 the app only understands these, in `error`. They can go once nobody uses it anymore. */
+const LEGACY = {
+  name_missing: 'falta_nome', room_not_found: 'sala_nao_existe', code_not_found: 'codigo_nao_existe', password_needed: 'precisa_senha', // english-ok
+  wrong_password: 'senha_errada', room_full: 'sala_cheia', too_many_rooms: 'muitas_salas', slow_down: 'devagar', // english-ok
+  create_code_needed: 'precisa_codigo', removed: 'removido', room_ended: 'sala_acabou', bad_token: 'comprovante_invalido', // english-ok
+};
+
 export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = {}) {
   const boot = randomBytes(6).toString('base64url');
   const startedAt = now();
@@ -31,8 +38,8 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   /** Who it is, by the seat token. Rebuilds the room when the process restarted in the middle. */
   function seat(raw) {
     const t = tokens.open(raw);
-    if (!t) throw new RoomError('comprovante_invalido', 401);
-    if (now() - t.t > TOKEN_AGE) throw new RoomError('sala_acabou', 410);
+    if (!t) throw new RoomError('bad_token', 401);
+    if (now() - t.t > TOKEN_AGE) throw new RoomError('room_ended', 410);
     const room = rooms.get(t.r) ?? rooms.create({ code: t.r, short: t.s, createdAt: t.a, password: t.p, ownerId: t.o });
     const member = rooms.enter(room, { id: t.m, name: t.b, client: t.k, order: { n: t.n, color: t.c } });
     return { room, member };
@@ -51,7 +58,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   });
 
   function limit(scope, who, max, windowMs) {
-    if (!limiter.take(scope, who, max, windowMs)) throw new RoomError('devagar', 429);
+    if (!limiter.take(scope, who, max, windowMs)) throw new RoomError('slow_down', 429);
   }
 
   /**
@@ -63,26 +70,26 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     const short = readShortCode(raw);
     if (!short) {
       // Six characters with a letter we do not use: it is a code, just a wrong one.
-      if (/^[a-z0-9]{6}$/i.test(String(raw ?? '').replace(/[\s.-]/g, ''))) throw new RoomError('codigo_nao_existe', 404);
+      if (/^[a-z0-9]{6}$/i.test(String(raw ?? '').replace(/[\s.-]/g, ''))) throw new RoomError('code_not_found', 404);
       return undefined;
     }
-    const limits = [['curto', req.who, 8, 60_000], ['curto-hora', req.who, 40, 3600_000], ['curto-todos', '*', 60, 60_000]];
-    if (!limits.every(([scope, who, max]) => limiter.allows(scope, who, max))) throw new RoomError('devagar', 429);
+    const limits = [['short', req.who, 8, 60_000], ['short-hour', req.who, 40, 3600_000], ['short-all', '*', 60, 60_000]];
+    if (!limits.every(([scope, who, max]) => limiter.allows(scope, who, max))) throw new RoomError('slow_down', 429);
     const room = rooms.byShort(short);
     if (room) return room;
     for (const l of limits) limiter.take(...l);
-    throw new RoomError('codigo_nao_existe', 404);
+    throw new RoomError('code_not_found', 404);
   }
 
   const api = {
     async 'POST /api/rooms'(req, body) {
-      limit('criar', req.who, 8);
+      limit('create', req.who, 8);
       if (config.createCode) {
-        limit('codigo', req.who, 6);
-        if (body.createCode !== config.createCode) throw new RoomError('precisa_codigo', 403);
+        limit('create-code', req.who, 6);
+        if (body.createCode !== config.createCode) throw new RoomError('create_code_needed', 403);
       }
       const name = cleanName(body.name);
-      if (!name) throw new RoomError('falta_nome');
+      if (!name) throw new RoomError('name_missing');
       const password = typeof body.password === 'string' && body.password ? await hashPassword(body.password.slice(0, MAX_PASSWORD)) : null;
       const room = rooms.create({ password });
       const m = rooms.enter(room, { name, client: clientOf(req, body) });
@@ -91,35 +98,35 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     },
 
     async 'POST /api/look'(req, body) {
-      limit('olhar', req.who, 40);
+      limit('look', req.who, 40);
       const room = findRoom(req, body.room);
       return room ? { exists: true, password: !!room.password, full: room.members.size >= rooms.maxMembers } : { exists: false };
     },
 
     async 'POST /api/join'(req, body) {
-      limit('entrar', req.who, 30);
+      limit('join', req.who, 30);
       const name = cleanName(body.name);
-      if (!name) throw new RoomError('falta_nome');
+      if (!name) throw new RoomError('name_missing');
       const room = findRoom(req, body.room);
-      if (!room) throw new RoomError('sala_nao_existe', 404);
+      if (!room) throw new RoomError('room_not_found', 404);
       if (room.password) {
         // Per person and for the whole room: changing networks does not give endless tries.
-        if (!limiter.allows('senha', `${room.code}|${req.who}`, 8) || !limiter.allows('senha-sala', room.code, 60)) throw new RoomError('devagar', 429);
+        if (!limiter.allows('password', `${room.code}|${req.who}`, 8) || !limiter.allows('password-room', room.code, 60)) throw new RoomError('slow_down', 429);
         if (!(await checkPassword(String(body.password ?? '').slice(0, MAX_PASSWORD), room.password))) {
-          limiter.take('senha', `${room.code}|${req.who}`, 8);
-          limiter.take('senha-sala', room.code, 60);
-          throw new RoomError(body.password ? 'senha_errada' : 'precisa_senha', 403);
+          limiter.take('password', `${room.code}|${req.who}`, 8);
+          limiter.take('password-room', room.code, 60);
+          throw new RoomError(body.password ? 'wrong_password' : 'password_needed', 403);
         }
         // Checking the password takes a moment: the room may have ended meanwhile.
-        if (rooms.get(room.code) !== room) throw new RoomError('sala_nao_existe', 404);
+        if (rooms.get(room.code) !== room) throw new RoomError('room_not_found', 404);
       }
       return welcome(room, rooms.enter(room, { name, client: clientOf(req, body) }));
     },
 
     async 'POST /api/sync'(req, body) {
-      limit('rede', req.who, 3000);
+      limit('network', req.who, 3000);
       const { room, member } = seat(body.token);
-      limit('pessoa', member.id, 900);
+      limit('member', member.id, 900);
       rooms.touch(room, member);
       if (body.state) rooms.setState(room, member, body.state);
       if (Array.isArray(body.send)) for (const msg of body.send.slice(0, 60)) rooms.send(room, member, msg);
@@ -145,7 +152,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     },
 
     async 'POST /api/remove'(req, body) {
-      limit('remover', req.who, 60);
+      limit('remove', req.who, 60);
       const { room, member } = seat(body.token);
       rooms.remove(room, member, body.id);
       return { ok: true };
@@ -153,12 +160,12 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
 
     /** Only for the owner of the server: two numbers, without names, rooms or addresses. */
     async 'POST /api/usage'(req, body) {
-      if (!/^[0-9a-f]{64}$/.test(config.usageKey ?? '')) throw new RoomError('nao_existe', 404);
-      limit('uso', req.who, 30);
+      if (!/^[0-9a-f]{64}$/.test(config.usageKey ?? '')) throw new RoomError('not_found', 404);
+      limit('usage', req.who, 30);
       const given = createHash('sha256').update(String(body.key ?? '').slice(0, 200)).digest();
       if (!timingSafeEqual(given, Buffer.from(config.usageKey, 'hex'))) {
-        limit('uso-errado', req.who, 5);
-        throw new RoomError('chave_errada', 403);
+        limit('usage-wrong', req.who, 5);
+        throw new RoomError('wrong_key', 403);
       }
       return rooms.count();
     },
@@ -175,8 +182,8 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     if (req.method !== 'GET' && req.method !== 'HEAD') return void res.writeHead(405).end();
     // The room and the home are the same page: its JavaScript reads the address.
     const page = path === '/' || /^\/s\/[^/]*$/.test(path);
-    const file = files.get(page ? '/index.html' : path === '/painel' ? '/painel.html' : path);
-    if (!file) return void res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Não encontrado');
+    const file = files.get(page ? '/index.html' : path === '/admin' || path === '/painel' ? '/admin.html' : path); // english-ok
+    if (!file) return void res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Not found');
     sendStatic(req, res, file);
   }
 
@@ -192,13 +199,14 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     let out;
     try {
       const fn = api[`${req.method} ${path}`];
-      if (!fn) throw new RoomError('nao_existe', 404);
+      if (!fn) throw new RoomError('not_found', 404);
       req.who = remoteOf(req);
       out = await fn(req, req.method === 'POST' ? await readJson(req) : {});
     } catch (e) {
-      if (!(e instanceof RoomError)) console.error('erro interno:', e);
+      if (!(e instanceof RoomError)) console.error('internal error:', e);
       status = e instanceof RoomError ? e.status : 500;
-      out = { error: e instanceof RoomError ? e.code : 'erro_interno' };
+      const code = e instanceof RoomError ? e.code : 'internal';
+      out = { code, error: LEGACY[code] ?? code };
     }
     if (res.destroyed) return;
     res.writeHead(status, headers).end(JSON.stringify(out));
@@ -206,7 +214,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
 
   const server = createServer((req, res) => {
     handle(req, res).catch((e) => {
-      console.error('erro interno:', e);
+      console.error('internal error:', e);
       if (!res.headersSent) res.writeHead(500);
       res.end();
     });
@@ -245,7 +253,7 @@ async function readJson(req) {
   const parts = [];
   for await (const p of req) {
     size += p.length;
-    if (size > MAX_BODY) throw new RoomError('pedido_grande', 413);
+    if (size > MAX_BODY) throw new RoomError('too_large', 413);
     parts.push(p);
   }
   try {
@@ -254,5 +262,5 @@ async function readJson(req) {
   } catch {
     // Falls into the error below.
   }
-  throw new RoomError('pedido_invalido');
+  throw new RoomError('bad_request');
 }

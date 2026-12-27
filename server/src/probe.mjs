@@ -1,5 +1,5 @@
 // Probe of the host: measures what the real server allows (docs/testing.md).
-// It only exists when GHOSTSEAT_SONDA has a key, and only answers to whoever knows it.
+// It only exists when GHOSTSEAT_PROBE has a key, and only answers to whoever knows it.
 import { createHash, randomBytes } from 'node:crypto';
 
 const born = Date.now();
@@ -7,7 +7,7 @@ const id = randomBytes(4).toString('hex');
 let hits = 0;
 
 export function attach(server, key) {
-  const prefix = `/_sonda/${key}/`;
+  const prefix = `/_probe/${key}/`;
   const [app] = server.listeners('request');
   server.removeAllListeners('request');
   server.on('request', (req, res) => (req.url.startsWith(prefix) ? answer(req, res) : app(req, res)));
@@ -26,7 +26,7 @@ export function attach(server, key) {
         proxyHeaders: forwarded, forwardedCount: (req.headers['x-forwarded-for'] ?? '').split(',').filter(Boolean).length,
         // Digests, not addresses: they only say if two fields are equal.
         remote: print(req.socket.remoteAddress), chain: (req.headers['x-forwarded-for'] ?? '').split(',').map((s) => print(s.trim())),
-        port: /^\d+$/.test(process.env.PORT ?? '') ? 'número' : process.env.PORT ? 'socket' : 'nenhuma',
+        port: /^\d+$/.test(process.env.PORT ?? '') ? 'number' : process.env.PORT ? 'socket' : 'none',
       });
     }
     if (what === 'hold') return void setTimeout(() => json({ id, held: ms }), ms);

@@ -46,7 +46,7 @@ All of them update by themselves, except the browser, which is always current.
 | Signaling server | `server/` | Plain Node.js, no dependencies, no database. Creates rooms, checks passwords, relays the connection data and serves the page. **No video ever goes through it.** |
 | Interface | `web/` | One interface in plain JavaScript, used by the browser and by the app. |
 | App | `app/` | Electron. Shows the interface, runs the engine, updates itself. |
-| Engine | `motor/` | Go, with [pion](https://github.com/pion/webrtc) and GStreamer, and parts of [Openlive](https://github.com/henriquefps/openlive)'s helper. Captures, encodes once per quality and sends a copy to each viewer. |
+| Engine | `engine/` | Go, with [pion](https://github.com/pion/webrtc) and GStreamer, and parts of [Openlive](https://github.com/henriquefps/openlive)'s helper. Captures, encodes once per quality and sends a copy to each viewer. |
 
 ```mermaid
 sequenceDiagram
@@ -110,29 +110,29 @@ You need [Node.js](https://nodejs.org) 24, [Go](https://go.dev) 1.26 and the GSt
 
 ```sh
 npm start                                                # signaling server on http://localhost:7800
-(cd motor && go build -o bin/ghostseat-motor ./cmd/motor)
+(cd engine && go build -o bin/ghostseat-engine ./cmd/engine)
 cd app && npm install && npm start                       # the app, using the server above
 ```
 
-`GHOSTSEAT_SERVIDOR=https://address` makes the app use another server.
+`GHOSTSEAT_SERVER=https://address` makes the app use another server.
 
 ### Tests
 
 ```sh
 npm test                          # server, updater and interface logic
-(cd motor && go test ./...)       # engine
-cd testes && npm install          # screen tests: real apps and a browser, with no window and no noise
+(cd engine && go test ./...)       # engine
+cd tests && npm install          # screen tests: real apps and a browser, with no window and no noise
 ```
 
 | Screen test | What it covers |
 | --- | --- |
-| `ponta-a-ponta.mjs` | Create, join, stream, watch, and a server that dies and comes back |
-| `sala.mjs`, `cliques.mjs`, `modais.mjs` | Tiles, buttons that answer over their whole area, dialogs that never resize on their own |
-| `configuracoes.mjs`, `camera.mjs` | Limits, automatic reduction, camera |
-| `janelinha.mjs` | Floating window beside a fake Discord, inside an invisible KWin |
+| `end-to-end.mjs` | Create, join, stream, watch, and a server that dies and comes back |
+| `room.mjs`, `clicks.mjs`, `dialogs.mjs` | Tiles, buttons that answer over their whole area, dialogs that never resize on their own |
+| `settings.mjs`, `camera.mjs` | Limits, automatic reduction, camera |
+| `floating-window.mjs` | Floating window beside a fake Discord, inside an invisible KWin |
 | `sound-split.mjs` | Discord and the app itself stay out of the captured sound, in a private PipeWire |
 | `flatpak-update.mjs`, `file-update.mjs` | Install one version, update to the next, open again |
-| `esconder.mjs`, `queda.mjs`, `sincronia.mjs` | Picture after hiding, crash of the app, audio and video delay |
+| `hide-and-show.mjs`, `crash.mjs`, `av-sync.mjs` | Picture after hiding, crash of the app, audio and video delay |
 
 ### Releases
 
@@ -140,7 +140,7 @@ Push a tag such as `v0.5.0-beta`. The [workflow](.github/workflows/release.yml) 
 clean Windows and Linux machines, runs the screen tests, updates from that version to a later one, and only then
 publishes. A push to the `rehearsal` branch does the same without publishing.
 
-Repository secrets: `GHOSTSEAT_SERVIDOR` (server address placed in the app), `GHOSTSEAT_UPDATE_KEY` (Ed25519) and
+Repository secrets: `GHOSTSEAT_SERVER` (server address placed in the app), `GHOSTSEAT_UPDATE_KEY` (Ed25519) and
 `GHOSTSEAT_FLATPAK_KEY` (GPG). In a fork, create your own keys and replace `app/update-key.pub`.
 
 ## Host your own server

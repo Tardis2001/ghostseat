@@ -2,7 +2,7 @@
 
 All processes of the app added up. Memory is PSS, so shared pages count once. CPU is the share of the whole computer.
 
-To repeat: `node testes/medir-etapa.mjs` for this app and `node scripts/medir.mjs <name>` for another one.
+To repeat: `node tests/measure-app.mjs` for this app and `node scripts/measure.mjs <name>` for another one.
 
 ## Full version, 2026-12-27
 

@@ -23,16 +23,16 @@ export class Engine {
     this.#emit = emit;
     this.#log = log;
     this.#cache = cache;
-    const file = `ghostseat-motor${process.platform === 'win32' ? '.exe' : ''}`;
+    const file = `ghostseat-engine${process.platform === 'win32' ? '.exe' : ''}`;
     this.#path = dirs.map((d) => join(d, file)).find(existsSync);
   }
 
   start() {
     if (this.#ready) return this.#ready;
-    if (!this.#path) return Promise.reject(new Error('motor não encontrado'));
+    if (!this.#path) return Promise.reject(new Error('engine not found'));
     const turn = (this.#turn = {});
     return (this.#ready = this.#environment().then((env) => {
-      if (this.#turn !== turn) throw new Error('cancelado');
+      if (this.#turn !== turn) throw new Error('cancelled');
       return this.#open(env);
     }));
   }
@@ -54,7 +54,7 @@ export class Engine {
         GST_REGISTRY_1_0: join(this.#cache, 'gstreamer.bin'),
         GST_REGISTRY_FORK: 'no',
       };
-      const [file, args, env] = host.command(this.#path, ['--conferir'], plain);
+      const [file, args, env] = host.command(this.#path, ['--check'], plain);
       execFile(file, args, { timeout: 15_000, env }, (error) => resolve(error ? own : plain));
     });
     return this.#env;
@@ -64,7 +64,7 @@ export class Engine {
     const [file, args, vars] = host.command(this.#path, [], env);
     const child = (this.#child = spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: vars }));
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('o motor não respondeu')), 10_000);
+      const timer = setTimeout(() => reject(new Error('the engine did not answer')), 10_000);
       const gone = (why) => {
         clearTimeout(timer);
         reject(new Error(why));
@@ -74,10 +74,10 @@ export class Engine {
         this.#emit({ ev: 'exit' });
       };
       child.on('error', (e) => gone(e.message));
-      child.on('exit', (code, signal) => gone(`o motor fechou (${signal ?? code})`));
+      child.on('exit', (code, signal) => gone(`the engine closed (${signal ?? code})`));
       child.stdin.on('error', () => {});
       createInterface({ input: child.stderr }).on('line', (line) => {
-        if (process.env.GHOSTSEAT_DEPURAR) console.error(line);
+        if (process.env.GHOSTSEAT_DEBUG) console.error(line);
         // The time of the computer does not matter: the interface puts its own.
         this.#log(line.replace(/^time=\S+ /, '').replace(/^level=INFO msg=/, ''));
       });

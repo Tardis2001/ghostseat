@@ -6,11 +6,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const { chromium } = createRequire(`${root}testes/package.json`)('playwright-core');
+const { chromium } = createRequire(`${root}tests/package.json`)('playwright-core');
 const url = (file, type) => `data:${type};base64,${readFileSync(`${root}brand/${file}`).toString('base64')}`;
 const BIG = url('icon.png', 'image/png');
 const SMALL = url('icon-small.svg', 'image/svg+xml');
-const browser = await chromium.launch({ executablePath: process.env.NAVEGADOR ?? '/usr/bin/brave-browser', headless: true });
+const browser = await chromium.launch({ executablePath: process.env.TEST_BROWSER ?? '/usr/bin/brave-browser', headless: true });
 
 async function paint(width, height, html, options) {
   const page = await browser.newPage({ viewport: { width, height } });
@@ -22,10 +22,10 @@ async function paint(width, height, html, options) {
 }
 const draw = (size, art = size > 32 ? BIG : SMALL) => paint(size, size, `<img src="${art}" width="${size}" height="${size}">`, { omitBackground: true });
 
-mkdirSync(`${root}app/icones`, { recursive: true });
-writeFileSync(`${root}app/icones/icon.png`, await draw(512));
-for (const s of [192, 512]) writeFileSync(`${root}web/imagens/icone-${s}.png`, await draw(s));
-copyFileSync(`${root}brand/icon-small.svg`, `${root}web/imagens/favicon.svg`);
+mkdirSync(`${root}app/icons`, { recursive: true });
+writeFileSync(`${root}app/icons/icon.png`, await draw(512));
+for (const s of [192, 512]) writeFileSync(`${root}web/images/icon-${s}.png`, await draw(s));
+copyFileSync(`${root}brand/icon-small.svg`, `${root}web/images/favicon.svg`);
 for (const s of [16, 24, 32, 48, 64, 128, 256, 512]) {
   mkdirSync(`${root}packaging/flatpak/icons`, { recursive: true });
   writeFileSync(`${root}packaging/flatpak/icons/${s}.png`, await draw(s));
@@ -49,7 +49,7 @@ images.forEach((img, i) => {
   head.writeUInt32LE(at, o + 12);
   at += img.length;
 });
-writeFileSync(`${root}app/icones/icon.ico`, Buffer.concat([head, ...images]));
+writeFileSync(`${root}app/icons/icon.ico`, Buffer.concat([head, ...images]));
 
 // The cover of the README, and the same picture for GitHub's social preview (1280x640, under 1 MB).
 writeFileSync(`${root}brand/cover.jpg`, await paint(1280, 640, `<img src="${url('source/cover.jpg', 'image/jpeg')}" width="1280" height="640">`, { type: 'jpeg', quality: 90 }));
@@ -57,6 +57,6 @@ writeFileSync(`${root}brand/cover.jpg`, await paint(1280, 640, `<img src="${url(
 if (process.argv.includes('--sample')) {
   const row = (art) => [128, 64, 48, 40, 32, 24, 20, 16].map((s) => `<img src="${art}" width="${s}" height="${s}">`).join('');
   const side = (bg) => `<div style="background:${bg};padding:16px;display:grid;gap:16px">${[BIG, SMALL].map((a) => `<div style="display:flex;gap:16px;align-items:center">${row(a)}</div>`).join('')}</div>`;
-  writeFileSync(`${root}testes/registros/icons.png`, await paint(540, 700, side('#16181d') + side('#f3f3f3')));
+  writeFileSync(`${root}tests/output/icons.png`, await paint(540, 700, side('#16181d') + side('#f3f3f3')));
 }
 await browser.close();

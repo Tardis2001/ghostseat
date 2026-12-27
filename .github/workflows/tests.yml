@@ -1,0 +1,71 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.26', cache-dependency-path: engine/go.sum }
+      - name: Look for secrets in the history
+        run: npm run secrets
+      - name: Only English in the code
+        run: npm run english
+      - name: Signaling server and interface logic
+        run: npm test
+      - name: Engine format
+        working-directory: engine
+        run: |
+          test -z "$(gofmt -l .)"
+          GOOS=windows CGO_ENABLED=0 go vet ./cmd/... ./internal/...
+
+  # Two apps and a browser in the same room, with the real engine.
+  full:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, browser: /usr/bin/google-chrome }
+          - { os: windows-latest, browser: 'C:/Program Files/Google/Chrome/Application/chrome.exe' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run: { shell: bash }
+    env: { TEST_BROWSER: '${{ matrix.browser }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Virtual sound card
+        if: runner.os == 'Windows'
+        uses: LABSN/sound-ci-helpers@v1
+      - uses: ./.github/actions/engine
+        with: { test: 'true' }
+      - name: App
+        run: |
+          (cd app && npm ci && node node_modules/electron/install.js)
+          (cd tests && npm ci)
+      - run: node tests/typing.mjs
+      - run: node tests/end-to-end.mjs
+      - run: node tests/clicks.mjs
+      - run: node tests/camera.mjs
+      - run: node tests/settings.mjs
+      - run: node tests/dialogs.mjs
+      - run: node tests/room.mjs
+      - run: node tests/hide-and-show.mjs
+      - run: node tests/floating-window.mjs
+      - run: node tests/crash.mjs
+      - run: node tests/no-sound.mjs
+        if: runner.os == 'Linux'

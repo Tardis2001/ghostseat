@@ -14,16 +14,24 @@ const number = (v, fallback, min, max) => {
 
 const list = (v) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
-function secret(env) {
-  if (env.GHOSTSEAT_SEGREDO?.length >= 32) return env.GHOSTSEAT_SEGREDO;
+/** Names up to 0.5, in Portuguese. A server that still uses them keeps working. */
+const OLD = {
+  SECRET: 'SEGREDO', DATA_DIR: 'DADOS', CREATE_CODE: 'CODIGO_CRIACAO', ADMIN_KEY: 'PAINEL', MAX_ROOMS: 'MAX_SALAS',
+  MAX_MEMBERS: 'MAX_PESSOAS', TURN_USER: 'TURN_USUARIO', TURN_PASSWORD: 'TURN_SENHA', PROBE: 'SONDA',
+};
+const reader = (env) => (name) => env[`GHOSTSEAT_${name}`] || env[`GHOSTSEAT_${OLD[name]}`] || '';
+
+function secret(get) {
+  if (get('SECRET').length >= 32) return get('SECRET');
   // Outside the program folder, the secret survives an update that replaces the whole folder.
-  const dir = env.GHOSTSEAT_DADOS?.replace(/^~(?=\/|$)/, homedir()) || join(ROOT, '.dados');
-  const file = join(dir, 'segredo');
+  const chosen = get('DATA_DIR').replace(/^~(?=\/|$)/, homedir());
+  const places = [join(chosen || join(ROOT, '.data'), 'secret'), join(chosen || join(ROOT, '.dados'), 'segredo')];
   try {
-    if (existsSync(file)) return readFileSync(file, 'utf8').trim();
+    const file = places.find(existsSync);
+    if (file) return readFileSync(file, 'utf8').trim();
     const s = randomBytes(32).toString('base64url');
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, s, { mode: 0o600 });
+    mkdirSync(dirname(places[0]), { recursive: true });
+    writeFileSync(places[0], s, { mode: 0o600 });
     return s;
   } catch {
     // Read-only disk: the secret is good until the process restarts.
@@ -32,22 +40,21 @@ function secret(env) {
 }
 
 export function loadConfig(env = process.env) {
-  const stun = list(env.GHOSTSEAT_STUN);
+  const get = reader(env);
+  const stun = list(get('STUN'));
   const iceServers = [{ urls: stun.length ? stun : ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-  if (env.GHOSTSEAT_TURN_URL) {
-    iceServers.push({ urls: list(env.GHOSTSEAT_TURN_URL), username: env.GHOSTSEAT_TURN_USUARIO ?? '', credential: env.GHOSTSEAT_TURN_SENHA ?? '' });
-  }
+  if (get('TURN_URL')) iceServers.push({ urls: list(get('TURN_URL')), username: get('TURN_USER'), credential: get('TURN_PASSWORD') });
   return {
     port: env.PORT || 7800,
     host: env.HOST || undefined,
-    secret: secret(env),
-    createCode: env.GHOSTSEAT_CODIGO_CRIACAO || '',
+    secret: secret(get),
+    createCode: get('CREATE_CODE'),
     // The digest (SHA-256) of the key of the owner's page. Empty: the page is off.
-    usageKey: (env.GHOSTSEAT_PAINEL ?? '').trim().toLowerCase(),
-    maxRooms: number(env.GHOSTSEAT_MAX_SALAS, 40, 1, 1000),
-    maxMembers: number(env.GHOSTSEAT_MAX_PESSOAS, 10, 2, 30),
+    usageKey: get('ADMIN_KEY').trim().toLowerCase(),
+    maxRooms: number(get('MAX_ROOMS'), 40, 1, 1000),
+    maxMembers: number(get('MAX_MEMBERS'), 10, 2, 30),
     // The host measuring page, only during tests.
-    probe: env.GHOSTSEAT_SONDA || '',
+    probe: get('PROBE'),
     iceServers,
   };
 }

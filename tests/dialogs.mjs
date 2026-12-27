@@ -1,0 +1,109 @@
+// No dialog changes size or place by itself: whatever takes time to load already has its space reserved.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { button, createRoom, openApp, openBrowser, run, Server, shots, step } from './support.mjs';
+
+const SLOW = 1500;
+const server = await new Server(7827).start();
+
+/** Keeps every size and position of the dialog, frame by frame, after the opening animation ends. */
+const watch = (page) => page.evaluate(() => {
+  const d = document.querySelector('dialog[open]') ?? document.querySelector('.card');
+  window.sizes = [];
+  const from = performance.now();
+  const look = () => {
+    const r = d.getBoundingClientRect();
+    const now = [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(' ');
+    if (performance.now() - from > 400 && window.sizes.at(-1) !== now) window.sizes.push(now);
+    if (d.isConnected) requestAnimationFrame(look);
+  };
+  look();
+});
+const still = async (page, name) => {
+  const sizes = await page.evaluate(() => window.sizes);
+  assert.equal(sizes.length, 1, `${name} changed size by itself: ${JSON.stringify(sizes)}`);
+};
+
+await run(async () => {
+  const ana = await openApp('ana', { server: server.url, size: [1100, 860] });
+  // Settings: the usage only arrives after the first measurement.
+  await button(ana, 'Configurações').click();
+  await ana.getByRole('dialog').getByText('Avançado', { exact: true }).click();
+  await ana.waitForTimeout(400);
+  await watch(ana);
+  await ana.getByRole('dialog').getByText(/^Em uso: [\d.,]+ MB$/).waitFor({ timeout: 8000 });
+  await ana.waitForTimeout(600);
+  await still(ana, 'Settings');
+  // Opening and closing Advanced changes the height, because the person asked: smoothly, not at once.
+  await ana.evaluate(() => (window.sizes = []));
+  await ana.getByRole('dialog').getByText('Avançado', { exact: true }).click();
+  await ana.waitForTimeout(500);
+  const steps = await ana.evaluate(() => window.sizes.length);
+  assert.ok(steps >= 4, `closed all at once: ${steps}`);
+  await ana.keyboard.press('Escape');
+  await ana.waitForTimeout(350);
+  step('the settings keep their size while measuring, and Advanced opens and closes smoothly');
+
+  // Picking what to share, with a slow list of windows and a slow test of the computer.
+  for (const [name, found, best] of [['full', 12, '480p30'], ['empty', 0, null]]) {
+    await ana.evaluate(async ([ms, found, best]) => {
+      const { askShare } = await import('/js/ui/share.mjs');
+      const { MODES } = await import('/js/settings.mjs');
+      const late = (v) => new Promise((r) => setTimeout(r, ms, v));
+      const all = Array.from({ length: found }, (_, i) => ({ id: `w${i}`, kind: 'window', name: `Janela ${i}`, window: i, image: '', icon: '' }));
+      askShare({ ownPicker: true, sources: () => late(all), limits: MODES.auto.limits, best: late(best) });
+    }, [SLOW, found, best]);
+    const box = ana.getByRole('dialog');
+    await box.getByText('Carregando…').waitFor();
+    await watch(ana);
+    await ana.waitForTimeout(500);
+    await ana.screenshot({ path: join(shots, `dialogs-loading.png`) });
+    await (found ? box.locator('.source').first() : box.getByText('Nenhuma janela aberta')).waitFor();
+    await ana.waitForTimeout(500);
+    await still(ana, `Share, with the list ${name}`);
+    if (best) assert.equal(await box.getByText('Pode travar neste computador').count(), 3);
+    await box.getByText('Tela inteira', { exact: true }).click();
+    await box.getByText('Nenhuma tela encontrada').waitFor();
+    await still(ana, 'Share, when changing the kind');
+    await ana.screenshot({ path: join(shots, `dialogs-list-${name}.png`) });
+    await ana.keyboard.press('Escape');
+    await ana.waitForTimeout(300);
+  }
+  step('the share dialog keeps its size while the list and the test load');
+
+  // The camera, with slow permission and list, working and failing.
+  const link = await createRoom(ana, 'Ana', 'segredo');
+  await ana.evaluate((ms) => {
+    const [get, list] = ['getUserMedia', 'enumerateDevices'].map((k) => navigator.mediaDevices[k].bind(navigator.mediaDevices));
+    navigator.mediaDevices.getUserMedia = async (c) => (await new Promise((r) => setTimeout(r, ms)), window.falha ? Promise.reject(new DOMException('', window.falha)) : get(c));
+    navigator.mediaDevices.enumerateDevices = async () => (await new Promise((r) => setTimeout(r, 400)), list());
+  }, SLOW);
+  for (const reason of ['', 'NotFoundError', 'NotAllowedError', 'NotReadableError']) {
+    await ana.evaluate((r) => (window.falha = r), reason);
+    await button(ana, 'Ligar câmera').click();
+    await watch(ana);
+    await ana.waitForTimeout(SLOW + 1200);
+    await still(ana, `Camera ${reason}`);
+    await ana.keyboard.press('Escape');
+    await ana.waitForTimeout(300);
+  }
+  step('the camera dialog keeps its size, working or failing');
+
+  // Whoever opens the link: the password does not show up later.
+  const bia = await openBrowser('bia');
+  await bia.route('**/api/look', async (r) => (await new Promise((ok) => setTimeout(ok, SLOW)), r.continue()));
+  await bia.goto(link);
+  await bia.locator('.spinner').waitFor();
+  assert.equal(await bia.locator('.card').count(), 0);
+  await bia.locator('.card').waitFor();
+  await watch(bia);
+  assert.equal(await bia.getByLabel('Senha da sala').isVisible(), true);
+  await bia.getByLabel('Seu nome').fill('Bia');
+  await bia.getByLabel('Senha da sala').fill('errada');
+  await button(bia, 'Entrar').click();
+  await bia.getByText('Senha incorreta. Tente novamente.').waitFor();
+  await bia.waitForTimeout(500);
+  await still(bia, 'Joining by link');
+  await bia.screenshot({ path: join(shots, 'dialogs-join.png') });
+  step('joining by link already shows the password, and the error has its place');
+}, server);

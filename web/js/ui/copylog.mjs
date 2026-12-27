@@ -22,7 +22,7 @@ export async function copyLog() {
 }
 
 export function copyLogButton(kind = '') {
-  const b = h(`button.botao${kind}`, { type: 'button', onclick: async () => {
+  const b = h(`button.btn${kind}`, { type: 'button', onclick: async () => {
     b.disabled = true;
     await copyLog();
     b.disabled = false;

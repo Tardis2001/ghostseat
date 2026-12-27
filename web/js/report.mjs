@@ -2,11 +2,11 @@
 // addresses, names or room link.
 
 const NAT = {
-  aberta: 'aberta',
-  fixa: 'comum (conecta com quase todo mundo)',
-  variavel: 'restrita (CGNAT, 4G, VPN ou empresa)',
-  bloqueada: 'bloqueia conexões diretas',
-  incerta: 'não deu para saber',
+  open: 'open',
+  fixed: 'ordinary (connects with almost everyone)',
+  varying: 'restricted (CGNAT, 4G, VPN or company)',
+  blocked: 'blocks direct connections',
+  unsure: 'could not tell',
 };
 
 /** In the browser: asks two servers and compares the ports they saw. */
@@ -29,35 +29,35 @@ async function browserNat(ice) {
   // With IPv6 there is no translation: the public address shows up right in the offer.
   ipv6 ||= /^a=candidate:.* udp .* [23][0-9a-f]{3}:[0-9a-f:]+ \d+ typ host/im.test(pc.localDescription.sdp);
   pc.close();
-  return { ipv4: v4.size === 0 ? 'bloqueada' : v4.size === 1 ? 'fixa' : 'variavel', ipv6 };
+  return { ipv4: v4.size === 0 ? 'blocked' : v4.size === 1 ? 'fixed' : 'varying', ipv6 };
 }
 
 function appNat(bridge, ice) {
   return new Promise((resolve) => {
     const off = bridge.engine.listen((m) => m.ev === 'nat' && finish(m.nat));
-    const t = setTimeout(() => finish({ ipv4: 'incerta', ipv6: false }), 12_000);
+    const t = setTimeout(() => finish({ ipv4: 'unsure', ipv6: false }), 12_000);
     const finish = (r) => (clearTimeout(t), off(), resolve(r));
     bridge.engine.start().then(() => bridge.engine.send({ op: 'nat', stun: ice.flatMap((s) => s.urls).filter((u) => u.startsWith('stun:')) }));
   });
 }
 
-const kind = (p) => (p ? `${p.lan ? 'mesma rede' : 'pela internet'}${p.ipv6 ? ', IPv6' : ''} (${p.local}/${p.remote})` : '?');
+const kind = (p) => (p ? `${p.lan ? 'same network' : 'over the internet'}${p.ipv6 ? ', IPv6' : ''} (${p.local}/${p.remote})` : '?');
 
 export async function networkReport({ session, publisher, watchers }) {
   const bridge = globalThis.ghostseat;
   const nat = bridge ? await appNat(bridge, session.ice) : await browserNat(session.ice);
   const lines = [
-    `Rede: ${NAT[nat.ipv4] ?? nat.ipv4}. IPv6: ${nat.ipv6 ? 'sim' : 'não'}.${nat.cgnat ? ' CGNAT da operadora.' : ''}`,
+    `Network: ${NAT[nat.ipv4] ?? nat.ipv4}. IPv6: ${nat.ipv6 ? 'yes' : 'no'}.${nat.cgnat ? ' The provider uses CGNAT.' : ''}`,
   ];
   watchers.forEach((w, i) => {
     const n = w.numbers;
-    if (w.status === 'live' && n) lines.push(`Assistindo ${i + 1}: conectou em ${(n.took / 1000).toFixed(1)} s, ${kind(n.path)}, ${n.fps} fps, ${n.mbps} Mbps, ida e volta ${n.rtt} ms, espera ${n.buffer} ms, ${n.lost} pacotes perdidos.`);
-    else lines.push(`Assistindo ${i + 1}: não conectou (${w.reason || w.status}).`);
+    if (w.status === 'live' && n) lines.push(`Watching ${i + 1}: connected in ${(n.took / 1000).toFixed(1)} s, ${kind(n.path)}, ${n.fps} fps, ${n.mbps} Mbps, round trip ${n.rtt} ms, buffer ${n.buffer} ms, ${n.lost} packets lost.`);
+    else lines.push(`Watching ${i + 1}: did not connect (${w.reason || w.status}).`);
   });
   if (publisher?.status === 'live') {
     let i = 0;
-    for (const v of publisher.viewers.values()) lines.push(`Enviando ${++i}: conectou em ${((v.after ?? 0) / 1000).toFixed(1)} s, ${kind(v.path)}, ${v.sentKbps ?? 0} kbps, ida e volta ${v.rttMs ?? '?'} ms, perda ${Math.round((v.loss ?? 0) * 100)}%.`);
-    if (!publisher.viewers.size) lines.push('Enviando: ninguém conectou.');
+    for (const v of publisher.viewers.values()) lines.push(`Sending ${++i}: connected in ${((v.after ?? 0) / 1000).toFixed(1)} s, ${kind(v.path)}, ${v.sentKbps ?? 0} kbps, round trip ${v.rttMs ?? '?'} ms, loss ${Math.round((v.loss ?? 0) * 100)}%.`);
+    if (!publisher.viewers.size) lines.push('Sending: nobody connected.');
   }
   return lines;
 }

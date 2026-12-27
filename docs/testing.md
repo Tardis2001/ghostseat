@@ -28,7 +28,7 @@ Automated tests pass on Windows and Linux with the published installers. Real us
 | Nothing is downloaded inside a room | Unit test and `flatpak-update.mjs` |
 | Tampered list, wrong checksum, older version | `updates.test.mjs`: all refused |
 | Discord and the app itself stay out of the sound | `sound-split.mjs`, plain and Flatpak, in a private PipeWire |
-| Floating window from inside the sandbox | `janelinha.mjs` with the Flatpak |
+| Floating window from inside the sandbox | `floating-window.mjs` with the Flatpak |
 
 Lessons: `--filesystem=xdg-config/x` also mounts that folder over the app's own, read-only. An app started by Chromium
 cannot gain privileges, so an AppImage opened by `app.relaunch` hangs while mounting. A `flatpak-spawn` left running
@@ -39,8 +39,8 @@ keeps the sandbox open.
 The owner used the app on Linux with test participants on the same PC. It says nothing about networks.
 
 - **Passed:** picking a screen and a window in KDE, 720p at 60 fps without stutter, a real camera next to the screen, the sound of the browser arriving and other programs staying out in window mode.
-- **Blocky picture.** Someone who hid a video and showed it again, while others watched the same layer, received frames that depended on others never sent. Fixed, and `esconder.mjs` reproduces it.
-- **Delay that never went away.** After a stutter of the PC, the engine sent all the waiting sound at once. Viewers took that for a bad network and held back sound and picture. Measured with `sincronia.mjs`:
+- **Blocky picture.** Someone who hid a video and showed it again, while others watched the same layer, received frames that depended on others never sent. Fixed, and `hide-and-show.mjs` reproduces it.
+- **Delay that never went away.** After a stutter of the PC, the engine sent all the waiting sound at once. Viewers took that for a bad network and held back sound and picture. Measured with `av-sync.mjs`:
 
 | | Picture | Sound |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ The owner used the app on Linux with test participants on the same PC. It says n
 
 ## Hosting (shared plan with Node.js), 2026-12-27
 
-Measured on the real server with `scripts/sondar.mjs`.
+Measured on the real server with `scripts/probe.mjs`.
 
 | What | Result |
 | --- | --- |

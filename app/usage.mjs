@@ -1,5 +1,5 @@
 // How much the whole app is spending, adding up all its processes except the engine, which measures
-// si mesmo (motor/internal/usage).
+// itself (engine/internal/usage).
 import { readFileSync } from 'node:fs';
 import { cpus, freemem } from 'node:os';
 
@@ -39,7 +39,7 @@ function systemCpu() {
 }
 
 /** Tests only: pretends to be a weaker computer by adding this CPU use. */
-const pretend = Number(process.env.GHOSTSEAT_GASTO_DE_TESTE) || 0;
+const pretend = Number(process.env.GHOSTSEAT_TEST_USAGE) || 0;
 
 export function readUsage(metrics) {
   return {

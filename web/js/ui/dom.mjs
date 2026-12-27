@@ -1,4 +1,4 @@
-/** Creates an element: h('button.botao.principal', { onclick }, 'Entrar'). */
+/** Creates an element: h('button.btn.primary', { onclick }, 'Entrar'). */
 export function h(spec, props = {}, ...children) {
   const [tag, ...classes] = spec.split('.');
   const el = document.createElement(tag || 'div');
@@ -36,13 +36,13 @@ export function keep(el, rows) {
 
 /** A short notice that goes away by itself. */
 export function toast(text, action) {
-  document.querySelector('.faixa.solta')?.remove();
-  const el = h('div.faixa.solta', { role: action ? 'alert' : 'status' }, h('span', {}, text), action);
+  document.querySelector('.banner.loose')?.remove();
+  const el = h('div.banner.loose', { role: action ? 'alert' : 'status' }, h('span', {}, text), action);
   (document.fullscreenElement ?? document.body).append(el);
   setTimeout(() => el.remove(), action ? 12_000 : 3500);
 }
 
-/** How long a dialog takes to leave (app.css, .janela). */
+/** How long a dialog takes to leave (app.css, .dialog). */
 const LEAVING_MS = 160;
 
 /**
@@ -55,7 +55,7 @@ export function dialog(...children) {
     el.setAttribute('aria-hidden', 'true');
     setTimeout(() => el.remove(), LEAVING_MS + 40);
   };
-  const el = h('dialog.janela', { onclose: leave, onclick: (e) => e.target === el && el.close() }, h('div', {}, children));
+  const el = h('dialog.dialog', { onclose: leave, onclick: (e) => e.target === el && el.close() }, h('div', {}, children));
   // In full screen, only what is inside it shows.
   (document.fullscreenElement ?? document.body).append(el);
   el.showModal();
@@ -71,15 +71,33 @@ export function confirm({ title, text, yes, danger = true }) {
     const box = dialog(
       h('h2', {}, title),
       text && h('p.sub', {}, text),
-      h('div.acoes', {},
-        h('button.botao', { type: 'button', onclick: () => box.close() }, 'Cancelar'),
-        h(`button.botao.${danger ? 'perigo' : 'principal'}`, { type: 'button', autofocus: true, onclick: () => ((answer = true), box.close()) }, yes)),
+      h('div.actions', {},
+        h('button.btn', { type: 'button', onclick: () => box.close() }, 'Cancelar'),
+        h(`button.btn.${danger ? 'danger' : 'primary'}`, { type: 'button', autofocus: true, onclick: () => ((answer = true), box.close()) }, yes)),
     );
     box.addEventListener('close', () => resolve(answer));
   });
 }
 
 const KEY = 'ghostseat.';
+
+/** Names and values saved up to 0.5, in Portuguese. They move to the new ones once. */
+function modernise(s) {
+  const names = { nome: 'name', desempenho: 'performance', personalizado: 'custom', transmitir: 'share', previa: 'preview', participantes: 'participants', sons: 'sounds', avancado: 'advanced', 'janelinha-sala': 'floating', teste: 'benchmark' }; // english-ok
+  const values = { '"leve"': '"light"', '"qualidade"': '"quality"', '"personalizado"': '"custom"' }; // english-ok
+  for (const [old, now] of Object.entries(names)) {
+    const v = s.getItem(KEY + old);
+    if (v === null) continue;
+    if (s.getItem(KEY + now) === null) s.setItem(KEY + now, old === 'nome' ? v : v.replace(/"(?:leve|qualidade|personalizado)"/g, (w) => values[w]));
+    s.removeItem(KEY + old);
+  }
+}
+try {
+  modernise(localStorage);
+} catch {
+  // Storage blocked, or outside a page.
+}
+
 /** Preferences of this device. Works even with the storage blocked. */
 export const store = {
   get(k, session = false) {

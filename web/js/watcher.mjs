@@ -25,9 +25,12 @@ function pathOf(local, remote) {
   return { local: local?.candidateType, remote: remote?.candidateType, ipv6, lan: !ipv6 && local?.candidateType === 'host' && remote?.candidateType === 'host' };
 }
 
+/** What goes over the channel. Engines up to 0.5 only know these words. */
+const WIRE = { large: 'grande', small: 'mini', none: 'nada' };
+
 /**
  * Events: `status`. States: connecting, live, slow (10 s without connecting), lost and closed.
- * Reason of `slow`: `rede` (there was an answer, but the PCs cannot reach each other) or `sem_resposta`.
+ * Reason of `slow`: `network` (there was an answer, but the PCs cannot reach each other) or `no_answer`.
  */
 export class Watcher extends EventTarget {
   #session;
@@ -100,7 +103,7 @@ export class Watcher extends EventTarget {
     if (this.#pc !== pc) return;
     sent = true;
     this.#session.send(this.peer, 'watch', this.#media, call, { sdp: pc.localDescription.sdp });
-    this.#connectTimer = this.#after(TIMEOUT_MS, () => this.#set('slow', this.#answered ? 'rede' : 'sem_resposta'));
+    this.#connectTimer = this.#after(TIMEOUT_MS, () => this.#set('slow', this.#answered ? 'network' : 'no_answer'));
   }
 
   /** Is the message for this connection? The ones from an earlier try are ignored. */
@@ -124,12 +127,12 @@ export class Watcher extends EventTarget {
         this.#set('slow', 'recusado');
       }
     } catch (e) {
-      if (this.#pc === pc) log('conexão', e.message);
+      if (this.#pc === pc) log('connection', e.message);
     }
   }
 
   /**
-   * Tells the streamer what is being seen: `grande`, `mini` or `nada`. A thumbnail gets a light video, and
+   * Tells the streamer what is being seen: `large`, `small` or `none`. A thumbnail gets a light video, and
    * what does not show gets no video, only the sound.
    */
   setView(view) {
@@ -139,7 +142,7 @@ export class Watcher extends EventTarget {
   }
 
   #tellView() {
-    if (this.view && this.channel?.readyState === 'open') this.channel.send(this.view);
+    if (this.view && this.channel?.readyState === 'open') this.channel.send(WIRE[this.view]);
   }
 
   stop({ tell = true } = {}) {
@@ -162,7 +165,7 @@ export class Watcher extends EventTarget {
     } else if (pc.connectionState === 'failed') {
       // It was already on air: try again. It never connected: the network did not allow it.
       if (this.status === 'lost' || this.status === 'live') this.start();
-      else this.#set('slow', 'rede');
+      else this.#set('slow', 'network');
     }
   }
 
@@ -191,7 +194,7 @@ export class Watcher extends EventTarget {
     if (this.status === status && this.reason === reason) return;
     this.status = status;
     this.reason = reason;
-    log(`${this.#media === 'camera' ? 'câmera' : 'assistir'} ${this.peer.slice(0, 4)}`, `${status}${reason ? ` (${reason})` : ''}${status === 'live' ? ` em ${this.took} ms` : ''}`);
+    log(`${this.#media === 'camera' ? 'câmera' : 'watching'} ${this.peer.slice(0, 4)}`, `${status}${reason ? ` (${reason})` : ''}${status === 'live' ? ` em ${this.took} ms` : ''}`);
     if (status === 'live') this.stats().then((s) => s?.path && log(`assistir ${this.peer.slice(0, 4)}`, `caminho ${s.path.local}/${s.path.remote}${s.path.ipv6 ? ' IPv6' : ''}`), () => {});
     this.dispatchEvent(new CustomEvent('status'));
   }

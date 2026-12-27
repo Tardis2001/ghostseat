@@ -20,10 +20,10 @@ const TYPES = { '.html': 'text/html', '.css': 'text/css', '.mjs': 'text/javascri
 
 /** Address of the signaling server: from the environment, or from the file placed by the installer build. */
 function serverAddress() {
-  const file = packed ? join(process.resourcesPath, 'servidor.json') : join(here, 'servidor.json');
-  const from = process.env.GHOSTSEAT_SERVIDOR || (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).url : '');
+  const file = packed ? join(process.resourcesPath, 'server.json') : join(here, 'server.json');
+  const from = process.env.GHOSTSEAT_SERVER || (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).url : '');
   const url = new URL(from || 'http://localhost:7800');
-  if (url.protocol !== 'https:' && url.hostname !== 'localhost') throw new Error('o ponto de encontro precisa de https');
+  if (url.protocol !== 'https:' && url.hostname !== 'localhost') throw new Error('the signaling server needs https');
   return url.origin;
 }
 const config = { server: serverAddress(), platform: process.platform, version: app.getVersion(), memMB: Math.round(totalmem() / 1048576) };
@@ -32,9 +32,9 @@ app.setName(BRAND.name);
 // The window and the menu entry only match when both use the Flatpak id.
 if (sandbox) {
   app.setDesktopName(`${sandbox.id}.desktop`);
-  if (!process.env.GHOSTSEAT_PERFIL) adoptAppImage({ name: BRAND.name, slug: BRAND.slug, scheme: BRAND.scheme, to: app.getPath('userData') });
+  if (!process.env.GHOSTSEAT_PROFILE) adoptAppImage({ name: BRAND.name, slug: BRAND.slug, scheme: BRAND.scheme, to: app.getPath('userData') });
 }
-if (process.env.GHOSTSEAT_PERFIL) app.setPath('userData', resolve(process.env.GHOSTSEAT_PERFIL));
+if (process.env.GHOSTSEAT_PROFILE) app.setPath('userData', resolve(process.env.GHOSTSEAT_PROFILE));
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 // In the same home, the two computers find each other by the local address, without depending on mDNS.
 // On Linux with AMD there are reports of black video when Chromium encodes on the card: the camera, which is
@@ -46,14 +46,15 @@ let link = null;
 let linkReady = false;
 let live = false;
 let asked = false;
-const engine = new Engine((m) => win?.webContents.send('engine', m), (line) => win?.webContents.send('log', line), packed ? [join(process.resourcesPath, 'motor')] : [join(here, '..', 'motor', 'bin')], app.getPath('userData'));
+const engine = new Engine((m) => win?.webContents.send('engine', m), (line) => win?.webContents.send('log', line), packed ? [join(process.resourcesPath, 'engine')] : [join(here, '..', 'engine', 'bin')], app.getPath('userData'));
 
-/** ghostseat://entrar?sala=<link>&nome=<name> */
+/** ghostseat://join?room=<link>&name=<name> */
 function openLink(raw) {
   try {
     const u = new URL(raw);
     if (u.protocol !== `${BRAND.scheme}:`) return;
-    link = { room: u.searchParams.get('sala') ?? '', name: (u.searchParams.get('nome') ?? '').slice(0, 24) };
+    const get = (...names) => names.map((n) => u.searchParams.get(n)).find((v) => v != null) ?? ''; // The old names come from pages up to 0.5.
+    link = { room: get('room', 'sala'), name: get('name', 'nome').slice(0, 24) };
   } catch {
     return;
   }
@@ -71,7 +72,7 @@ function deliverLink() {
 const linkIn = (argv) => argv.find((a) => a.startsWith(`${BRAND.scheme}://`));
 
 // A single window: opening again, or through a link, uses the one that is already open.
-if (!process.env.GHOSTSEAT_PERFIL && !app.requestSingleInstanceLock()) app.exit(0);
+if (!process.env.GHOSTSEAT_PROFILE && !app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', (_e, argv) => {
   const l = linkIn(argv);
   if (l) openLink(l);
@@ -104,7 +105,7 @@ StartupWMClass=${BRAND.slug}
     if (existsSync(entry) && readFileSync(entry, 'utf8') === text) return;
     mkdirSync(dirname(icon), { recursive: true });
     mkdirSync(dirname(entry), { recursive: true });
-    writeFileSync(icon, readFileSync(join(web, 'imagens', 'icone-512.png')));
+    writeFileSync(icon, readFileSync(join(web, 'images', 'icon-512.png')));
     writeFileSync(entry, text);
     execFile('xdg-mime', ['default', `${BRAND.slug}.desktop`, `x-scheme-handler/${BRAND.scheme}`], () => {});
     execFile('update-desktop-database', [dirname(entry)], () => {});
@@ -121,7 +122,7 @@ let shutdown = false;
 function updateSource() {
   // A copy under test only updates itself when the test says from where.
   const feed = process.env.GHOSTSEAT_UPDATE_FEED;
-  if (!packed || (process.env.GHOSTSEAT_PERFIL && !feed)) return null;
+  if (!packed || (process.env.GHOSTSEAT_PROFILE && !feed)) return null;
   if (sandbox) return flatpakSource({ host, sandbox });
   const appImage = process.platform === 'linux' && process.env.APPIMAGE;
   if (!appImage && process.platform !== 'win32') return null;
@@ -168,7 +169,7 @@ async function serve(request) {
   }
 }
 
-app.on('child-process-gone', (_e, d) => win?.webContents.send('log', `processo ${d.type} caiu: ${d.reason} (${d.exitCode})`));
+app.on('child-process-gone', (_e, d) => win?.webContents.send('log', `process ${d.type} crashed: ${d.reason} (${d.exitCode})`));
 
 function createWindow() {
   win = new BrowserWindow({
@@ -179,7 +180,7 @@ function createWindow() {
     minHeight: 420,
     backgroundColor: '#101116',
     autoHideMenuBar: true,
-    icon: join(web, 'imagens', 'icone-512.png'),
+    icon: join(web, 'images', 'icon-512.png'),
     webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   win.removeMenu();
@@ -218,7 +219,7 @@ function createWindow() {
     }
     Menu.buildFromTemplate(items).popup({ window: win });
   });
-  if (process.env.GHOSTSEAT_DEPURAR) win.webContents.on('console-message', (d) => console.log(`[tela] ${d.message}`));
+  if (process.env.GHOSTSEAT_DEBUG) win.webContents.on('console-message', (d) => console.log(`[page] ${d.message}`));
   win.loadURL(`${ORIGIN}/`);
 }
 
@@ -236,7 +237,7 @@ async function listSources() {
       return {
         id: s.id,
         kind,
-        name: kind === 'screen' && displays.length > 1 ? `Tela ${displays.indexOf(display) + 1}` : kind === 'screen' ? 'Tela' : s.name,
+        name: kind === 'screen' && displays.length > 1 ? `Tela ${displays.indexOf(display) + 1}` : kind === 'screen' ? 'Tela' : s.name, // english-ok
         window: kind === 'window' ? Number(handle) : 0,
         monitor: r ? { X: r.x, Y: r.y, W: r.width, H: r.height } : null,
         image: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
@@ -272,7 +273,7 @@ let normal = null;
 const whole = (v, min, max) => Math.round(Math.min(max, Math.max(min, Number.isFinite(v) ? v : min)));
 
 /**
- * On Linux, KWin puts the window in place, at the request of the engine (motor/internal/floating): only the size
+ * On Linux, KWin puts the window in place, at the request of the engine (engine/internal/floating): only the size
  * changes here. On Windows, `anchor` is the Discord window in real pixels, and this program does the moving.
  */
 ipcMain.handle('mini', (e, want) => {

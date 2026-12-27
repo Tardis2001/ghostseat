@@ -21,16 +21,16 @@ const BYE = frame(8);
 export function readFrame(buf) {
   if (buf.length < 2) return null;
   const op = buf[0] & 15;
-  if (!(buf[0] & 0x80) || buf[0] & 0x70 || !(buf[1] & 0x80)) throw new Error('quadro inesperado');
+  if (!(buf[0] & 0x80) || buf[0] & 0x70 || !(buf[1] & 0x80)) throw new Error('unexpected frame');
   let len = buf[1] & 127;
   let at = 2;
-  if (len === 127) throw new Error('mensagem grande');
+  if (len === 127) throw new Error('message too large');
   if (len === 126) {
     if (buf.length < 4) return null;
     len = buf.readUInt16BE(2);
     at = 4;
   }
-  if (len > MAX_MESSAGE) throw new Error('mensagem grande');
+  if (len > MAX_MESSAGE) throw new Error('message too large');
   if (buf.length < at + 4 + len) return null;
   const mask = buf.subarray(at, at + 4);
   const data = Buffer.from(buf.subarray(at + 4, at + 4 + len));

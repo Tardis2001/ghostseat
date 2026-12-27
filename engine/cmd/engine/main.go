@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The engine captures, encodes and sends. It does not talk to the network to organise itself: the app
+// controls it, with one JSON message per line on standard input and output.
+// When the input closes (the app closed or crashed), the engine ends.
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/pion/webrtc/v4"
+
+	"github.com/wycktor-dev/ghostseat/engine/internal/audio"
+	"github.com/wycktor-dev/ghostseat/engine/internal/floating"
+	"github.com/wycktor-dev/ghostseat/engine/internal/media"
+	"github.com/wycktor-dev/ghostseat/engine/internal/nat"
+	"github.com/wycktor-dev/ghostseat/engine/internal/parent"
+	"github.com/wycktor-dev/ghostseat/engine/internal/send"
+	"github.com/wycktor-dev/ghostseat/engine/internal/usage"
+)
+
+// longestEnd is how long the engine has to close after the app is gone. The app itself waits a little longer.
+const longestEnd = 3 * time.Second
+
+// version is set when the installer is built.
+var version = "dev"
+
+// in is a request from the app.
+type in struct {
+	Op string `json:"op"`
+	// start
+	Source   string `json:"source"` // "screen", "window" ou "test"
+	Quality  string `json:"quality"`
+	Audio    bool   `json:"audio"`
+	Software bool   `json:"software"`
+	// Upload is the upload limit, in kbps, all viewers added up. Also valid in "tune".
+	Upload int `json:"upload"`
+	// Bitrate is the bitrate ceiling, in kbps. Zero: the one of the quality. Reduced: the quality asked for is
+	// already lower than the chosen one, for lack of resources.
+	Bitrate int  `json:"bitrate"`
+	Reduced bool `json:"reduced"`
+	// Cores ties the engine to some CPU cores.
+	Cores int `json:"cores"`
+	// What was picked in the app's own list (Windows).
+	Window  uint64             `json:"window"`
+	Monitor media.Rect         `json:"monitor"`
+	Title   string             `json:"title"`
+	ICE     []webrtc.ICEServer `json:"ice"`
+	// offer, candidate, drop
+	Peer      string                   `json:"peer"`
+	Call      string                   `json:"call"`
+	SDP       string                   `json:"sdp"`
+	Candidate *webrtc.ICECandidateInit `json:"candidate"`
+	// nat
+	STUN []string `json:"stun"`
+	// float
+	Float floating.Request `json:"float"`
+}
+
+// out is a notice to the app.
+type out struct {
+	Ev      string      `json:"ev"`
+	Version string      `json:"version,omitempty"`
+	Info    *media.Info `json:"info,omitempty"`
+	Label   string      `json:"label,omitempty"`
+	// Preview: it can be shown without a mirror inside a mirror.
+	Preview   bool                     `json:"preview,omitempty"`
+	Sound     *audio.Sound             `json:"sound,omitempty"`
+	Hidden    *bool                    `json:"hidden,omitempty"`
+	Kbps      int                      `json:"kbps,omitempty"`
+	FPS       float64                  `json:"fps,omitempty"`
+	Usage     *usage.Now               `json:"usage,omitempty"`
+	Best      string                   `json:"best,omitempty"`
+	Screen    bool                     `json:"screen,omitempty"`
+	Peer      string                   `json:"peer,omitempty"`
+	Call      string                   `json:"call,omitempty"`
+	SDP       string                   `json:"sdp,omitempty"`
+	Candidate *webrtc.ICECandidateInit `json:"candidate,omitempty"`
+	State     string                   `json:"state,omitempty"`
+	AfterMs   int64                    `json:"afterMs,omitempty"`
+	Path      *send.Path               `json:"path,omitempty"`
+	Peers     []send.PeerStats         `json:"peers,omitempty"`
+	NAT       *nat.Report              `json:"nat,omitempty"`
+	Float     *floating.Result         `json:"float,omitempty"`
+	Error     string                   `json:"error,omitempty"`
+}
+
+type engine struct {
+	log *slog.Logger
+
+	outMu sync.Mutex
+	enc   *json.Encoder
+
+	mu     sync.Mutex
+	stream media.Stream
+	hub    *send.Hub
+	stop   context.CancelFunc
+	// opening cancels the system picker that is still open.
+	opening context.CancelFunc
+	turn    int
+	// ctx is the one of the stream on air, and changing says the person is picking another source for it.
+	ctx      context.Context
+	changing bool
+}
+
+func (e *engine) emit(o out) {
+	e.outMu.Lock()
+	defer e.outMu.Unlock()
+	if err := e.enc.Encode(o); err != nil {
+		// Nobody is listening: the app is gone.
+		end()
+	}
+}
+
+func (e *engine) fail(op string, err error) {
+	e.log.Error(op, "err", err)
+	e.emit(out{Ev: "error", State: op, Error: err.Error()})
+}
+
+func (e *engine) handle(m in) error {
+	switch m.Op {
+	case "start":
+		e.open(m)
+		return nil
+	case "stop":
+		e.halt("")
+		return nil
+	case "tune":
+		return e.tune(m)
+	case "source":
+		e.change(m)
+		return nil
+	case "float":
+		go func() {
+			r, err := floating.Apply(context.Background(), parent.PID(), m.Float)
+			if err != nil {
+				e.log.Info("floating window", "err", err)
+			}
+			e.emit(out{Ev: "float", Float: &r})
+		}()
+		return nil
+	case "bench":
+		go func() {
+			best, info := media.Benchmark(context.Background(), e.log)
+			e.emit(out{Ev: "bench", Best: best, Info: &info})
+		}()
+		return nil
+	case "nat":
+		go func() {
+			r := nat.Check(context.Background(), m.STUN)
+			e.emit(out{Ev: "nat", NAT: &r})
+		}()
+		return nil
+	}
+	e.mu.Lock()
+	hub := e.hub
+	e.mu.Unlock()
+	if hub == nil {
+		return nil // The stream ended while the request was on its way.
+	}
+	switch m.Op {
+	case "offer":
+		return hub.Offer(m.Peer, m.Call, m.SDP)
+	case "candidate":
+		if m.Candidate == nil {
+			return errors.New("no address")
+		}
+		return hub.Candidate(m.Peer, m.Call, *m.Candidate)
+	case "drop":
+		hub.Drop(m.Peer, m.Call)
+		return nil
+	}
+	return fmt.Errorf("unknown request: %q", m.Op)
+}
+
+// open starts a stream without holding up the reading of requests: the person may take minutes in the
+// picker, or give up in the app.
+func (e *engine) open(m in) {
+	e.halt("")
+	if err := usage.Limit(m.Cores); err != nil {
+		e.log.Warn("limit the cores", "err", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	e.mu.Lock()
+	e.turn++
+	turn := e.turn
+	e.opening = cancel
+	e.mu.Unlock()
+	go func() {
+		stream, label, err := e.source(ctx, m)
+		e.mu.Lock()
+		mine := e.turn == turn && ctx.Err() == nil
+		if e.turn == turn {
+			e.opening = nil
+		}
+		e.mu.Unlock()
+		if err == nil && !mine {
+			_ = stream.Stop()
+		}
+		if !mine {
+			cancel()
+			return
+		}
+		if err != nil {
+			cancel()
+			e.log.Error("start", "err", err)
+			e.emit(out{Ev: "error", State: "start", Error: code(err)})
+			return
+		}
+		e.live(ctx, cancel, m, stream, label)
+	}()
+}
+
+// tune changes the quality or the upload limit in the middle of a stream.
+func (e *engine) tune(m in) error {
+	e.mu.Lock()
+	hub := e.hub
+	screen, ok := e.stream.(media.Screen)
+	e.mu.Unlock()
+	if hub == nil {
+		return nil
+	}
+	hub.SetUpload(m.Upload)
+	if !ok || m.Quality == "" {
+		return nil
+	}
+	q, err := media.FindQuality(m.Quality)
+	if err != nil {
+		return err
+	}
+	q = q.WithBitrate(m.Bitrate, m.Reduced)
+	go func() {
+		if err := screen.SetQuality(q); err != nil {
+			e.log.Warn("change the quality", "err", err)
+			return
+		}
+		hub.Reset()
+		info := screen.Info()
+		e.emit(out{Ev: "changed", Info: &info})
+	}()
+	return nil
+}
+
+// change swaps what is being shared. The current source stays on air while the person picks.
+func (e *engine) change(m in) {
+	e.mu.Lock()
+	screen, ok := e.stream.(media.Screen)
+	ctx, hub := e.ctx, e.hub
+	if !ok || e.changing {
+		e.mu.Unlock()
+		return
+	}
+	e.changing = true
+	e.mu.Unlock()
+	go func() {
+		err := screen.SetSource(ctx, media.Choice{
+			Kind: media.SourceKind(m.Source), Audio: m.Audio,
+			Window: m.Window, Monitor: m.Monitor, Title: m.Title,
+		})
+		e.mu.Lock()
+		e.changing = false
+		e.mu.Unlock()
+		if err != nil {
+			e.log.Warn("change the source", "err", err)
+			e.emit(out{Ev: "source", Error: code(err)})
+			return
+		}
+		hub.Reset()
+		info := screen.Info()
+		e.emit(out{Ev: "source", Info: &info, Label: screen.Label(), Preview: screen.SafePreview()})
+	}()
+}
+
+func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error) {
+	switch m.Source {
+	case "test":
+		s, err := media.NewClip()
+		return s, "", err
+	case "screen", "window":
+		q, err := media.FindQuality(m.Quality)
+		if err != nil {
+			return nil, "", err
+		}
+		s, err := media.StartScreen(ctx, media.ScreenOptions{
+			Kind: media.SourceKind(m.Source), Quality: q.WithBitrate(m.Bitrate, m.Reduced), Audio: m.Audio, Self: parent.PID(), Software: m.Software,
+			Window: m.Window, Monitor: m.Monitor, Title: m.Title,
+			Pattern: os.Getenv("GHOSTSEAT_TEST_IMAGE"), Tone: os.Getenv("GHOSTSEAT_TEST_SOUND") != "", Log: e.log,
+			OnSound:  func(s audio.Sound) { e.emit(out{Ev: "sound", Sound: &s}) },
+			OnHidden: func(on bool) { e.emit(out{Ev: "hidden", Hidden: &on}) },
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		return s, s.Label(), nil
+	}
+	return nil, "", fmt.Errorf("unknown source: %q", m.Source)
+}
+
+// code sums up the error, for the app to choose the text.
+func code(err error) string {
+	for e, c := range map[error]string{
+		media.ErrCancelled: "cancelled", media.ErrEnded: "window_closed", media.ErrStalled: "capture_stalled",
+		media.ErrNoEncoder: "no_encoder", media.ErrUnavailable: "no_capture",
+	} {
+		if errors.Is(err, e) {
+			return c
+		}
+	}
+	return "capture"
+}
+
+func (e *engine) live(ctx context.Context, cancel context.CancelFunc, m in, stream media.Stream, label string) {
+	hub := send.NewHub(send.Config{ICEServers: m.ICE, Log: e.log, UploadKbps: m.Upload, OnEvent: func(ev send.Event) {
+		e.emit(out{Ev: ev.Kind, Peer: ev.Peer, Call: ev.Call, SDP: ev.SDP, Candidate: ev.Candidate, State: ev.State, AfterMs: ev.After.Milliseconds(), Path: ev.Path})
+	}}, stream)
+	e.mu.Lock()
+	e.stream, e.hub, e.stop, e.ctx = stream, hub, cancel, ctx
+	e.mu.Unlock()
+	info := stream.Info()
+	preview := true
+	if s, ok := stream.(media.Screen); ok {
+		preview = s.SafePreview()
+	}
+	e.emit(out{Ev: "started", Info: &info, Label: label, Preview: preview})
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	var meter usage.Meter
+	meter.Read()
+	hub.FPS()
+	for {
+		select {
+		case <-tick.C:
+			used := meter.Read()
+			e.emit(out{Ev: "stats", Peers: hub.Stats(), Kbps: hub.Kbps(), FPS: hub.FPS(), Usage: &used})
+		case err, ok := <-stream.Err():
+			if ok && err != nil {
+				e.log.Error("the capture ended", "err", err)
+				e.halt(code(err))
+			}
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func (e *engine) halt(why string) {
+	e.mu.Lock()
+	stream, hub, cancel := e.stream, e.hub, e.stop
+	e.stream, e.hub, e.stop = nil, nil, nil
+	if e.opening != nil {
+		e.opening()
+		e.opening = nil
+	}
+	e.turn++
+	e.mu.Unlock()
+	if hub == nil {
+		return
+	}
+	cancel()
+	hub.Close()
+	if err := stream.Stop(); err != nil {
+		e.log.Warn("stop the capture", "err", err)
+	}
+	e.emit(out{Ev: "stopped", Error: why})
+}
+
+// check says if the engine has everything it needs to stream here. The app asks before choosing between the
+// system's GStreamer and the one that came in the installer.
+func check() int {
+	missing := media.Missing()
+	_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"missing": missing, "encoders": media.AvailableEncoders(), "version": version})
+	if len(missing) > 0 {
+		return 3
+	}
+	return 0
+}
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--check" {
+		os.Exit(check())
+	}
+	level := slog.LevelInfo
+	if os.Getenv("GHOSTSEAT_DEBUG") != "" {
+		level = slog.LevelDebug
+	}
+	e := &engine{enc: json.NewEncoder(os.Stdout), log: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))}
+	e.emit(out{Ev: "ready", Version: version, Screen: media.ScreenAvailable})
+	r := bufio.NewScanner(os.Stdin)
+	r.Buffer(make([]byte, 64<<10), 1<<20)
+	for r.Scan() {
+		var m in
+		if err := json.Unmarshal(r.Bytes(), &m); err != nil {
+			e.fail("message", err)
+			continue
+		}
+		if err := e.handle(m); err != nil {
+			e.fail(m.Op, err)
+		}
+	}
+	// The app closed or crashed. Letting go of the capture and of the connections takes a moment, and nothing in it
+	// may keep the engine alive.
+	time.AfterFunc(longestEnd, end)
+	e.halt("")
+	end()
+}

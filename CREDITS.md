@@ -4,7 +4,7 @@
 
 <https://github.com/henriquefps/openlive>, AGPL-3.0.
 
-The engine (`motor/`) uses and adapts parts of Openlive's helper: capture, sound per program, encoding and send
+The engine (`engine/`) uses and adapts parts of Openlive's helper: capture, sound per program, encoding and send
 control. Every file that came from there says so at the top.
 
 ## Backseat
@@ -16,8 +16,8 @@ copied. If any ever is, the MIT notice goes here and in the file.
 
 ## GStreamer, pion and Electron
 
-- [GStreamer](https://gstreamer.freedesktop.org) (LGPL-2.1 or later) captures and encodes. The installers carry only the parts in use, with x264 (GPL-2.0 or later), OpenH264 (BSD) and Opus (BSD). The list is in `LICENCAS-DO-GSTREAMER.txt`, inside the app.
-- [pion](https://github.com/pion/webrtc) and [go-gst](https://github.com/go-gst/go-gst) (MIT), in the engine. The licenses of all its libraries are in `LICENCAS-DO-MOTOR.txt`.
+- [GStreamer](https://gstreamer.freedesktop.org) (LGPL-2.1 or later) captures and encodes. The installers carry only the parts in use, with x264 (GPL-2.0 or later), OpenH264 (BSD) and Opus (BSD). The list is in `GSTREAMER-LICENSES.txt`, inside the app.
+- [pion](https://github.com/pion/webrtc) and [go-gst](https://github.com/go-gst/go-gst) (MIT), in the engine. The licenses of all its libraries are in `ENGINE-LICENSES.txt`.
 - [Electron](https://www.electronjs.org) (MIT), the window. Its licenses come with the app.
 
 ## Lucide
@@ -72,7 +72,7 @@ SOFTWARE.
 
 ## Inter
 
-<https://rsms.me/inter/>. Font of the interface (`web/fontes/inter.woff2`), under the SIL Open Font License 1.1.
+<https://rsms.me/inter/>. Font of the interface (`web/fonts/inter.woff2`), under the SIL Open Font License 1.1.
 
 ```
 Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)

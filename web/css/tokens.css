@@ -1,6 +1,6 @@
 @font-face {
   font-family: Inter;
-  src: url('/fontes/inter.woff2') format('woff2');
+  src: url('/fonts/inter.woff2') format('woff2');
   font-weight: 100 900;
   font-display: swap;
 }
@@ -9,56 +9,56 @@
 :root {
   color-scheme: dark;
 
-  --fundo-0: #101116;
-  --fundo-1: #17191f;
-  --fundo-2: #1f2129;
-  --fundo-3: #2a2d37;
-  --fundo-4: #363a47;
-  --linha: #30333f;
+  --bg-0: #101116;
+  --bg-1: #17191f;
+  --bg-2: #1f2129;
+  --bg-3: #2a2d37;
+  --bg-4: #363a47;
+  --line: #30333f;
   --video: #08090c;
 
-  --texto: #f1f2f5;
-  --texto-2: #b9bdc9;
-  --texto-3: #8b90a0;
+  --text: #f1f2f5;
+  --text-2: #b9bdc9;
+  --text-3: #8b90a0;
 
-  --marca: #7c6cf5;
-  --marca-forte: #6a58ee;
-  --marca-texto: #ffffff;
-  --perigo: #d9414e;
-  --perigo-forte: #bf323f;
-  --aviso: #f0b84a;
-  --certo: #43b581;
-  --foco: #b3a8ff;
+  --brand: #7c6cf5;
+  --brand-strong: #6a58ee;
+  --brand-text: #ffffff;
+  --danger: #d9414e;
+  --danger-strong: #bf323f;
+  --warn: #f0b84a;
+  --ok: #43b581;
+  --focus: #b3a8ff;
 
   /* Colours of the people (server/src/rooms.mjs draws the number). */
-  --pessoa-0: #e5675f;
-  --pessoa-1: #e08a3c;
-  --pessoa-2: #c9a227;
-  --pessoa-3: #56a35a;
-  --pessoa-4: #2f9e9a;
-  --pessoa-5: #4a8fe0;
-  --pessoa-6: #9a72e0;
-  --pessoa-7: #d565a6;
+  --person-0: #e5675f;
+  --person-1: #e08a3c;
+  --person-2: #c9a227;
+  --person-3: #56a35a;
+  --person-4: #2f9e9a;
+  --person-5: #4a8fe0;
+  --person-6: #9a72e0;
+  --person-7: #d565a6;
 
-  --letra: Inter, system-ui, 'Segoe UI', 'Noto Sans', Roboto, sans-serif;
-  --t-1: 0.75rem;
-  --t-2: 0.875rem;
-  --t-3: 1rem;
-  --t-4: 1.25rem;
-  --t-5: 1.75rem;
+  --font: Inter, system-ui, 'Segoe UI', 'Noto Sans', Roboto, sans-serif;
+  --size-1: 0.75rem;
+  --size-2: 0.875rem;
+  --size-3: 1rem;
+  --size-4: 1.25rem;
+  --size-5: 1.75rem;
 
-  --e-1: 4px;
-  --e-2: 8px;
-  --e-3: 12px;
-  --e-4: 16px;
-  --e-5: 24px;
-  --e-6: 40px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 40px;
 
-  --canto-1: 6px;
-  --canto-2: 10px;
-  --canto-3: 16px;
-  --sombra: 0 12px 40px rgb(0 0 0 / 0.45);
-  --rapido: 120ms ease-out;
-  --suave: 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --veu: rgb(8 9 12 / 0.72);
+  --radius-1: 6px;
+  --radius-2: 10px;
+  --radius-3: 16px;
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+  --fast: 120ms ease-out;
+  --smooth: 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --veil: rgb(8 9 12 / 0.72);
 }

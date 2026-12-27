@@ -7,7 +7,7 @@ import { icon, setIcon } from './icons.mjs';
 import { audience } from './text.mjs';
 
 const initial = (name) => ([...name][0] ?? '?').toLocaleUpperCase('pt-BR');
-const color = (m) => `var(--pessoa-${m.color})`;
+const color = (m) => `var(--person-${m.color})`;
 export const quality = (s) => (s?.h ? `${s.h}p ${s.fps} FPS` : '');
 
 const SPOKEN = { globe: 'no navegador', 'wifi-off': 'sem conexão' };
@@ -21,7 +21,7 @@ function labelled(name) {
   return el;
 }
 
-const removeButton = (onclick) => h('button.redondo', { type: 'button', onclick }, icon('user-x', 16));
+const removeButton = (onclick) => h('button.round', { type: 'button', onclick }, icon('user-x', 16));
 function nameRemove(button, member) {
   button.title = `Remover ${member.name} da sala`;
   button.setAttribute('aria-label', button.title);
@@ -35,10 +35,10 @@ const onControl = (e, tile) => {
 class Tile {
   constructor(key, kind, { onPick, onFull }) {
     this.key = key;
-    this.label = h('div.nome');
-    this.marks = h('div.marcas');
-    this.middle = h('div.meio');
-    this.el = h(`section.quadro.${kind}`, {
+    this.label = h('div.name');
+    this.marks = h('div.marks');
+    this.middle = h('div.middle');
+    this.el = h(`section.tile.${kind}`, {
       tabIndex: 0,
       role: 'button',
       // The path of the click, not the target: the clicked button may already have changed when it gets here.
@@ -69,9 +69,9 @@ class Tile {
 /** A person: their initial in a circle, or the camera when it is on. */
 export class PersonTile extends Tile {
   constructor(key, session, { onPick, onFull, onRemove }) {
-    super(key, 'pessoa', { onPick, onFull });
+    super(key, 'person', { onPick, onFull });
     this.session = session;
-    this.ball = h('span.bola', { 'aria-hidden': 'true' });
+    this.ball = h('span.ball', { 'aria-hidden': 'true' });
     this.video = h('video', { autoplay: true, playsInline: true, muted: true });
     this.remove = removeButton(() => onRemove(this.member));
     this.el.append(this.ball, this.video, this.label, this.marks);
@@ -81,15 +81,15 @@ export class PersonTile extends Tile {
   camera(mine) {
     if (mine) {
       if (this.video.srcObject !== mine.stream) this.video.srcObject = mine.stream;
-      this.el.classList.toggle('vivo', mine.on);
+      this.el.classList.toggle('live', mine.on);
       return;
     }
     if (!this.member.camera) return this.close();
     if (this.watcher) return;
     this.watcher = new Watcher(this.session, this.member.id, { media: 'camera', audio: false });
     this.video.srcObject = this.watcher.stream;
-    this.watcher.addEventListener('status', () => this.watcher && this.el.classList.toggle('vivo', this.watcher.status === 'live'));
-    this.watcher.start().catch((e) => log('câmera', e.message));
+    this.watcher.addEventListener('status', () => this.watcher && this.el.classList.toggle('live', this.watcher.status === 'live'));
+    this.watcher.start().catch((e) => log('camera', e.message));
     this.video.play().catch(() => {});
   }
 
@@ -97,16 +97,16 @@ export class PersonTile extends Tile {
     this.watcher?.stop({ tell });
     this.watcher = null;
     this.video.srcObject = null;
-    this.el.classList.remove('vivo');
+    this.el.classList.remove('live');
   }
 
   update(member, { me, owner }) {
     this.member = member;
-    this.el.style.setProperty('--cor', color(member));
+    this.el.style.setProperty('--color', color(member));
     this.ball.style.background = color(member);
     this.ball.textContent = initial(member.name);
-    this.el.classList.toggle('ausente', member.away);
-    this.el.classList.toggle('eu', member.id === me);
+    this.el.classList.toggle('away', member.away);
+    this.el.classList.toggle('me', member.id === me);
     this.named(member.id === me ? `${member.name} (você)` : member.name, member.away && 'wifi-off', member.client === 'web' && 'globe');
     nameRemove(this.remove, member);
     const removable = owner && member.id !== me;
@@ -117,12 +117,12 @@ export class PersonTile extends Tile {
 /** My stream, for whoever is streaming, with the preview of what the others see. */
 export class MineTile extends Tile {
   constructor(key, on) {
-    super(key, 'minha', on);
+    super(key, 'mine', on);
     this.video = h('video', { autoplay: true, playsInline: true, muted: true });
-    this.wanted = store.get('previa') ?? true;
-    this.eye = h('button.redondo', { type: 'button', onclick: () => {
+    this.wanted = store.get('preview') ?? true;
+    this.eye = h('button.round', { type: 'button', onclick: () => {
       this.wanted = !this.wanted;
-      store.set('previa', this.wanted);
+      store.set('preview', this.wanted);
       this.refresh();
     } });
     this.el.append(this.video, this.middle, this.label, this.marks);
@@ -147,7 +147,7 @@ export class MineTile extends Tile {
     this.named(`${this.name} (você)`, 'monitor');
     if (p.status === 'starting') {
       fill(this.marks, null, () => []);
-      fill(this.middle, ['starting', p.picking], () => [h('div.giro'), h('strong', {}, p.picking ? 'Escolha o que transmitir na janela do sistema' : 'Iniciando…')]);
+      fill(this.middle, ['starting', p.picking], () => [h('div.spinner'), h('strong', {}, p.picking ? 'Escolha o que transmitir na janela do sistema' : 'Iniciando…')]);
       return;
     }
     const show = this.wanted && p.previewSafe && !document.hidden && p.status === 'live';
@@ -161,10 +161,10 @@ export class MineTile extends Tile {
       p.closePreview();
     }
     const seen = p.preview?.status === 'live' && !p.hidden;
-    this.el.classList.toggle('vivo', seen);
+    this.el.classList.toggle('live', seen);
     setIcon(this.eye, this.wanted ? 'eye' : 'eye-off', this.wanted ? 'Ocultar prévia' : 'Mostrar prévia', 18);
     this.eye.title = this.eye.getAttribute('aria-label');
-    fill(this.marks, [p.previewSafe, quality(p.info)], () => [p.previewSafe && this.eye, h('span.medida', {}, quality(p.info)), h('span.selo', {}, 'Transmitindo')]);
+    fill(this.marks, [p.previewSafe, quality(p.info)], () => [p.previewSafe && this.eye, h('span.quality', {}, quality(p.info)), h('span.badge', {}, 'Transmitindo')]);
     const n = p.viewers.size;
     fill(this.middle, seen ? null : [p.label, p.source, p.hidden, n, p.previewSafe], () => (seen ? [] : [
       icon('monitor-up', 40),
@@ -184,7 +184,7 @@ export class MineTile extends Tile {
 /** Someone else's stream. The connection with them only exists while the tile is open. */
 export class StreamTile extends Tile {
   constructor(key, session, member, on) {
-    super(key, 'tela', on);
+    super(key, 'stream', on);
     this.remove = removeButton(() => on.onRemove(this.member));
     this.session = session;
     this.member = member;
@@ -192,13 +192,13 @@ export class StreamTile extends Tile {
     this.muted = false;
     this.blocked = false;
     this.video = h('video', { autoplay: true, playsInline: true });
-    this.mute = h('button.redondo', { type: 'button', onclick: () => this.setVolume(this.level, !this.muted) });
+    this.mute = h('button.round', { type: 'button', onclick: () => this.setVolume(this.level, !this.muted) });
     this.slider = h('input', { type: 'range', min: 0, max: 100, 'aria-label': 'Volume', oninput: () => this.setVolume(this.slider.value / 100, false) });
     this.volume = h('div.volume', {}, this.slider, this.mute);
     /** Does the person want to see this stream? It starts as yes, and only counts for this one and for who stopped it. */
     this.wanted = true;
-    this.eye = h('button.redondo', { type: 'button', title: 'Parar de assistir', 'aria-label': 'Parar de assistir', onclick: () => this.halt() }, icon('eye', 18));
-    this.still = h('canvas.parada', { width: 480, height: 270, hidden: true });
+    this.eye = h('button.round', { type: 'button', title: 'Parar de assistir', 'aria-label': 'Parar de assistir', onclick: () => this.halt() }, icon('eye', 18));
+    this.still = h('canvas.still', { width: 480, height: 270, hidden: true });
     this.el.append(this.video, this.still, this.middle, this.label, this.marks, this.volume);
     this.setVolume(1, false);
     this.open();
@@ -218,14 +218,14 @@ export class StreamTile extends Tile {
 
   show() {
     const { member, owner } = this;
-    fill(this.marks, [quality(member.screen), !!owner, this.wanted], () => [this.wanted && this.eye, h('span.medida', {}, quality(member.screen)), h('span.selo', {}, 'Transmitindo'), owner && this.remove]);
+    fill(this.marks, [quality(member.screen), !!owner, this.wanted], () => [this.wanted && this.eye, h('span.quality', {}, quality(member.screen)), h('span.badge', {}, 'Transmitindo'), owner && this.remove]);
     this.volume.hidden = !member.screen?.audio || !this.wanted;
     this.gone();
   }
 
   /** Dimmed when the person dropped. With the video still arriving, only the signaling server lost sight of them. */
   gone() {
-    this.el.classList.toggle('ausente', !!this.member.away && this.watcher?.status !== 'live');
+    this.el.classList.toggle('away', !!this.member.away && this.watcher?.status !== 'live');
   }
 
   setVolume(level, muted) {
@@ -236,7 +236,7 @@ export class StreamTile extends Tile {
     this.video.volume = this.level;
     this.video.muted = muted;
     this.slider.value = muted ? 0 : Math.round(this.level * 100);
-    this.volume.classList.toggle('mudo', muted);
+    this.volume.classList.toggle('silent', muted);
     setIcon(this.mute, muted ? 'volume-x' : this.level < 0.5 ? 'volume-1' : 'volume-2', muted ? 'Ativar som' : 'Silenciar', 18);
     this.mute.title = this.mute.getAttribute('aria-label');
   }
@@ -251,21 +251,21 @@ export class StreamTile extends Tile {
     this.wanted = false;
     this.close();
     this.still.hidden = false;
-    this.el.classList.remove('vivo');
-    this.el.classList.add('sem-ver');
-    fill(this.middle, 'parado', () => [h('button.botao.principal.grande', { type: 'button', onclick: () => this.resume() }, icon('eye', 20), 'Assistir transmissão')]);
+    this.el.classList.remove('live');
+    this.el.classList.add('stopped');
+    fill(this.middle, 'parado', () => [h('button.btn.primary.large', { type: 'button', onclick: () => this.resume() }, icon('eye', 20), 'Assistir transmissão')]);
     this.show();
-    this.el.dispatchEvent(new CustomEvent('visto'));
+    this.el.dispatchEvent(new CustomEvent('watching'));
   }
 
   resume() {
     this.wanted = true;
     this.still.hidden = true;
-    this.el.classList.remove('sem-ver');
+    this.el.classList.remove('stopped');
     this.last = null;
     this.open();
     this.show();
-    this.el.dispatchEvent(new CustomEvent('visto'));
+    this.el.dispatchEvent(new CustomEvent('watching'));
   }
 
   open() {
@@ -282,22 +282,22 @@ export class StreamTile extends Tile {
     });
     this.timer = setInterval(() => this.measure(), 1000);
     this.render();
-    this.watcher.start().catch((e) => log('assistir', e.message));
+    this.watcher.start().catch((e) => log('watch', e.message));
   }
 
   render() {
     const w = this.watcher;
     if (!w) return;
-    this.el.classList.toggle('vivo', w.status === 'live' || w.status === 'lost');
+    this.el.classList.toggle('live', w.status === 'live' || w.status === 'lost');
     this.gone();
-    const retry = h('button.botao', { type: 'button', onclick: () => w.start() }, 'Tentar novamente');
+    const retry = h('button.btn', { type: 'button', onclick: () => w.start() }, 'Tentar novamente');
     const content = {
-      connecting: () => [h('div.giro'), h('span', { role: 'status' }, 'Conectando…')],
-      lost: () => [h('div.giro'), h('strong', { role: 'status' }, 'Conexão perdida. Reconectando…')],
-      slow: () => [h('strong', { role: 'alert' }, w.reason === 'rede'
+      connecting: () => [h('div.spinner'), h('span', { role: 'status' }, 'Conectando…')],
+      lost: () => [h('div.spinner'), h('strong', { role: 'status' }, 'Conexão perdida. Reconectando…')],
+      slow: () => [h('strong', { role: 'alert' }, w.reason === 'network'
         ? `Não foi possível conectar com ${this.member.name}.`
-        : `${this.member.name} não respondeu.`), h('span', {}, w.reason === 'rede' ? 'Se você ou essa pessoa usa VPN, desative e tente novamente.' : 'Essa pessoa pode estar sem conexão.'), h('div.par', {}, retry, copyLogButton())],
-      live: () => (this.blocked ? [h('button.botao.principal', { type: 'button', onclick: () => (this.setVolume(this.level, false), this.render()) }, icon('volume-2', 18), 'Ativar som')] : []),
+        : `${this.member.name} não respondeu.`), h('span', {}, w.reason === 'network' ? 'Se você ou essa pessoa usa VPN, desative e tente novamente.' : 'Essa pessoa pode estar sem conexão.'), h('div.pair', {}, retry, copyLogButton())],
+      live: () => (this.blocked ? [h('button.btn.primary', { type: 'button', onclick: () => (this.setVolume(this.level, false), this.render()) }, icon('volume-2', 18), 'Ativar som')] : []),
       closed: () => [],
     }[w.status];
     fill(this.middle, [w.status, w.reason, this.blocked, this.member.name], content);

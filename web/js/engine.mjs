@@ -7,8 +7,8 @@ import { store } from './ui/dom.mjs';
 import { Watcher } from './watcher.mjs';
 
 const bridge = globalThis.ghostseat;
-/** The name of the preview in the engine (motor/internal/send/hub.go). */
-const ME = 'eu';
+/** The name of the preview in the engine (engine/internal/send/hub.go). */
+const ME = 'me';
 
 /** Eventos: `status` (idle, starting, live, error) e `stats`. */
 export class ScreenPublisher extends EventTarget {
@@ -71,15 +71,15 @@ export class ScreenPublisher extends EventTarget {
    * anything, and the result is kept.
    */
   async best() {
-    const saved = store.get('teste');
+    const saved = store.get('benchmark');
     if (saved?.version === bridge.version) return saved.best;
     if (this.status !== 'idle' && this.status !== 'error') return null;
     const result = await this.#ask('bench', 20_000);
-    if (result.best) store.set('teste', { version: bridge.version, best: result.best });
+    if (result.best) store.set('benchmark', { version: bridge.version, best: result.best });
     return result.best ?? null;
   }
 
-  /** Asks the system to put the window on top of the others, near Discord (motor/internal/floating). */
+  /** Asks the system to put the window on top of the others, near Discord (engine/internal/floating). */
   async float(want) {
     return (await this.#ask('float', 8000, { float: want }).catch(() => ({}))).float ?? { done: false };
   }
@@ -103,7 +103,7 @@ export class ScreenPublisher extends EventTarget {
         });
       }
     } catch {
-      this.#finish('motor');
+      this.#finish('engine');
     }
   }
 
@@ -122,10 +122,10 @@ export class ScreenPublisher extends EventTarget {
     if (!next) return;
     if (m.error) {
       bridge.protect(this.source === 'screen');
-      log('transmitir', `não trocou: ${m.error}`);
+      log('share', `did not change: ${m.error}`);
       this.dispatchEvent(new CustomEvent('stats'));
       // Closing the list of windows is giving up, not an error.
-      if (m.error !== 'cancelado') this.dispatchEvent(new CustomEvent('kept', { detail: m.error }));
+      if (m.error !== 'cancelled') this.dispatchEvent(new CustomEvent('kept', { detail: m.error }));
       return;
     }
     this.source = next.source;
@@ -135,7 +135,7 @@ export class ScreenPublisher extends EventTarget {
     this.previewSafe = m.preview === true;
     bridge.protect(this.source === 'screen');
     this.#settle();
-    log('transmitir', `trocou para ${this.source}, ${m.info.w}x${m.info.h}@${m.info.fps}`);
+    log('share', `changed to ${this.source}, ${m.info.w}x${m.info.h}@${m.info.fps}`);
     this.#tell();
     this.dispatchEvent(new CustomEvent('stats'));
     if (next.quality && next.quality !== this.quality) {
@@ -218,7 +218,7 @@ export class ScreenPublisher extends EventTarget {
       this.#tell();
     } else if (m.ev === 'changed') {
       this.info = m.info;
-      log('transmitir', `agora ${m.info.w}x${m.info.h}@${m.info.fps}, ${m.info.encoder}`);
+      log('share', `now ${m.info.w}x${m.info.h}@${m.info.fps}, ${m.info.encoder}`);
       this.#tell();
       this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'source') {
@@ -226,7 +226,8 @@ export class ScreenPublisher extends EventTarget {
     } else if (m.ev === 'sound') {
       // Without sound, the engine does not send the lists.
       this.sound = { ok: m.sound.ok, in: m.sound.in ?? [], out: m.sound.out ?? [] };
-      log('som', this.sound.ok ? `dentro: ${this.sound.in.map((a) => a.name).join(', ') || 'nada'}; fora: ${this.sound.out.map((a) => `${a.name} (${a.reason})`).join(', ') || 'nada'}` : 'sem som');
+      const names = (list, text) => list.map(text).join(', ') || 'nothing';
+      log('sound', this.sound.ok ? `in: ${names(this.sound.in, (a) => a.name)}; out: ${names(this.sound.out, (a) => `${a.name} (${a.reason})`)}` : 'no sound');
       this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'hidden') {
       this.hidden = m.hidden;
@@ -236,7 +237,7 @@ export class ScreenPublisher extends EventTarget {
     } else if (m.ev === 'candidate') {
       this.#later(m);
     } else if (m.ev === 'state') {
-      log(`enviar ${m.peer.slice(0, 4)}`, `${m.state}${m.afterMs ? ` em ${m.afterMs} ms` : ''}${m.path ? `, ${m.path.local}/${m.path.remote}${m.path.ipv6 ? ' IPv6' : ''}` : ''}`);
+      log(`send ${m.peer.slice(0, 4)}`, `${m.state}${m.afterMs ? ` in ${m.afterMs} ms` : ''}${m.path ? `, ${m.path.local}/${m.path.remote}${m.path.ipv6 ? ' IPv6' : ''}` : ''}`);
       if (m.state === 'connected') this.viewers.set(m.peer, { after: m.afterMs, path: m.path });
       else if (m.state !== 'lost') this.viewers.delete(m.peer);
       this.dispatchEvent(new CustomEvent('stats'));
@@ -250,9 +251,9 @@ export class ScreenPublisher extends EventTarget {
       this.#finish(m.error ?? '');
     } else if (m.ev === 'error' && m.state === 'start') {
       // Closing the list of windows is giving up, not an error.
-      this.#finish(m.error === 'cancelado' ? '' : m.error);
+      this.#finish(m.error === 'cancelled' ? '' : m.error);
     } else if (m.ev === 'exit') {
-      this.#finish('motor');
+      this.#finish('engine');
     }
   }
 
@@ -295,7 +296,7 @@ export class ScreenPublisher extends EventTarget {
   #set(status, error = '') {
     this.status = status;
     this.error = error;
-    log('transmitir', `${status}${error ? ` (${error})` : ''}${status === 'live' ? `: ${this.source}, ${this.info.w}x${this.info.h}@${this.info.fps}, ${this.info.encoder}${this.info.hardware ? '' : ' (processador)'}` : ''}`);
+    log('share', `${status}${error ? ` (${error})` : ''}${status === 'live' ? `: ${this.source}, ${this.info.w}x${this.info.h}@${this.info.fps}, ${this.info.encoder}${this.info.hardware ? '' : ' (cpu)'}` : ''}`);
     this.dispatchEvent(new CustomEvent('status'));
   }
 }

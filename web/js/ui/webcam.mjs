@@ -24,7 +24,7 @@ export function askCamera({ on = false } = {}) {
     let turn = 0;
     const video = h('video', { autoplay: true, playsInline: true, muted: true });
     const note = h('p', { role: 'status' }, 'Carregando câmera…');
-    const frame = h('div.espelho', {}, video, note);
+    const frame = h('div.mirror', {}, video, note);
     const which = h('select', { 'aria-label': 'Câmera', onchange: () => open() });
     /** Both fields are there from the start: the dialog does not change size when the list arrives. */
     const only = (text) => {
@@ -34,7 +34,7 @@ export function askCamera({ on = false } = {}) {
     only('Carregando…');
     const quality = h('select', { 'aria-label': 'Qualidade', onchange: () => open() }, h('option', { value: '480p' }, '480p 30 FPS'), h('option', { value: '720p' }, '720p 30 FPS'));
     quality.value = CAMERA_QUALITIES[last.quality] ? last.quality : '480p';
-    const go = h('button.botao.principal', { type: 'button', disabled: true, onclick: () => {
+    const go = h('button.btn.primary', { type: 'button', disabled: true, onclick: () => {
       answer = { stream, quality: quality.value };
       store.set('camera', { id: which.value, quality: quality.value });
       box.close();
@@ -67,7 +67,7 @@ export function askCamera({ on = false } = {}) {
         which.value = current;
         which.disabled = false;
       } catch (e) {
-        log('câmera', `não abriu: ${e.name}`);
+        log('camera', `did not open: ${e.name}`);
         if (mine !== turn) return;
         note.textContent = REASONS[e.name] ?? 'Não foi possível abrir a câmera.';
         // With the list already in hand, another camera can be picked.
@@ -88,8 +88,8 @@ export function askCamera({ on = false } = {}) {
       h('h2', {}, on ? 'Trocar câmera' : 'Ligar câmera'),
       frame,
       h('p.sub', {}, `${on ? 'A câmera atual continua ligada até você aplicar.' : 'Só você vê esta prévia.'} O microfone não é usado.`),
-      h('div.duas', {}, which, quality),
-      h('div.acoes', {}, h('button.botao', { type: 'button', onclick: () => box.close() }, 'Cancelar'), go),
+      h('div.two', {}, which, quality),
+      h('div.actions', {}, h('button.btn', { type: 'button', onclick: () => box.close() }, 'Cancelar'), go),
     );
     box.addEventListener('close', () => {
       closed = true;

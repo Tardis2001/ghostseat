@@ -15,12 +15,12 @@ export function ladder(quality) {
 
 /** Where the pressure comes from. Without pressure, null. */
 export function pressure({ usage, system, fps, wantFps, limits }) {
-  if (wantFps > 0 && fps >= 0 && fps < wantFps * 0.85) return 'placa';
-  if (limits.memMB > 0 && usage.memMB > limits.memMB) return 'memoria';
-  if (system.freeMemMB > 0 && system.freeMemMB < 300) return 'memoria';
-  if (limits.cpuPct > 0 && usage.cpu > limits.cpuPct) return 'processador';
+  if (wantFps > 0 && fps >= 0 && fps < wantFps * 0.85) return 'gpu';
+  if (limits.memMB > 0 && usage.memMB > limits.memMB) return 'memory';
+  if (system.freeMemMB > 0 && system.freeMemMB < 300) return 'memory';
+  if (limits.cpuPct > 0 && usage.cpu > limits.cpuPct) return 'cpu';
   // The whole computer at its limit: the game needs more than we do.
-  if (system.cpu > 95 && usage.cpu > 3) return 'processador';
+  if (system.cpu > 95 && usage.cpu > 3) return 'cpu';
   return null;
 }
 
@@ -42,7 +42,7 @@ export class Governor {
 
   /** The steps possible now, in order: effects, camera, light version when watching, picture, frames. */
   static steps({ camera, watching, quality }) {
-    return ['efeitos', ...(camera ? ['camera'] : []), ...(watching ? ['assistir'] : []), ...ladder(quality)];
+    return ['effects', ...(camera ? ['camera'] : []), ...(watching ? ['watching'] : []), ...ladder(quality)];
   }
 
   /** True when the level changed. */
@@ -74,9 +74,9 @@ export class Governor {
   plan(steps, quality) {
     const on = steps.slice(0, this.level);
     return {
-      effects: !on.includes('efeitos'),
+      effects: !on.includes('effects'),
       camera: !on.includes('camera'),
-      watching: !on.includes('assistir'),
+      watching: !on.includes('watching'),
       quality: on.filter((s) => QUALITIES.includes(s)).at(-1) ?? quality,
     };
   }

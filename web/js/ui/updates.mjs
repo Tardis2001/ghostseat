@@ -16,20 +16,20 @@ const NOTES = {
   idle: () => 'Atualizações automáticas.',
   checking: () => 'Verificando atualizações…',
   latest: () => 'Você tem a versão mais recente.',
-  downloading: ({ version, percent }) => `Baixando ${version ? `a versão ${spoken(version)}` : 'a nova versão'}…${percent == null ? '' : ` ${percent}%`}`,
+  downloading: ({ version, percent }) => `Baixando ${version ? `a versão ${spoken(version)}` : 'a nova versão'}…${percent == null ? '' : ` ${percent}%`}`, // english-ok
   ready: ({ version }) => `${named(version)} pronta. Será aplicada ao fechar o aplicativo.`,
   failed: () => 'Não foi possível verificar. Uma nova tentativa será feita em breve.',
 };
 
 /** The line in the settings: `[control, note(state)]`. The button keeps its size, whatever it says. */
 export function updateControl(onNote) {
-  const button = h('button.botao.fixo', { type: 'button', onclick: () => (updates.get().status === 'ready' ? updates.restart() : updates.check()) });
+  const button = h('button.btn.fixed', { type: 'button', onclick: () => (updates.get().status === 'ready' ? updates.restart() : updates.check()) });
   const show = (state) => {
     const ready = state.status === 'ready';
     button.textContent = ready ? 'Reiniciar agora' : 'Verificar';
-    button.classList.toggle('principal', ready);
+    button.classList.toggle('primary', ready);
     // In a room, restarting would take the person out of it.
-    button.disabled = ['off', 'checking', 'downloading'].includes(state.status) || (ready && !!document.querySelector('.sala'));
+    button.disabled = ['off', 'checking', 'downloading'].includes(state.status) || (ready && !!document.querySelector('.room'));
     onNote(NOTES[state.status](state));
   };
   const state = updates.get();
@@ -41,10 +41,10 @@ export function updateControl(onNote) {
 export function updateNotice() {
   if (!updates) return { el: null, close() {} };
   const text = h('span');
-  const el = h('div.faixa.novidade', { hidden: true, role: 'status' },
+  const el = h('div.banner.update', { hidden: true, role: 'status' },
     icon('download', 18), text,
-    h('button.botao.principal', { type: 'button', onclick: () => updates.restart() }, 'Reiniciar agora'),
-    h('button.botao', { type: 'button', onclick: () => {
+    h('button.btn.primary', { type: 'button', onclick: () => updates.restart() }, 'Reiniciar agora'),
+    h('button.btn', { type: 'button', onclick: () => {
       later = updates.get().version;
       el.hidden = true;
     } }, 'Depois'));

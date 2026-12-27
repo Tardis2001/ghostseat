@@ -8,17 +8,17 @@ export const QUALITIES = ['480p30', '480p60', '720p30', '720p60', '1080p60'];
 /** 720p60 → 720p 60 FPS */
 export const label = (quality) => String(quality).replace(/^(\d+p)(\d+)$/, '$1 $2 FPS');
 
-export const CUSTOM = 'personalizado';
+export const CUSTOM = 'custom';
 /** Zero is "no limit", and for the bitrate it is "automatic". */
 export const MODES = {
   auto: { name: 'Automático', text: 'Até 1080p 60 FPS. Reduz a qualidade acima de 30% de CPU ou 1 GB de RAM.', limits: { memMB: 1000, cpuPct: 30, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, bitrateMbps: 0 } },
-  leve: { name: 'Leve', text: 'Até 720p 30 FPS. Limites de 10% de CPU e 600 MB de RAM. Assiste em 480p.', limits: { memMB: 600, cpuPct: 10, cores: 0, gpu: true, maxSend: '720p30', maxWatch: 'leve', uploadMbps: 0, bitrateMbps: 0 } },
-  qualidade: { name: 'Qualidade', text: 'Até 1080p 60 FPS. Limites de 60% de CPU e 2 GB de RAM.', limits: { memMB: 2000, cpuPct: 60, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, bitrateMbps: 0 } },
+  light: { name: 'Leve', text: 'Até 720p 30 FPS. Limites de 10% de CPU e 600 MB de RAM. Assiste em 480p.', limits: { memMB: 600, cpuPct: 10, cores: 0, gpu: true, maxSend: '720p30', maxWatch: 'light', uploadMbps: 0, bitrateMbps: 0 } },
+  quality: { name: 'Qualidade', text: 'Até 1080p 60 FPS. Limites de 60% de CPU e 2 GB de RAM.', limits: { memMB: 2000, cpuPct: 60, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, bitrateMbps: 0 } },
 };
 
 /** The safe minimum of each limit, taken from the measurements (docs/performance.md). */
 export const MINIMUM = { memMB: 450, cpuPct: 4, cores: 1, uploadMbps: 1.5, bitrateMbps: 1 };
-/** The highest bitrate, the same as the engine's (motor/internal/media/quality.go). */
+/** The highest bitrate, the same as the engine's (engine/internal/media/quality.go). */
 export const MAX_BITRATE = 20;
 
 const same = (a, b) => Object.keys(b).every((k) => a[k] === b[k]);
@@ -35,7 +35,7 @@ function clean(saved) {
 
 /** The chosen profile and its limits. */
 export function current() {
-  const saved = store.get('desempenho');
+  const saved = store.get('performance');
   if (saved?.mode in MODES) return { mode: saved.mode, limits: { ...MODES[saved.mode].limits } };
   if (saved?.mode === CUSTOM) return { mode: CUSTOM, limits: clean(store.get(CUSTOM)) };
   if (!saved) return { mode: 'auto', limits: { ...MODES.auto.limits } };
@@ -51,7 +51,7 @@ export const load = () => current().limits;
 
 export function save(mode, limits) {
   if (mode === CUSTOM) store.set(CUSTOM, limits);
-  store.set('desempenho', { mode });
+  store.set('performance', { mode });
 }
 
 /** The last values of Custom, or null if the person never touched it. */

@@ -15,10 +15,10 @@ function row(name, note, control) {
   const text = h('span.sub', {}, note);
   text.hidden = !note;
   // A button inside a <label> would lose its own name to it.
-  return { el: h(control instanceof HTMLButtonElement ? 'div.ajuste' : 'label.ajuste', {}, h('span.que', {}, name, text), h('span.controle-de', {}, control)), note: (t) => ((text.hidden = !t), text.textContent !== t && (text.textContent = t)) };
+  return { el: h(control instanceof HTMLButtonElement ? 'div.row' : 'label.row', {}, h('span.what', {}, name, text), h('span.row-control', {}, control)), note: (t) => ((text.hidden = !t), text.textContent !== t && (text.textContent = t)) };
 }
 
-const toggle = (props) => h('input.interruptor', { type: 'checkbox', ...props });
+const toggle = (props) => h('input.toggle', { type: 'checkbox', ...props });
 
 /**
  * A limit on a slider. `off` is the name of the end where there is no limit: the right one, or the left one
@@ -33,7 +33,7 @@ function slider(name, { min, max, step, unit, off, offFirst = false, note = '', 
   const paint = () => {
     value.textContent = text(read());
     input.setAttribute('aria-valuetext', value.textContent);
-    input.style.setProperty('--parte', `${((input.value - input.min) / (input.max - input.min)) * 100}%`);
+    input.style.setProperty('--fill', `${((input.value - input.min) / (input.max - input.min)) * 100}%`);
   };
   // While dragging, only the number follows. The limit changes when the person lets go.
   input.addEventListener('input', paint);
@@ -57,7 +57,7 @@ function choice(name, options, note, onChange) {
 function common(close) {
   const sounds = toggle({ checked: soundsOn(), onchange: () => (setSounds(sounds.checked), play('entrou')) });
   return {
-    title: h('div.titulo', {}, h('h2', {}, 'Configurações'), h('button.redondo', { type: 'button', 'aria-label': 'Fechar', onclick: close }, icon('x', 18))),
+    title: h('div.title', {}, h('h2', {}, 'Configurações'), h('button.round', { type: 'button', 'aria-label': 'Fechar', onclick: close }, icon('x', 18))),
     sounds: h('section', {}, h('h3', {}, 'Sons'), row('Efeitos sonoros', 'Avisos de entrada, saída, transmissão e câmera. Não são transmitidos.', sounds).el),
     help: h('section', {}, h('h3', {}, 'Suporte'), row('Log de depuração', 'Dados técnicos para suporte. Não inclui nomes, senhas, links ou IPs.', copyLogButton()).el),
   };
@@ -73,10 +73,10 @@ function openWebSettings() {
 export function openSettings({ onChange, onUsage, now }) {
   if (!bridge) return openWebSettings();
   let { mode, limits } = current();
-  const modes = h('div.modos', { role: 'radiogroup', 'aria-label': 'Perfil' });
+  const modes = h('div.profiles', { role: 'radiogroup', 'aria-label': 'Perfil' });
   // The lines are already there, closed: showing one opens smoothly, and nothing arrives by surprise.
   const tips = effect(limits).map(() => h('p.sub'));
-  const notes = h('div.dicas', {}, tips.map((t) => h('div.dica', {}, t)));
+  const notes = h('div.tips', {}, tips.map((t) => h('div.tip', {}, t)));
 
   function use(next, values) {
     mode = next;
@@ -93,7 +93,7 @@ export function openSettings({ onChange, onUsage, now }) {
   const gpu = toggle({ onchange: () => change('gpu')(gpu.checked) });
   const fields = {
     maxSend: choice('Resolução da transmissão', ['1080p60', '720p60', '720p30', '480p30'].map((q) => [q, label(q)]), 'Resolução e FPS máximos ao transmitir.', change('maxSend')),
-    maxWatch: choice('Resolução ao assistir', [['normal', 'Original'], ['leve', '480p 30 FPS']], '480p reduz o uso de download e GPU.', change('maxWatch')),
+    maxWatch: choice('Resolução ao assistir', [['normal', 'Original'], ['light', '480p 30 FPS']], '480p reduz o uso de download e GPU.', change('maxWatch')),
     bitrateMbps: slider('Taxa de bits', { min: MINIMUM.bitrateMbps, max: MAX_BITRATE, step: 0.5, unit: ' Mbps', off: 'Automática', offFirst: true, note: 'Máximo por espectador. Diminui em conexões lentas.', onChange: change('bitrateMbps') }),
     uploadMbps: slider('Limite de upload', { min: MINIMUM.uploadMbps, max: 50, step: 0.5, unit: ' Mbps', off: 'Sem limite', onChange: change('uploadMbps') }),
     cpuPct: slider('Limite de CPU', { min: MINIMUM.cpuPct, max: 99, step: 1, unit: '%', off: 'Sem limite', onChange: change('cpuPct') }),
@@ -102,21 +102,21 @@ export function openSettings({ onChange, onUsage, now }) {
     gpu: { ...row('Aceleração de hardware', 'Usa a GPU para codificar o vídeo. Aplicado na próxima transmissão.', gpu), set: (v) => (gpu.checked = v) },
   };
 
-  const advanced = h('details.avancado', { open: store.get('avancado') === true, ontoggle: () => store.set('avancado', advanced.open) },
+  const advanced = h('details.advanced', { open: store.get('advanced') === true, ontoggle: () => store.set('advanced', advanced.open) },
     h('summary', {}, icon('chevron-down', 16), 'Avançado'),
-    h('div.linhas', {}, Object.values(fields).map((f) => f.el)),
+    h('div.rows', {}, Object.values(fields).map((f) => f.el)),
     notes,
   );
 
   function show() {
     const all = [...Object.entries(MODES), [CUSTOM, { name: 'Personalizado', text: 'Limites definidos por você em Avançado.' }]];
-    modes.replaceChildren(...all.map(([id, m]) => h('label.opcao', {},
-      h('input', { type: 'radio', name: 'modo', value: id, checked: id === mode, onchange: () => pick(id) }),
+    modes.replaceChildren(...all.map(([id, m]) => h('label.option', {},
+      h('input', { type: 'radio', name: 'profile', value: id, checked: id === mode, onchange: () => pick(id) }),
       h('strong', {}, m.name), h('span.sub', {}, m.text))));
     for (const [key, f] of Object.entries(fields)) f.set(limits[key]);
     effect(limits).forEach(([on, text], i) => {
       if (on) tips[i].textContent = text;
-      tips[i].parentElement.classList.toggle('aberta', on);
+      tips[i].parentElement.classList.toggle('shown', on);
       tips[i].toggleAttribute('aria-hidden', !on);
     });
   }
@@ -140,16 +140,16 @@ export function openSettings({ onChange, onUsage, now }) {
   const { title, sounds, help } = common(() => box.close());
   const update = updateControl((text) => version.note(text));
   const version = row(`Versão ${spoken(bridge.version)}`, 'Atualizações automáticas.', update.button);
-  version.el.classList.add('variavel');
+  version.el.classList.add('reserved');
   const box = dialog(
     title,
     h('section', {}, h('h3', {}, 'Perfil'), modes, advanced),
     sounds,
     h('section', {}, h('h3', {}, 'Atualizações'), version.el),
     help,
-    h('p.sub', {}, `${BRAND.name}. Licença AGPL-3.0. Inclui partes do Openlive. `, h('button.linkado', { type: 'button', onclick: () => bridge.openRepo() }, 'Código e créditos')),
+    h('p.sub', {}, `${BRAND.name}. Licença AGPL-3.0. Inclui partes do Openlive. `, h('button.link', { type: 'button', onclick: () => bridge.openRepo() }, 'Código e créditos')),
   );
-  box.classList.add('larga', 'rolavel', 'configuracoes');
+  box.classList.add('wide', 'scrolls', 'settings');
   box.addEventListener('close', () => (off(), update.close()));
   return box;
 }

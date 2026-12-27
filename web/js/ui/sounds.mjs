@@ -1,16 +1,16 @@
 // The room sounds. They are made on the spot, with oscillators: there are no files, and none comes from another
 // program. Going up is someone arriving or something starting, going down is the opposite. The sound of this app never
-// goes into the stream (motor/internal/audio/rules.go).
+// goes into the stream (engine/internal/audio/rules.go).
 import { store } from './dom.mjs';
 
 /** Each note: frequency in Hz, when it starts and how long it lasts, in seconds. */
 const TUNES = {
-  entrou: [[392, 0, 0.12], [587.3, 0.09, 0.22]],
-  saiu: [[523.3, 0, 0.12], [349.2, 0.09, 0.24]],
-  transmitiu: [[440, 0, 0.1], [554.4, 0.07, 0.1], [830.6, 0.14, 0.26]],
-  parou: [[740, 0, 0.1], [493.9, 0.08, 0.24]],
+  joined: [[392, 0, 0.12], [587.3, 0.09, 0.22]],
+  left: [[523.3, 0, 0.12], [349.2, 0.09, 0.24]],
+  shared: [[440, 0, 0.1], [554.4, 0.07, 0.1], [830.6, 0.14, 0.26]],
+  stopped: [[740, 0, 0.1], [493.9, 0.08, 0.24]],
   camera: [[659.3, 0, 0.07], [987.8, 0.06, 0.13]],
-  semCamera: [[880, 0, 0.07], [587.3, 0.06, 0.13]],
+  cameraOff: [[880, 0, 0.07], [587.3, 0.06, 0.13]],
 };
 const LOUD = 0.09;
 /** Many people joining at once does not become a siren. */
@@ -19,8 +19,8 @@ const APART_MS = 250;
 let ctx = null;
 let last = { name: '', at: 0 };
 
-export const soundsOn = () => store.get('sons') ?? true;
-export const setSounds = (on) => store.set('sons', on);
+export const soundsOn = () => store.get('sounds') ?? true;
+export const setSounds = (on) => store.set('sounds', on);
 
 export function play(name) {
   const now = performance.now();
@@ -61,12 +61,12 @@ export function changes(before, after, me) {
   for (const m of after) {
     if (m.id === me) continue;
     const old = was.get(m.id);
-    if (!old) out.push('entrou');
+    if (!old) out.push('joined');
     else {
-      if (!old.screen !== !m.screen) out.push(m.screen ? 'transmitiu' : 'parou');
-      if (!old.camera !== !m.camera) out.push(m.camera ? 'camera' : 'semCamera');
+      if (!old.screen !== !m.screen) out.push(m.screen ? 'shared' : 'stopped');
+      if (!old.camera !== !m.camera) out.push(m.camera ? 'camera' : 'cameraOff');
     }
   }
-  if (before.some((m) => m.id !== me && !is.has(m.id))) out.push('saiu');
+  if (before.some((m) => m.id !== me && !is.has(m.id))) out.push('left');
   return [...new Set(out)];
 }

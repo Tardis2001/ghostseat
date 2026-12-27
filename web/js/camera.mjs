@@ -52,7 +52,7 @@ export class CameraPublisher extends EventTarget {
     this.quality = quality;
     // The cable was pulled, or another program took the camera.
     stream.getVideoTracks()[0].addEventListener('ended', () => this.stream === stream && this.stop());
-    log('câmera', `${old ? 'trocada' : 'ligada'} em ${quality}`);
+    log('camera', `${old ? 'changed' : 'on'} at ${quality}`);
     // Changing cameras goes over the same connection: viewers do not notice anything.
     for (const { sender } of this.#peers.values()) sender?.replaceTrack(stream.getVideoTracks()[0]).then(() => this.#tune(sender), () => {});
     for (const t of old?.getTracks() ?? []) t.stop();
@@ -65,7 +65,7 @@ export class CameraPublisher extends EventTarget {
     for (const t of this.stream.getTracks()) t.stop();
     this.stream = null;
     for (const id of [...this.#peers.keys()]) this.#drop(id);
-    log('câmera', 'desligada');
+    log('camera', 'off');
     this.#session.setState({ camera: false });
     this.dispatchEvent(new CustomEvent('change'));
   }
@@ -84,7 +84,7 @@ export class CameraPublisher extends EventTarget {
         this.#drop(msg.from);
       }
     } catch (e) {
-      log('câmera', e.message);
+      log('camera', e.message);
     }
   }
 

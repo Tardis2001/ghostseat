@@ -13,7 +13,7 @@ export class ServerError extends Error {
 }
 
 /** Answers that end the room for this person. The others are temporary. */
-const FINAL = new Set(['removido', 'sala_acabou', 'comprovante_invalido', 'sala_cheia']);
+const FINAL = new Set(['removed', 'room_ended', 'bad_token', 'room_full']);
 
 /**
  * How often to poll. With the bell (WebSocket) on, almost never: it rings when there is
@@ -42,7 +42,7 @@ export async function call(base, path, body, { signal, timeout = 15_000 } = {}) 
     credentials: 'omit',
   });
   const out = await r.json().catch(() => null);
-  if (!r.ok || !out) throw new ServerError(out?.error ?? 'sem_resposta', r.status);
+  if (!r.ok || !out) throw new ServerError(out?.code ?? out?.error ?? 'no_answer', r.status);
   return out;
 }
 
@@ -169,7 +169,7 @@ export class Session extends EventTarget {
         ws.onclose = closed;
       });
       this.#bellOk = false;
-      if (!signal.aborted) log('sala', `campainha caiu depois de ${Math.round((Date.now() - since) / 1000)} s`);
+      if (!signal.aborted) log('room', `the bell fell after ${Math.round((Date.now() - since) / 1000)} s`);
       failures = Date.now() - since > 60_000 ? 0 : failures + 1;
       await sleep(2000 * 2 ** failures, signal);
     }
@@ -191,7 +191,7 @@ export class Session extends EventTarget {
         if (FINAL.has(e.code)) return this.#end(e.code);
         failures++;
         if (failures > 1) this.#setOnline(false);
-        await sleep(e.code === 'devagar' ? 5000 : Math.min(5000, 400 * 2 ** failures), signal);
+        await sleep(e.code === 'slow_down' ? 5000 : Math.min(5000, 400 * 2 ** failures), signal);
         continue;
       }
       if (this.#outbox.length || this.#again) continue;
@@ -205,7 +205,7 @@ export class Session extends EventTarget {
   #take(r) {
     if (r.boot !== this.#boot) {
       // The server restarted and rebuilt the room: the message count starts over.
-      log('sala', 'o servidor reiniciou e a sala foi refeita');
+      log('room', 'the server restarted and the room was rebuilt');
       this.#boot = r.boot;
       this.#ack = 0;
     }
@@ -228,12 +228,12 @@ export class Session extends EventTarget {
   #setOnline(on) {
     if (this.online === on) return;
     this.online = on;
-    log('sala', on ? 'voltou a falar com o servidor' : 'sem resposta do servidor');
+    log('room', on ? 'talking to the server again' : 'no answer from the server');
     this.dispatchEvent(new CustomEvent('online', { detail: on }));
   }
 
   #end(code) {
-    log('sala', `encerrada: ${code}`);
+    log('room', `ended: ${code}`);
     this.#stop();
     this.dispatchEvent(new CustomEvent('ended', { detail: code }));
   }

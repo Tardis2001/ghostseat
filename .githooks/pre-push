@@ -1,2 +1,2 @@
 #!/bin/sh
-exec node scripts/verificar-segredos.mjs --historico
+exec node scripts/check-secrets.mjs --history

@@ -34,19 +34,19 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - uses: ./.github/actions/motor
-        with: { versao: '${{ github.ref_name }}' }
+      - uses: ./.github/actions/engine
+        with: { version: '${{ github.ref_name }}' }
       - name: Address of the signaling server
-        env: { SERVER: '${{ secrets.GHOSTSEAT_SERVIDOR }}' }
+        env: { SERVER: '${{ secrets.GHOSTSEAT_SERVER }}' }
         run: |
-          test -n "$SERVER" || { echo 'The GHOSTSEAT_SERVIDOR secret is missing'; exit 1; }
-          node -e 'require("fs").writeFileSync("app/servidor.json", JSON.stringify({ url: process.env.SERVER }))'
+          test -n "$SERVER" || { echo 'The GHOSTSEAT_SERVER secret is missing'; exit 1; }
+          node -e 'require("fs").writeFileSync("app/server.json", JSON.stringify({ url: process.env.SERVER }))'
       - name: Installers of this version and of the next one
         working-directory: app
         run: |
           npm ci
-          npm run instalador -- ${{ matrix.target }} -c.extraMetadata.version="${VERSION#v}"
-          npm run instalador -- ${{ matrix.target }} -c.extraMetadata.version="$NEXT" -c.directories.output=dist-next
+          npm run installer -- ${{ matrix.target }} -c.extraMetadata.version="${VERSION#v}"
+          npm run installer -- ${{ matrix.target }} -c.extraMetadata.version="$NEXT" -c.directories.output=dist-next
       - name: Flatpak
         if: runner.os == 'Linux'
         env: { KEY: '${{ secrets.GHOSTSEAT_FLATPAK_KEY }}' }
@@ -85,7 +85,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run: { shell: bash }
-    env: { NAVEGADOR: '${{ matrix.browser }}' }
+    env: { TEST_BROWSER: '${{ matrix.browser }}' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -99,31 +99,31 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             MSYS_NO_PATHCONV=1 ./ready/Ghostseat-Setup.exe /S
             for i in $(seq 60); do [ -f "$LOCALAPPDATA/Programs/ghostseat/Ghostseat.exe" ] && break; sleep 1; done
-            echo "APLICATIVO=$(cygpath -m "$LOCALAPPDATA/Programs/ghostseat/Ghostseat.exe")" >> "$GITHUB_ENV"
+            echo "TEST_APP=$(cygpath -m "$LOCALAPPDATA/Programs/ghostseat/Ghostseat.exe")" >> "$GITHUB_ENV"
             reg query 'HKCU\Software\Classes\ghostseat\shell\open\command' || true
-            MSYS_NO_PATHCONV=1 "$LOCALAPPDATA/Programs/ghostseat/resources/motor/ghostseat-motor.exe" --conferir
+            MSYS_NO_PATHCONV=1 "$LOCALAPPDATA/Programs/ghostseat/resources/engine/ghostseat-engine.exe" --check
           else
             sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libpipewire-0.3-0t64
             ! command -v gst-inspect-1.0
             chmod +x ready/*.AppImage && (cd ready && ./Ghostseat-Linux.AppImage --appimage-extract > /dev/null)
-            echo "APLICATIVO=$PWD/ready/squashfs-root/ghostseat" >> "$GITHUB_ENV"
+            echo "TEST_APP=$PWD/ready/squashfs-root/ghostseat" >> "$GITHUB_ENV"
           fi
-          cd testes && npm ci
+          cd tests && npm ci
       - name: Use it
         run: |
-          node testes/digitar.mjs
-          node testes/ponta-a-ponta.mjs
-          node testes/cliques.mjs
-          node testes/camera.mjs
-          node testes/configuracoes.mjs
-          node testes/modais.mjs
-          node testes/sala.mjs
-          node testes/esconder.mjs
-          node testes/janelinha.mjs
-          node testes/queda.mjs
+          node tests/typing.mjs
+          node tests/end-to-end.mjs
+          node tests/clicks.mjs
+          node tests/camera.mjs
+          node tests/settings.mjs
+          node tests/dialogs.mjs
+          node tests/room.mjs
+          node tests/hide-and-show.mjs
+          node tests/floating-window.mjs
+          node tests/crash.mjs
       - name: Update from this version to the next
         if: runner.os == 'Windows'
-        run: node testes/file-update.mjs ready/Ghostseat-Setup.exe next/Ghostseat-Setup.exe
+        run: node tests/file-update.mjs ready/Ghostseat-Setup.exe next/Ghostseat-Setup.exe
 
   # Fedora has the desktop, the sound server and the Flatpak people really use.
   prove-flatpak:
@@ -149,17 +149,17 @@ jobs:
           chown -R tester: . && install -d -o tester -m 700 /run/user/1000
           cat > /tmp/prove.sh <<'S'
           set -e
-          export XDG_RUNTIME_DIR=/run/user/1000 NAVEGADOR=/usr/bin/chromium-browser CI=1
-          (cd testes && npm ci) && (cd app && npm ci)
+          export XDG_RUNTIME_DIR=/run/user/1000 TEST_BROWSER=/usr/bin/chromium-browser CI=1
+          (cd tests && npm ci) && (cd app && npm ci)
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           export FLATPAK_USER_DIR=$HOME/.local/share/flatpak
-          node testes/flatpak-update.mjs site site-next
-          export APLICATIVO=$PWD/testes/in-flatpak.sh
-          node testes/sound-split.mjs
-          node testes/janelinha.mjs
-          unset APLICATIVO
+          node tests/flatpak-update.mjs site site-next
+          export TEST_APP=$PWD/tests/in-flatpak.sh
+          node tests/sound-split.mjs
+          node tests/floating-window.mjs
+          unset TEST_APP
           # A container cannot mount an AppImage: it runs from an extracted copy.
-          APPIMAGE_EXTRACT_AND_RUN=1 node testes/file-update.mjs ready/Ghostseat-Linux.AppImage next/Ghostseat-Linux.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 node tests/file-update.mjs ready/Ghostseat-Linux.AppImage next/Ghostseat-Linux.AppImage
           S
           chmod 755 /tmp/prove.sh; runuser -u tester -- bash /tmp/prove.sh
 

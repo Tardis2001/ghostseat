@@ -1,0 +1,65 @@
+name: Engine
+description: Installs GStreamer, builds the engine and gathers the parts in engine/bundle
+inputs:
+  version: { default: dev, description: Version written in the engine }
+  test: { default: 'false', description: Also run the tests }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      with: { go-version: '1.26', cache-dependency-path: engine/go.sum }
+    - name: GStreamer for Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+          gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-gl gstreamer1.0-pipewire
+    - name: Cache GStreamer for Windows
+      if: runner.os == 'Windows'
+      id: gst
+      uses: actions/cache@v5
+      with:
+        path: C:\gst
+        key: gstreamer-msvc-1.28.9
+    - name: GStreamer for Windows
+      if: runner.os == 'Windows' && steps.gst.outputs.cache-hit != 'true'
+      shell: bash --noprofile --norc -e {0}
+      run: |
+        cd "$(cygpath -u "$RUNNER_TEMP")"
+        f=gstreamer-1.0-msvc-x86_64-1.28.9.exe
+        curl -sSfL --retry 3 -O https://gstreamer.freedesktop.org/data/pkg/windows/1.28.9/msvc/$f
+        curl -sSfL --retry 3 -O https://gstreamer.freedesktop.org/data/pkg/windows/1.28.9/msvc/$f.sha256sum
+        sha256sum -c $f.sha256sum
+        MSYS_NO_PATHCONV=1 ./$f /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /TYPE=full '/DIR=C:\gst'
+    - name: Prepare the Windows compiler
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        # The package brings an old copy of the compiler itself. Mixed with the real one, the program does not even
+        # open ("pseudo relocation out of range").
+        cd /c/gst/lib && mkdir -p ../aside
+        for f in $(ls | grep -iE '^lib(mingw|msvcr|ucrt|gcc|moldname|m\.a|winpthread|pthread|stdc|supc|kernel32|user32|advapi32|shell32|ole32|oleaut32|gdi32|ws2_32|winmm|uuid)' || true); do mv "$f" ../aside/; done
+        ls ../aside | head -40 || true
+        echo 'C:\gst\bin' >> "$GITHUB_PATH"
+        echo 'PKG_CONFIG_PATH=C:\gst\lib\pkgconfig' >> "$GITHUB_ENV"
+    - name: Build
+      shell: bash
+      env: { CGO_ENABLED: '1', VERSION: '${{ inputs.version }}' }
+      run: |
+        exe=ghostseat-engine$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
+        cd engine
+        go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "bin/$exe" ./cmd/engine
+        ./bin/$exe --check
+        mkdir -p bundle && cp "bin/$exe" bundle/
+    - name: Test
+      if: inputs.test == 'true'
+      shell: bash
+      env: { CGO_ENABLED: '1' }
+      run: cd engine && go vet ./... && go test ./...
+    - name: Gather the parts
+      shell: bash
+      run: |
+        node scripts/bundle-gstreamer.mjs "$([ "$RUNNER_OS" = Windows ] && echo 'C:\gst' || echo /usr/lib/x86_64-linux-gnu)" engine/bundle
+        node scripts/engine-licenses.mjs
+        cp engine/bin/ENGINE-LICENSES.txt engine/bundle/
