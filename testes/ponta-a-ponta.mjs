@@ -202,5 +202,9 @@ try {
 } finally {
   for (const c of closers.reverse()) await c().catch(() => {});
   child?.kill();
-  rmSync(tmp, { recursive: true, force: true });
+  try {
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  } catch {
+    // No Windows, um processo que ainda está fechando segura a pasta. Ela é temporária.
+  }
 }
