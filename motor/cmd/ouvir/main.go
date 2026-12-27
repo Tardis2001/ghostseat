@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//go:build linux
+
+// ouvir mostra, por alguns segundos, quais sons entrariam numa transmissão. Não transmite nem
+// guarda nada: mede só o volume. Uso: go run ./cmd/ouvir [-janela PID] [-s segundos]
+package main
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log/slog"
+	"math"
+	"os"
+	"time"
+
+	"github.com/wycktor-dev/ghostseat/motor/internal/audio"
+)
+
+func main() {
+	window := flag.Int("janela", 0, "só o som deste processo")
+	secs := flag.Int("s", 5, "segundos")
+	flag.Parse()
+	start := time.Now()
+	c, err := audio.StartCapture(audio.Rules{Procs: audio.System{}, Self: os.Getpid(), Window: *window}, slog.Default(), func(s audio.Sound) {
+		b, _ := json.Marshal(s)
+		fmt.Printf("%5.2fs %s\n", time.Since(start).Seconds(), b)
+	})
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	go func() {
+		buf := make([]byte, audio.SampleRate*audio.Channels*2)
+		for n := 0; ; {
+			k, err := c.PCM().Read(buf[n:])
+			if err != nil {
+				return
+			}
+			if n += k; n < len(buf) {
+				continue
+			}
+			n = 0
+			sum := 0.0
+			for i := 0; i < len(buf); i += 2 {
+				v := float64(int16(binary.LittleEndian.Uint16(buf[i:]))) / 32768
+				sum += v * v
+			}
+			fmt.Printf("%5.2fs volume %.0f dB\n", time.Since(start).Seconds(), 10*math.Log10(sum/float64(len(buf)/2)+1e-12))
+		}
+	}()
+	time.Sleep(time.Duration(*secs) * time.Second)
+	c.Stop()
+}

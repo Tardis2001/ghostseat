@@ -1,0 +1,16 @@
+# Pedidos sobre as telas
+
+Vieram depois da especificação, em 27/12/2026. Entram junto com o acabamento.
+
+- **Referência:** funcionar parecido com as chamadas e transmissões do Discord, sem copiar a marca.
+- **Confirmar antes de:** sair da sala, parar de transmitir, fechar o aplicativo transmitindo, tirar
+  alguém da sala e ligar a câmera (a prévia com um botão já serve). O resto é um clique só.
+- **"Transmitindo"** no lugar de "ao vivo".
+- **Todo participante é um quadro**, mesmo quem só assiste: a inicial dele no círculo.
+- **Clicar num quadro** o leva para o centro, ocupando a maior parte da janela. Os outros viram
+  miniaturas em cima. Tela cheia é um botão separado.
+- **Quem está conectado** aparece sobre o vídeo e pode ser escondido.
+- **Animações rápidas e leves:** o quadro clicado desliza até o centro; entrar, sair e carregar também
+  têm movimento. São o primeiro corte quando faltar recurso, e somem para quem pediu menos movimento
+  no sistema.
+- **Volume** fácil de achar em cada transmissão, com ícone de som e um clique para silenciar.

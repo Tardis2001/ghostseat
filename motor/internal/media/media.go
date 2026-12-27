@@ -22,6 +22,8 @@ type Info struct {
 	Kbps    int    `json:"kbps"`
 	Audio   bool   `json:"audio"`
 	Encoder string `json:"encoder"`
+	// Hardware: a codificação roda na placa de vídeo.
+	Hardware bool `json:"hardware"`
 }
 
 // Stream é uma captura em andamento, já codificada. Existe uma por transmissão, seja qual for

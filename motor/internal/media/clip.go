@@ -86,7 +86,7 @@ func (c *Clip) play(parts [][]byte, every time.Duration, out chan<- EncodedFrame
 }
 
 func (c *Clip) Info() Info {
-	return Info{Width: 1280, Height: 720, FPS: clipFPS, Kbps: 4000, Audio: true, Encoder: "teste"}
+	return Info{Width: 1280, Height: 720, FPS: clipFPS, Kbps: 4000, Audio: true, Encoder: "teste", Hardware: true}
 }
 func (c *Clip) Video() <-chan EncodedFrame { return c.video }
 func (c *Clip) Audio() <-chan EncodedFrame { return c.audio }
