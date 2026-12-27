@@ -4,6 +4,9 @@
 - **Atraso:** depois de um engasgo do computador, som e imagem voltam ao normal em segundos. Antes podiam
   ficar mais de meio segundo atrasados por quase um minuto.
 - **Qualidade:** a imagem volta a ficar nítida mais depressa depois de um soluço da internet.
+- **Código de 6 letras e números** para entrar numa sala, fácil de ditar. O link continua funcionando.
+- **Janelinha por cima do Discord:** o botão ao lado da tela cheia encolhe o aplicativo e o põe no canto
+  superior direito da janela do Discord. Arraste para onde quiser: ele lembra.
 - **Trocar a tela ou janela** sem parar a transmissão: passe o mouse no botão de transmitir.
 - **Barra de baixo** na ordem do Discord, com uma setinha para escolher a câmera e Sair separado.
 - **Um quadro por pessoa:** quem transmite aparece só com a transmissão e o nome. Os seus próprios quadros

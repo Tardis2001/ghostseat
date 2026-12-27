@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { ROOT } from './config.mjs';
 import { RateLimiter } from './limits.mjs';
-import { checkPassword, cleanName, hashPassword, isRoomCode, RoomError, Rooms } from './rooms.mjs';
+import { checkPassword, cleanName, hashPassword, isRoomCode, readShortCode, RoomError, Rooms } from './rooms.mjs';
 import { loadStatic, sendStatic } from './static.mjs';
 import { Tokens } from './token.mjs';
 import { attachWake } from './wake.mjs';
@@ -26,14 +26,14 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   const files = loadStatic(web);
 
   const token = (room, m) =>
-    tokens.seal({ r: room.code, p: room.password, o: room.ownerId, m: m.id, b: m.base, n: m.n, c: m.color, k: m.client, t: now() });
+    tokens.seal({ r: room.code, s: room.short, p: room.password, o: room.ownerId, m: m.id, b: m.base, n: m.n, c: m.color, k: m.client, t: now() });
 
   /** Quem é, pelo comprovante. Refaz a sala quando o processo reiniciou no meio. */
   function seat(raw) {
     const t = tokens.open(raw);
     if (!t) throw new RoomError('comprovante_invalido', 401);
     if (now() - t.t > TOKEN_AGE) throw new RoomError('sala_acabou', 410);
-    const room = rooms.get(t.r) ?? rooms.create({ code: t.r, password: t.p, ownerId: t.o });
+    const room = rooms.get(t.r) ?? rooms.create({ code: t.r, short: t.s, password: t.p, ownerId: t.o });
     const member = rooms.enter(room, { id: t.m, name: t.b, client: t.k, order: { n: t.n, color: t.c } });
     return { room, member };
   }
@@ -41,6 +41,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   const welcome = (room, m) => ({
     boot,
     room: room.code,
+    short: room.short,
     me: m.id,
     token: token(room, m),
     ice: config.iceServers,
@@ -50,6 +51,26 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
 
   function limit(scope, who, max, windowMs) {
     if (!limiter.take(scope, who, max, windowMs)) throw new RoomError('devagar', 429);
+  }
+
+  /**
+   * A sala pelo código do link ou pelo curto. O curto é fácil de ditar e, por isso, mais fácil de adivinhar:
+   * errar tem limite por pessoa e no servidor todo. Quem entra pelo link nunca é barrado por isso.
+   */
+  function findRoom(req, raw) {
+    if (isRoomCode(raw)) return rooms.get(raw);
+    const short = readShortCode(raw);
+    if (!short) {
+      // Seis caracteres com uma letra que não usamos: é um código, só que errado.
+      if (/^[a-z0-9]{6}$/i.test(String(raw ?? '').replace(/[\s.-]/g, ''))) throw new RoomError('codigo_nao_existe', 404);
+      return undefined;
+    }
+    const limits = [['curto', req.who, 8, 60_000], ['curto-hora', req.who, 40, 3600_000], ['curto-todos', '*', 60, 60_000]];
+    if (!limits.every(([scope, who, max]) => limiter.allows(scope, who, max))) throw new RoomError('devagar', 429);
+    const room = rooms.byShort(short);
+    if (room) return room;
+    for (const l of limits) limiter.take(...l);
+    throw new RoomError('codigo_nao_existe', 404);
   }
 
   const api = {
@@ -70,7 +91,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
 
     async 'POST /api/look'(req, body) {
       limit('olhar', req.who, 40);
-      const room = isRoomCode(body.room) && rooms.get(body.room);
+      const room = findRoom(req, body.room);
       return room ? { exists: true, password: !!room.password, full: room.members.size >= rooms.maxMembers } : { exists: false };
     },
 
@@ -78,7 +99,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       limit('entrar', req.who, 30);
       const name = cleanName(body.name);
       if (!name) throw new RoomError('falta_nome');
-      const room = isRoomCode(body.room) && rooms.get(body.room);
+      const room = findRoom(req, body.room);
       if (!room) throw new RoomError('sala_nao_existe', 404);
       if (room.password) {
         // Por pessoa e pela sala inteira: trocar de rede não dá tentativas sem fim.
@@ -107,7 +128,10 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       const out = { boot, messages, rev: room.rev };
       if (!known || body.rev !== room.rev) out.members = rooms.list(room);
       // O comprovante novo leva o que mudou (nome, cor) e renova o prazo.
-      if (!known) out.token = token(room, member);
+      if (!known) {
+        out.token = token(room, member);
+        out.short = room.short;
+      }
       return out;
     },
 

@@ -8,6 +8,11 @@ const scryptAsync = promisify(scrypt);
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const CODE_RE = /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/;
 
+// O código curto é para ditar: 6 letras e números. Sem vogais, para nunca formar uma palavra. São 480 milhões
+// de combinações, e quem erra muito é barrado (app.mjs).
+const SHORT_ALPHABET = 'bcdfghjkmnpqrstvwxyz23456789';
+const SHORT_RE = new RegExp(`^[${SHORT_ALPHABET}]{6}$`);
+
 export const COLORS = 8;
 const MAX_NAME = 24;
 const MAX_MAILBOX = 400;
@@ -30,6 +35,14 @@ export function newRoomCode() {
   let s = '';
   for (let i = 0; i < 12; i++) s += (i && i % 4 === 0 ? '-' : '') + ALPHABET[randomInt(ALPHABET.length)];
   return s;
+}
+
+export const newShortCode = () => Array.from({ length: 6 }, () => SHORT_ALPHABET[randomInt(SHORT_ALPHABET.length)]).join('');
+
+/** O código curto como a pessoa digitou: com espaço, traço ou maiúsculas. Null se não puder ser um. */
+export function readShortCode(v) {
+  const s = typeof v === 'string' && v.length < 20 ? v.toLowerCase().replace(/[\s.-]/g, '') : '';
+  return SHORT_RE.test(s) ? s : null;
 }
 
 export const isRoomCode = (v) => typeof v === 'string' && CODE_RE.test(v);
@@ -55,6 +68,8 @@ export async function checkPassword(password, stored) {
 
 export class Rooms {
   #rooms = new Map();
+  /** Do código curto para a sala. Ele só existe enquanto a sala existir. */
+  #shorts = new Map();
   #now;
   /** Avisa que há novidade para alguém. */
   onWake = () => {};
@@ -78,12 +93,24 @@ export class Rooms {
     return this.#rooms.get(code);
   }
 
-  create({ code = newRoomCode(), password = null, ownerId = null } = {}) {
+  byShort(short) {
+    return this.#shorts.get(short);
+  }
+
+  #drop(room) {
+    this.#rooms.delete(room.code);
+    this.#shorts.delete(room.short);
+  }
+
+  create({ code = newRoomCode(), short = null, password = null, ownerId = null } = {}) {
     if (this.#rooms.size >= this.maxRooms) this.sweep();
     if (this.#rooms.size >= this.maxRooms) throw new RoomError('muitas_salas', 503);
     if (this.#rooms.has(code)) throw new RoomError('sala_existe', 409);
-    const room = { code, password, ownerId, members: new Map(), removed: new Set(), rev: 1, createdAt: this.#now() };
+    // Uma sala que volta depois de um reinício fica com o mesmo código, a não ser que outra já o tenha.
+    while (!short || this.#shorts.has(short)) short = newShortCode();
+    const room = { code, short, password, ownerId, members: new Map(), removed: new Set(), rev: 1, createdAt: this.#now() };
     this.#rooms.set(code, room);
+    this.#shorts.set(short, room);
     return room;
   }
 
@@ -211,7 +238,7 @@ export class Rooms {
   leave(room, id) {
     if (!room.members.delete(id)) return;
     this.#changed(room);
-    if (room.members.size === 0) this.#rooms.delete(room.code);
+    if (room.members.size === 0) this.#drop(room);
   }
 
   /** Quem criou a sala tira alguém dela. */
@@ -253,7 +280,7 @@ export class Rooms {
           this.#changed(room);
         }
       }
-      if (room.members.size === 0 && now - room.createdAt > this.dropMs) this.#rooms.delete(room.code);
+      if (room.members.size === 0 && now - room.createdAt > this.dropMs) this.#drop(room);
     }
   }
 }

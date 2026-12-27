@@ -62,5 +62,6 @@ jobs:
       - run: node testes/configuracoes.mjs
       - run: node testes/sala.mjs
       - run: node testes/esconder.mjs
+      - run: node testes/janelinha.mjs
       - run: node testes/sem-som.mjs
         if: runner.os == 'Linux'

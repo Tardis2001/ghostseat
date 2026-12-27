@@ -64,6 +64,9 @@ var runtimes = regexp.MustCompile(`(?i)^(?:electron[0-9]*|node|python[0-9.]*|bwr
 // browsers são os navegadores. O Discord pode estar numa aba, e aba não tem processo de som próprio.
 var browsers = regexp.MustCompile(`(?i)^(?:firefox|librewolf|floorp|waterfox|zen|zen-bin|zen-browser|mullvad-?browser|icecat|chrome|google-chrome|chromium|chromium-browser|brave|brave-browser|msedge|microsoft-edge|opera|vivaldi|vivaldi-bin|thorium|helium|yandex_browser|epiphany|falkon|konqueror|browser|webkitwebprocess)(?:[-_](?:stable|beta|dev|unstable|nightly|bin|esr))?$`)
 
+// IsVoiceApp diz se o processo é o Discord, ou um cliente dele.
+func IsVoiceApp(p Proc) bool { return isVoice(p) }
+
 func isVoice(p Proc) bool {
 	if voiceNames.MatchString(p.Comm) || voiceNames.MatchString(p.Exe) || voiceNames.MatchString(p.Unit) {
 		return true

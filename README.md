@@ -18,7 +18,9 @@ Wayland. O que já foi medido e testado está em [docs/verificacoes.md](docs/ver
 
 ## O que faz
 
-- Cria uma sala com um link, com ou sem senha. Ninguém cria conta.
+- Cria uma sala com um link e um código de 6 letras e números, fácil de ditar. A senha é opcional, e
+  ninguém cria conta.
+- Vira uma janelinha por cima das outras, no canto superior direito do Discord.
 - Transmite uma **janela**, só com o som dela, ou a **tela inteira**, com o som do PC menos o Discord.
 - Duas ou mais pessoas transmitem ao mesmo tempo e se assistem.
 - Câmera, com uma prévia só para você antes de ligar. O microfone nunca é usado: a voz fica no Discord.
@@ -58,6 +60,7 @@ node camera.mjs           # câmera, com prévia e confirmação
 node configuracoes.mjs    # limites e redução automática
 node sala.mjs             # quadros, ordem, troca de fonte, sons e fechar pelo sistema
 node esconder.mjs         # a imagem volta inteira depois de escondida
+node janelinha.mjs        # a janelinha por cima do Discord (no Linux, num KDE à parte e invisível)
 node sem-som.mjs          # o aviso quando o som não pode começar (só no Linux)
 node sincronia.mjs        # o atraso do som e da imagem, com um clarão e um bipe (só no Linux)
 node chamada.mjs          # um navegador em chamada fica de fora (só no Linux)

@@ -43,7 +43,7 @@ export function homeView(api, { message = '' } = {}) {
     throw { code: 'falta_nome' };
   };
 
-  const link = field('Link da sala', { placeholder: 'Cole o link que você recebeu', autocomplete: 'off', spellcheck: false });
+  const link = field('Código ou link da sala', { placeholder: 'K7M 2QX, ou cole o link', autocomplete: 'off', spellcheck: false });
   link.el.hidden = api.isApp;
   const enter = h('button.botao.grande', { type: 'button' }, 'Entrar numa sala');
   enter.classList.toggle('principal', !api.isApp);

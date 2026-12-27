@@ -24,6 +24,9 @@ contextBridge.exposeInMainWorld('ghostseat', {
   setLive: (on) => ipcRenderer.send('live', !!on),
   onClosing: (fn) => listen('closing', fn),
   close: () => ipcRenderer.send('close'),
+  /** A janelinha por cima das outras. Devolve onde ela estava, ao desligar. */
+  mini: (want) => ipcRenderer.invoke('mini', want),
+  miniSize: (w, h) => ipcRenderer.send('mini-size', w, h),
   engine: {
     start: () => ipcRenderer.invoke('engine:start'),
     send: (m) => ipcRenderer.send('engine:send', m),

@@ -73,6 +73,7 @@ type KWin struct {
 	have    bool
 	updates chan Snapshot
 	hidden  chan int
+	answers chan string
 	ready   chan struct{}
 	once    sync.Once
 	closed  sync.Once
@@ -141,6 +142,7 @@ func watchKWinOn(ctx context.Context, conn *dbus.Conn, plugin string) (*KWin, er
 		plugin:  plugin,
 		updates: make(chan Snapshot, 1),
 		hidden:  make(chan int, 1),
+		answers: make(chan string, 1),
 		ready:   make(chan struct{}),
 	}
 	if err := conn.Export(kwinWatch{k}, watchPath, watchIface); err != nil {

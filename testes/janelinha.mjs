@@ -1,0 +1,149 @@
+// A janelinha por cima das outras: abre no canto superior direito do Discord, a pessoa arrasta e redimensiona, e
+// ela lembra. No Linux, roda num KDE à parte e sem tela: nada aparece no computador. O Discord é um programa
+// vazio com o nome dele. Uso: node testes/janelinha.mjs
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const linux = process.platform === 'linux';
+if (linux && !process.env.GHOSTSEAT_KDE_DE_TESTE) {
+  const has = (c) => spawnSync('sh', ['-c', `command -v ${c}`]).status === 0;
+  if (!['kwin_wayland', 'dbus-run-session', 'gdbus'].every(has)) {
+    console.log('sem KDE aqui: teste pulado');
+    process.exit(0);
+  }
+  const run = mkdtempSync(join(tmpdir(), 'ghostseat-kde-'));
+  for (const d of ['config', 'cache']) mkdirSync(join(run, d));
+  const env = { ...process.env, GHOSTSEAT_KDE_DE_TESTE: '1', XDG_RUNTIME_DIR: run, XDG_CONFIG_HOME: join(run, 'config'), XDG_CACHE_HOME: join(run, 'cache'), WAYLAND_DISPLAY: 'ghostseat-0', XDG_CURRENT_DESKTOP: 'KDE', XDG_SESSION_TYPE: 'wayland', OZONE: 'wayland' };
+  delete env.DISPLAY;
+  const script = `env -u WAYLAND_DISPLAY kwin_wayland --virtual --width 1920 --height 1080 --socket ghostseat-0 --no-lockscreen --no-global-shortcuts > "$XDG_RUNTIME_DIR/kwin.log" 2>&1 & k=$!
+for i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/ghostseat-0" ] && break; sleep 0.25; done
+"$0" "$1"; r=$?; kill $k; fusermount3 -uz "$XDG_RUNTIME_DIR/doc" 2>/dev/null; exit $r`;
+  const r = spawnSync('dbus-run-session', ['--', 'bash', '-c', script, process.execPath, fileURLToPath(import.meta.url)], { env, stdio: ['ignore', 'inherit', process.env.GHOSTSEAT_DEPURAR ? 'inherit' : 'ignore'], timeout: 120_000 });
+  await new Promise((r) => setTimeout(r, 1000)); // Os serviços da sessão ainda estão fechando.
+  rmSync(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  process.exit(r.status ?? 1);
+}
+
+const { button, createRoom, joinRoom, openApp, openBrowser, playing, root, run, Server, share, step } = await import('./apoio.mjs');
+
+/** As janelas como o sistema as vê. */
+function windows() {
+  const call = (path, method, ...args) => execFileSync('gdbus', ['call', '--session', '--dest', 'org.kde.KWin', '--object-path', path, '--method', method, ...args]).toString();
+  const ids = [...new Set(call('/WindowsRunner', 'org.kde.krunner1.Match', '').match(/\{[0-9a-f-]{36}\}/g) ?? [])];
+  return ids.map((id) => {
+    const raw = call('/KWin', 'org.kde.KWin.getWindowInfo', id);
+    const get = (k) => new RegExp(`'${k}': <(?:\\w+ )?'?([^>']*)'?>`).exec(raw)?.[1];
+    return { name: get('resourceClass'), caption: get('caption'), x: Number(get('x')), y: Number(get('y')), w: Number(get('width')), h: Number(get('height')), above: get('keepAbove') === 'true', bare: get('noBorder') === 'true' };
+  });
+}
+
+const dir = mkdtempSync(join(tmpdir(), 'ghostseat-discord-'));
+writeFileSync(join(dir, 'package.json'), '{"name":"discord","main":"m.js"}');
+writeFileSync(join(dir, 'm.js'), `const { app, BrowserWindow } = require('electron');
+app.setName('discord'); app.setDesktopName?.('discord.desktop');
+app.whenReady().then(() => new BrowserWindow({ width: 1100, height: 700, title: 'Discord' }).loadURL('data:text/html,<title>Discord</title>'));`);
+let electron = createRequire(join(root, 'app/package.json'))('electron');
+if (!linux) {
+  // No Windows o que conta é o nome do programa.
+  copyFileSync(electron, join(dirname(electron), 'Discord.exe'));
+  electron = join(dirname(electron), 'Discord.exe');
+}
+const discord = spawn(electron, [dir, ...(linux ? [`--ozone-platform=${process.env.OZONE}`] : []), '--no-sandbox', '--mute-audio', `--user-data-dir=${join(dir, 'perfil')}`], { stdio: 'ignore' });
+const server = await new Server(7825).start();
+const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, esperado ${b}`);
+
+try {
+  await run(async () => {
+    const ana = await openApp('ana', { server: server.url });
+    const link = await createRoom(ana, 'Ana');
+    const caio = await openApp('caio', { server: server.url, args: ['--ozone-platform=headless'] });
+    await caio.getByLabel('Seu nome').fill('Caio');
+    await button(caio, 'Entrar numa sala').click();
+    await caio.keyboard.type(link);
+    await caio.keyboard.press('Enter');
+    await share(caio);
+    await playing(ana);
+    await ana.waitForTimeout(1500);
+    // No Linux quem sabe o lugar das janelas é o sistema. No Windows, cada programa sabe o seu.
+    const mine = async () => (linux ? windows().find((w) => /ghostseat/i.test(w.name ?? '')) : { bare: true, ...(await ana.bounds()) });
+    const chat = async () => {
+      if (linux) return windows().find((w) => /discord/i.test(w.name ?? ''));
+      const a = await ana.evaluate(() => new Promise((r) => {
+        const off = window.ghostseat.engine.listen((m) => m.ev === 'float' && (off(), r(m.float)));
+        window.ghostseat.engine.start().then(() => window.ghostseat.engine.send({ op: 'float', float: { on: true } }));
+      }));
+      assert.ok(a.found, 'não achou a janela do Discord');
+      return a.anchor;
+    };
+    // O Windows conta uma borda invisível em volta de cada janela, e a janelinha lá mantém a barra de título.
+    const slack = linux ? 2 : 48;
+    const before = await mine();
+    const d = await chat();
+    assert.ok(before && d, 'faltou uma janela');
+
+    await ana.mouse.move(300, 300);
+    await button(ana, 'Janelinha por cima').click();
+    await ana.locator('.sala.janelinha').waitFor();
+    await ana.waitForTimeout(1500);
+    let m = await mine();
+    console.log('  janelinha:', JSON.stringify(m), 'Discord:', JSON.stringify(d));
+    assert.ok(m.above && m.bare, 'não ficou por cima e sem borda');
+    near(m.w, 400, slack, 'largura');
+    near(m.h, 225, slack, 'altura');
+    near(m.x + m.w, d.x + d.w - 14, linux ? 2 : 12, 'canto direito');
+    near(m.y, d.y + 58, linux ? 2 : 12, 'altura do topo');
+    const seen = await ana.evaluate(() => ({ w: innerWidth, h: innerHeight, video: document.querySelector('.quadro.tela').getBoundingClientRect().toJSON(), t: document.querySelector('.quadro.tela video').currentTime }));
+    near(seen.video.width, seen.w, 1, 'o vídeo ocupa a janelinha');
+    near(seen.w, 400, 2, 'a página acompanha o tamanho');
+    await ana.screenshot({ path: join(root, 'testes/registros/janelinha.png') });
+    step('a janelinha abre por cima, no canto superior direito do Discord');
+
+    // Aumentar pelo canto. Depois, voltar ao tamanho normal e ao lugar de antes.
+    const g = await ana.locator('.puxador').boundingBox();
+    await ana.mouse.move(g.x + 10, g.y + 10);
+    await ana.mouse.down();
+    for (let i = 1; i <= 8; i++) await ana.mouse.move(g.x + 10 + i * 10, g.y + 10 + i * 6), await ana.waitForTimeout(40);
+    await ana.mouse.up();
+    await ana.waitForTimeout(500);
+    m = await mine();
+    near(m.w, 480, linux ? 12 : 30, 'largura depois de puxar');
+    if (linux) near(m.h / m.w, 9 / 16, 0.02, 'proporção');
+    await button(ana, 'Voltar ao tamanho normal').click();
+    await ana.locator('.sala:not(.janelinha)').waitFor();
+    await ana.waitForTimeout(800);
+    const after = await mine();
+    console.log('  depois:', JSON.stringify(after));
+    assert.ok(!after.above && (!linux || !after.bare));
+    for (const k of ['x', 'y', 'w', 'h']) near(after[k], before[k], 3, `voltou com ${k}`);
+    assert.ok((await ana.evaluate(() => document.querySelector('.quadro.tela video').currentTime)) > seen.t + 1, 'o vídeo parou');
+    step('muda de tamanho pelo canto, e volta como era');
+
+    await ana.mouse.move(310, 310);
+    await button(ana, 'Janelinha por cima').click();
+    await ana.waitForTimeout(1500);
+    const again = await mine();
+    near(again.w, m.w, 3, 'lembra o tamanho');
+    near(again.x, m.x, linux ? 3 : 12, 'lembra o lugar');
+    await ana.keyboard.press('Escape');
+    await ana.locator('.sala:not(.janelinha)').waitFor();
+    // Sem o Discord, vale o canto da tela.
+    discord.kill();
+    await ana.waitForTimeout(1500);
+    await ana.evaluate(() => localStorage.removeItem('ghostseat.janelinha'));
+    await ana.mouse.move(320, 320);
+    await button(ana, 'Janelinha por cima').click();
+    await ana.waitForTimeout(1500);
+    const alone = await mine();
+    const width = linux ? 1920 : await ana.evaluate(() => screen.availWidth);
+    near(alone.x + alone.w, width - 14, linux ? 2 : 12, 'canto da tela');
+    step('lembra onde a pessoa deixou, e sem o Discord usa o canto da tela');
+  }, server);
+} finally {
+  discord.kill();
+  rmSync(dir, { recursive: true, force: true });
+}

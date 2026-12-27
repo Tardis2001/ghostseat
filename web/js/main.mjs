@@ -14,9 +14,12 @@ let session = null;
 
 document.title = BRAND.name;
 
-/** Lê um link de sala, inteiro ou só o código. */
+/** Lê um link de sala, o código dele ou o código curto, digitado de qualquer jeito. */
 export function parseLink(text) {
   const s = String(text ?? '').trim();
+  const typed = s.replace(/[\s.-]/g, '');
+  const short = /^[a-z0-9]{6}$/i.test(typed) ? typed : /\/s\/([a-z0-9]{6})$/i.exec(s)?.[1];
+  if (short) return { room: short.toLowerCase(), base: bridge && /^https:/i.test(s) ? new URL(s).origin : here };
   const code = /(?:^|\/s\/)([a-z2-9]{4}-?[a-z2-9]{4}-?[a-z2-9]{4})(?:$|[/?#])/i.exec(s)?.[1];
   if (!code) return null;
   const room = code.toLowerCase().replace(/-/g, '').replace(/(.{4})(?=.)/g, '$1-');

@@ -2,7 +2,8 @@
 const ERRORS = {
   falta_nome: 'Escreva o seu nome para entrar.',
   sala_nao_existe: 'Essa sala não existe mais. Peça um link novo.',
-  link_invalido: 'Esse link não parece ser de uma sala. Confira se copiou inteiro.',
+  codigo_nao_existe: 'Nenhuma sala com esse código. Confira as letras e os números.',
+  link_invalido: 'Isso não parece um código nem um link de sala. O código tem 6 letras e números.',
   precisa_senha: 'Essa sala tem senha.',
   senha_errada: 'Senha errada. Tente de novo.',
   sala_cheia: 'A sala está cheia.',
@@ -20,5 +21,8 @@ const ERRORS = {
   captura: 'Não foi possível começar a transmissão. Tente de novo.',
 };
 const OFFLINE = 'Sem conexão com o ponto de encontro. Confira a sua internet e tente de novo.';
+
+/** O código curto em dois grupos, mais fácil de ditar: K7M 2QX. */
+export const spell = (short) => (short ?? '').toUpperCase().replace(/^(...)(...)$/, '$1 $2');
 
 export const errorText = (e) => ERRORS[typeof e === 'string' ? e : e?.code] ?? OFFLINE;

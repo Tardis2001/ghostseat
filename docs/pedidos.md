@@ -30,6 +30,9 @@ Vieram depois da especificação, em 27/12/2026. Entram junto com o acabamento.
 - **Incluir o som de um navegador em chamada** já na janela de transmitir. Começa sempre desmarcado.
 - **Trocar a tela ou janela** sem parar a transmissão, num menu que abre em cima do botão.
 - **Sons curtos** para entrar, sair, transmitir e câmera, feitos por nós, com opção de desligar.
+- **Janelinha** sempre por cima, que abre no canto superior direito da janela do Discord. A pessoa arrasta
+  para onde quiser, e da próxima vez ela abre ali. Só usa a posição da janela dele, sem integração.
+- **Código curto** de 6 letras e números, para ditar. O link continua existindo, e a senha vale nos dois.
 - **Página do dono** com dois números: salas abertas e pessoas conectadas.
 
 ## Ideias para depois

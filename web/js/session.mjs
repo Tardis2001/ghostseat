@@ -72,6 +72,8 @@ export class Session extends EventTarget {
     super();
     this.#base = base;
     this.room = welcome.room;
+    /** O código curto, para ditar. */
+    this.short = welcome.short ?? '';
     this.me = welcome.me;
     this.ice = welcome.ice;
     this.members = welcome.members;
@@ -206,6 +208,7 @@ export class Session extends EventTarget {
       this.#ack = 0;
     }
     if (r.token) this.#token = r.token;
+    if (r.short) this.short = r.short;
     if (r.members) {
       this.#rev = r.rev;
       this.members = r.members;

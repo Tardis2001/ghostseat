@@ -31,15 +31,24 @@ const alive = (pid) => {
 await run(async () => {
   const ana = await openApp('ana', { server: server.url, size: [1280, 800], args: ['--use-fake-device-for-media-stream'] });
   const link = await createRoom(ana, 'Ana');
+  await ana.getByText('Dite o código').waitFor();
+  await ana.screenshot({ path: join(shots, 'sala-convite.png') });
   await listen(ana);
   const bia = await openBrowser('bia');
   await joinRoom(bia, 'Bia', link);
   await names(ana, ['Ana (você)', 'Bia']);
+  const code = await ana.locator('.codigo').textContent();
+  assert.match(code, /^[B-Z2-9]{3} [B-Z2-9]{3}$/);
   assert.equal(await heard(ana), '392 587', 'alguém entrou: duas notas subindo');
   const caio = await openApp('caio', { server: server.url, size: [1280, 800] });
   await caio.getByLabel('Seu nome').fill('Caio');
   await button(caio, 'Entrar numa sala').click();
-  await caio.keyboard.type(link);
+  // Ouviu errado, e depois certo.
+  await caio.keyboard.type('aaa 111');
+  await caio.keyboard.press('Enter');
+  await caio.getByText('Nenhuma sala com esse código').waitFor();
+  await caio.keyboard.press('ControlOrMeta+A');
+  await caio.keyboard.type(code.toLowerCase());
   await caio.keyboard.press('Enter');
   await names(ana, ['Ana (você)', 'Bia', 'Caio']);
 
@@ -65,7 +74,8 @@ await run(async () => {
   await bia.mouse.move(300, 700);
   await bia.waitForTimeout(300);
   await bia.screenshot({ path: join(shots, 'sala-navegador.png') });
-  step('cada pessoa num lugar só, com a câmera ao lado da transmissão dela');
+  assert.equal(await ana.getByText('Dite o código').isVisible(), false);
+  step('entrar pelo código ditado, e cada pessoa num lugar só, com a câmera ao lado da transmissão dela');
 
   const seen = (page, sel) => page.locator(sel).first().evaluate((e) => Number(getComputedStyle(e).opacity));
   assert.ok((await seen(ana, '.quadro.minha')) < 0.9 && (await seen(ana, '.quadro.eu')) < 0.9);

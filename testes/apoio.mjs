@@ -14,7 +14,7 @@ const electronPath = packed ?? createRequire(join(root, 'app/package.json'))('el
 export const shots = join(root, 'testes/registros');
 mkdirSync(shots, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'ghostseat-teste-'));
-const quiet = ['--mute-audio', ...(process.platform === 'linux' ? ['--ozone-platform=headless', '--no-sandbox'] : [])];
+const quiet = ['--mute-audio', ...(process.platform === 'linux' ? [`--ozone-platform=${process.env.OZONE ?? 'headless'}`, '--no-sandbox'] : [])];
 const closers = [];
 
 /** Um ponto de encontro só para o teste. */
@@ -51,6 +51,12 @@ export async function openApp(name, { server, args = [], size, env = {} }) {
   const page = listen(await a.firstWindow(), name);
   if (size) await a.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), size);
   page.pid = a.process().pid;
+  /** Onde a janela está, segundo o próprio aplicativo. No Wayland ele não sabe. */
+  page.bounds = () => a.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0];
+    const b = w.getBounds();
+    return { x: b.x, y: b.y, w: b.width, h: b.height, above: w.isAlwaysOnTop() };
+  });
   page.clipboard = () => a.evaluate(({ clipboard }) => clipboard.readText());
   return page;
 }

@@ -66,7 +66,9 @@ await run(async () => {
   assert.match(text, /^Log do Ghostseat \(aplicativo/);
   for (const part of [/Rede: /, /transmitir: live/, /enviar \S+: connected/, /recursos: nível/, /motor: .*capturando/, /Enviando 1: conectou/]) assert.match(text, part);
   const code = /\/s\/(\S+)/.exec(link)[1];
-  for (const secret of ['Ana', 'Bia', code, 'localhost']) assert.ok(!text.includes(secret), `o log mostra "${secret}"`);
+  const short = await ana.locator('.codigo').textContent();
+  assert.equal(short.length, 7);
+  for (const secret of ['Ana', 'Bia', code, short, short.replace(' ', ''), short.replace(' ', '').toLowerCase(), 'localhost']) assert.ok(!text.includes(secret), `o log mostra "${secret}"`);
   assert.doesNotMatch(text, /\b\d+\.\d+\.\d+\.\d+\b/, 'o log mostra um endereço');
   writeFileSync(join(shots, 'log.txt'), text);
   await bia.mouse.move(300, 300);

@@ -10,11 +10,12 @@ import { confirm, dialog, fill, h, keep, store, toast } from './dom.mjs';
 import { downloadLink } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { hoverMenu } from './menu.mjs';
+import { Mini } from './mini.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
 import { openSettings } from './settings.mjs';
 import { askShare } from './share.mjs';
 import { changes, play } from './sounds.mjs';
-import { errorText } from './text.mjs';
+import { errorText, spell } from './text.mjs';
 import { MineTile, PersonTile, quality, StreamTile } from './tiles.mjs';
 import { askCamera } from './webcam.mjs';
 
@@ -36,6 +37,9 @@ export function roomView(api, session, leave) {
   let pausedNote = null;
 
   const stage = h('main.palco');
+  // Sozinho na sala, o código aparece grande, para ditar.
+  const inviteCode = h('strong');
+  const invite = h('div.convite', { hidden: true }, h('span', {}, 'Chame os amigos. Dite o código:'), inviteCode, h('span.sub', {}, 'ou mande o link, no canto de baixo.'));
   const empty = h('p.vazio', {}, api.isApp ? 'Ninguém está transmitindo. Clique em Transmitir para começar.' : 'Ninguém está transmitindo ainda. Quando alguém começar, aparece aqui.');
   const offline = h('div.faixa', { hidden: true, role: 'status' }, 'Sem internet. Tentando voltar…');
   const control = (name, label, onclick, kind = '') => h(`button.controle${kind}`, { type: 'button', 'aria-label': label, onclick }, icon(name, 22));
@@ -52,6 +56,8 @@ export function roomView(api, session, leave) {
   const exit = control('log-out', 'Sair', onLeave, '.perigo');
   const copy = control('link', 'Copiar link', () => copyText(session.link, 'Link copiado. Mande para os seus amigos.'), '.menor');
   copy.dataset.link = session.link;
+  const codeText = h('span');
+  const code = h('button.controle.menor.codigo', { type: 'button', 'aria-label': 'Copiar código', onclick: () => copyText(session.short.toUpperCase(), 'Código copiado.') }, codeText);
   const peopleButton = control('users', 'Esconder participantes', () => {
     people = !people;
     store.set('participantes', people);
@@ -59,16 +65,34 @@ export function roomView(api, session, leave) {
   }, '.menor');
   const back = control('layout-grid', 'Ver todos', () => pick(null), '.menor');
   const full = control('maximize', 'Tela cheia', toggleFull, '.menor');
+  const mini = publisher && Mini.available ? new Mini((want) => publisher.float(want), onMini) : null;
+  const small = control('picture-in-picture-2', 'Janelinha por cima', () => mini.toggle(true), '.menor');
+  small.hidden = !mini;
+  const next = h('button.redondo', { type: 'button', title: 'Próxima transmissão', 'aria-label': 'Próxima transmissão', onclick: onNext }, icon('chevron-right', 18));
+  const grow = h('button.redondo', { type: 'button', title: 'Voltar ao tamanho normal', 'aria-label': 'Voltar ao tamanho normal', onclick: () => mini.toggle(false) }, icon('maximize', 16));
+  const grip = h('div.puxador', { 'aria-hidden': 'true' });
+  mini?.grip(grip);
+  const hush = h('button.redondo', { type: 'button', onclick: onHush }, icon('volume-2', 16));
+  const miniBar = h('div.minibarra', {}, hush, next, grow);
   const status = h('button.botao.simples', { type: 'button', hidden: true, 'aria-label': 'Detalhes da sua transmissão', onclick: () => showPanel(panel.hidden) });
-  const bar = h('footer.barra', {}, h('div.lado', {}, copy, status), cams, h('div.grupo', {}, sharing, gear), exit, h('div.lado.fim', {}, peopleButton, back, full));
+  const bar = h('footer.barra', {}, h('div.lado', {}, code, copy, status), cams, h('div.grupo', {}, sharing, gear), exit, h('div.lado.fim', {}, peopleButton, back, small, full));
   hoverMenu(sharing, shareMore, [{ icon: 'replace', label: 'Trocar o que está transmitindo', onclick: onChangeSource }], () => publisher?.status === 'live' && !publisher.changing);
   const panel = h('aside.painel', { hidden: true });
-  const el = h('div.sala', {}, stage, empty, panel, bar, offline);
+  const el = h('div.sala', {}, stage, invite, empty, panel, bar, offline, miniBar, grip);
 
   // --- quadros ---
 
+  /** Numa tela inteira em que esta janela aparece, quem assiste leria o código: ele some até parar. */
+  function showCode() {
+    const seen = publisher?.status === 'live' && publisher.source === 'screen' && !publisher.previewSafe;
+    const text = seen ? '••• •••' : spell(session.short);
+    code.hidden = !session.short;
+    if (codeText.textContent !== text) codeText.textContent = inviteCode.textContent = text;
+  }
+
   function sync() {
-    hide(...session.members.map((m) => m.name));
+    hide(...session.members.map((m) => m.name), session.short, spell(session.short));
+    showCode();
     if (paused) return;
     // Cada pessoa num lugar só, na ordem em que entrou: a transmissão dela, com o nome, ou a inicial. A
     // câmera, se estiver ligada, fica ao lado da transmissão.
@@ -143,6 +167,8 @@ export function roomView(api, session, leave) {
     const { clientWidth: W, clientHeight: H } = el;
     if (!W || !H) return;
     const all = [...tiles.values()];
+    invite.hidden = session.members.length > 1 || !session.short || !!mini?.on || !!focus;
+    if (mini?.on) return arrangeMini(all, W, H);
     const big = tiles.get(focus);
     const rest = all.filter((t) => t !== big);
     const showStrip = !!big && people && rest.length > 0;
@@ -157,7 +183,7 @@ export function roomView(api, session, leave) {
       const place = room ?? fit({ x: 24, y: top + 12, w: W - 48, h: area.h - 108 });
       places = new Map([[big, place], ...rest.map((t, i) => [t, thumbs[i]])]);
     } else {
-      const boxes = grid({ x: 16, y: 16, w: W - 32, h: H - 116 }, all.length);
+      const boxes = grid({ x: 16, y: 16, w: W - 32, h: H - (invite.hidden ? 116 : 232) }, all.length);
       places = new Map(all.map((t, i) => [t, boxes[i]]));
     }
     for (const [tile, box] of places) {
@@ -172,13 +198,63 @@ export function roomView(api, session, leave) {
       if (tile.fresh) enter(tile.el);
       tile.fresh = false;
     }
-    empty.hidden = all.some((t) => !(t instanceof PersonTile));
+    empty.hidden = !invite.hidden || all.some((t) => !(t instanceof PersonTile));
     back.hidden = !big;
     peopleButton.hidden = !big || rest.length === 0;
     peopleButton.setAttribute('aria-label', people ? 'Esconder participantes' : 'Mostrar participantes');
     peopleButton.style.opacity = people ? '' : '0.6';
     awake();
   }
+
+  /** Na janelinha: só a transmissão escolhida, ou todas, sem espaço entre elas. */
+  function arrangeMini(all, W, H) {
+    const streams = all.filter((t) => t instanceof StreamTile);
+    const chosenOne = streams.find((t) => t.key === focus);
+    const shown = chosenOne ? [chosenOne] : streams.length ? streams : all;
+    const boxes = shown.length === 1 ? [{ x: 0, y: 0, w: W, h: H }] : grid({ x: 0, y: 0, w: W, h: H }, shown.length);
+    for (const tile of all) {
+      const box = boxes[shown.indexOf(tile)];
+      tile.el.classList.remove('foco');
+      tile.el.classList.toggle('mini', true);
+      tile.el.style.visibility = box ? '' : 'hidden';
+      if (tile instanceof StreamTile) tile.watcher?.setView(!box || document.hidden ? 'nada' : box.h < SMALL || resources?.light ? 'mini' : 'grande');
+      if (box) moveTo(tile.el, box, { animate: false });
+      tile.fresh = false;
+    }
+    next.hidden = streams.length < 2;
+    showHush();
+    empty.hidden = true;
+  }
+
+  /** Uma transmissão de cada vez e, depois da última, todas juntas. */
+  function onNext() {
+    const keys = [...tiles.values()].filter((t) => t instanceof StreamTile).map((t) => t.key);
+    pick(keys[keys.indexOf(focus) + 1] ?? null);
+  }
+
+  /** Na janelinha há um botão só de som, para todas. */
+  function onHush() {
+    const streams = [...tiles.values()].filter((t) => t instanceof StreamTile);
+    const quiet = streams.some((t) => !t.muted);
+    for (const t of streams) t.setVolume(t.level, quiet);
+    showHush();
+  }
+
+  function showHush() {
+    const streams = [...tiles.values()].filter((t) => t instanceof StreamTile);
+    const quiet = streams.every((t) => t.muted);
+    hush.hidden = streams.length === 0;
+    setIcon(hush, quiet ? 'volume-x' : 'volume-2', quiet ? 'Ligar o som' : 'Silenciar', 16);
+  }
+
+  function onMini(on) {
+    el.classList.toggle('janelinha', on);
+    showPanel(false);
+    awake();
+    arrange({ animate: false });
+  }
+  const onEscape = (e) => e.key === 'Escape' && mini?.on && !document.querySelector('dialog[open]') && mini.toggle(false);
+  addEventListener('keydown', onEscape);
 
   // --- controles que somem ---
 
@@ -187,7 +263,7 @@ export function roomView(api, session, leave) {
     el.classList.remove('quieta');
     clearTimeout(idle);
     const watching = tiles.get(focus) instanceof StreamTile && tiles.get(focus).watcher?.status === 'live';
-    if (watching) idle = setTimeout(() => !document.querySelector('dialog[open]') && !bar.matches(':hover, :focus-within') && el.classList.add('quieta'), IDLE_MS);
+    if (watching && !mini?.on) idle = setTimeout(() => !document.querySelector('dialog[open]') && !bar.matches(':hover, :focus-within') && el.classList.add('quieta'), IDLE_MS);
   }
   for (const e of ['pointermove', 'pointerdown', 'keydown']) el.addEventListener(e, awake);
 
@@ -292,7 +368,7 @@ export function roomView(api, session, leave) {
     tiles.clear();
     focus = null;
     chosen = false;
-    empty.hidden = true;
+    empty.hidden = invite.hidden = true;
     pausedNote = h('div.inicio', {}, h('div.cartao', {}, h('h2', {}, 'Aberto no aplicativo'), h('p.sub', {}, 'Os vídeos e o som pararam aqui.'), h('button.botao.principal.grande', { type: 'button', onclick: () => {
       paused = false;
       pausedNote.remove();
@@ -308,7 +384,7 @@ export function roomView(api, session, leave) {
   /** Os detalhes abrem sozinhos quando há um aviso novo, e saem da frente depois. */
   function showPanel(on, forMs = 0) {
     clearTimeout(panelTimer);
-    panel.hidden = !on || panel.childElementCount === 0;
+    panel.hidden = !on || mini?.on || panel.childElementCount === 0;
     if (on && forMs) panelTimer = setTimeout(() => (panel.matches(':hover, :focus-within') ? showPanel(true, 3000) : showPanel(false)), forMs);
   }
 
@@ -317,6 +393,7 @@ export function roomView(api, session, leave) {
     share.classList.toggle('perigo', s === 'live');
     share.classList.toggle('principal', s !== 'live');
     setIcon(share, s === 'live' ? 'circle-stop' : s === 'starting' ? 'x' : 'monitor-up', s === 'live' ? 'Parar de transmitir' : s === 'starting' ? 'Cancelar' : 'Transmitir');
+    showCode();
     status.hidden = s !== 'live';
     shareMore.hidden = s !== 'live';
     fill(status, viewers.size, () => [h('span.selo', {}, 'Transmitindo'), viewers.size === 1 ? '1 assistindo' : `${viewers.size} assistindo`]);
@@ -401,6 +478,8 @@ export function roomView(api, session, leave) {
     destroy() {
       play('saiu');
       clearTimeout(idle);
+      mini?.toggle(false);
+      removeEventListener('keydown', onEscape);
       setSummary(null);
       resize.disconnect();
       resources?.close();

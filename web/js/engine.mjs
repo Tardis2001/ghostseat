@@ -52,14 +52,14 @@ export class ScreenPublisher extends EventTarget {
   #asking = 0;
 
   /** Uma pergunta ao motor fora de uma transmissão. Ele abre se preciso e fecha depois da última. */
-  async #ask(op, ms) {
+  async #ask(op, ms, extra) {
     this.#asking++;
     try {
       await bridge.engine.start();
       return await new Promise((resolve) => {
         const off = bridge.engine.listen((m) => (m.ev === op || m.ev === 'exit') && (clearTimeout(timer), off(), resolve(m)));
         const timer = setTimeout(() => (off(), resolve({})), ms);
-        bridge.engine.send({ op });
+        bridge.engine.send({ op, ...extra });
       });
     } finally {
       this.#asking--;
@@ -84,6 +84,11 @@ export class ScreenPublisher extends EventTarget {
   async callers() {
     const { sound } = await this.#ask('sounds', 4000);
     return (sound?.out ?? []).filter((a) => a.reason === 'navegador-em-chamada').map((a) => a.name);
+  }
+
+  /** Pede ao sistema para pôr a janela por cima das outras, perto do Discord (motor/internal/floating). */
+  async float(want) {
+    return (await this.#ask('float', 8000, { float: want }).catch(() => ({}))).float ?? { done: false };
   }
 
   async start({ source, quality, audio, calls, window, monitor, title }) {

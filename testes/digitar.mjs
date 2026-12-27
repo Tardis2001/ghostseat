@@ -24,7 +24,7 @@ try {
   assert.equal(await name.inputValue(), 'João Ção');
 
   await page.getByRole('button', { name: 'Entrar numa sala' }).click();
-  const link = page.getByLabel('Link da sala');
+  const link = page.getByLabel('Código ou link da sala');
   await link.click();
   await page.keyboard.type('abc 123');
   assert.equal(await link.inputValue(), 'abc 123', 'não deu para digitar o link');

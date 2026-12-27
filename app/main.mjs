@@ -149,6 +149,7 @@ function createWindow() {
   for (const e of ['query-session-end', 'session-end']) win.on(e, () => (asked = true));
   win.on('closed', () => {
     win = null;
+    normal = null;
     live = false;
     watchUsage(false);
     linkReady = false;
@@ -216,6 +217,65 @@ ipcMain.on('usage', (e, on) => ours(e) && watchUsage(on === true));
 // espelho dentro do outro. No Linux o motor pede isso ao KDE.
 ipcMain.on('protect', (e, on) => ours(e) && process.platform === 'win32' && win?.setContentProtection(on === true));
 ipcMain.handle('repo', (e) => ours(e) && shell.openExternal(BRAND.repo));
+// --- a janelinha por cima das outras ---
+
+const MINI_MIN = [240, 135];
+/** Como a janela estava antes de virar janelinha. */
+let normal = null;
+const whole = (v, min, max) => Math.round(Math.min(max, Math.max(min, Number.isFinite(v) ? v : min)));
+
+/**
+ * No Linux, quem põe a janela no lugar é o KWin, a pedido do motor (motor/internal/floating); aqui só muda o
+ * tamanho. No Windows, `anchor` é a janela do Discord em pontos reais, e quem move é este programa.
+ */
+ipcMain.handle('mini', (e, want) => {
+  if (!ours(e) || !win) return null;
+  if (!want?.on) return miniOff();
+  const w = whole(want.w, MINI_MIN[0], 1280);
+  const h = whole(want.h, MINI_MIN[1], 720);
+  if (!normal) {
+    normal = { bounds: win.getNormalBounds(), max: win.isMaximized(), min: win.getMinimumSize() };
+    if (win.isFullScreen()) win.setFullScreen(false);
+    if (win.isMaximized()) win.unmaximize();
+    win.setMinimumSize(...MINI_MIN);
+    win.setAlwaysOnTop(true, 'floating');
+    win.setMaximizable(false); // Um clique duplo no vídeo não vira tela cheia sem querer.
+  }
+  win.setContentSize(w, h);
+  if (!want.place) return null;
+  const at = miniAnchor(want.anchor);
+  const free = screen.getDisplayMatching(at).workArea;
+  const [W, H] = win.getSize();
+  const inside = (v, from, size, own) => Math.min(Math.max(v, from), from + size - own);
+  win.setPosition(inside(at.x + at.width - W - whole(want.dx, -9999, 9999), free.x, free.width, W), inside(at.y + whole(want.dy, -9999, 9999), free.y, free.height, H));
+  return null;
+});
+
+/** O Discord, ou a área livre da tela se ele não estiver aberto. */
+function miniAnchor(a) {
+  normal.anchor = a ?? normal.anchor ?? null;
+  if (!normal.anchor) return screen.getDisplayMatching(normal.bounds).workArea;
+  const r = { x: whole(normal.anchor.x, -99999, 99999), y: whole(normal.anchor.y, -99999, 99999), width: whole(normal.anchor.w, 1, 99999), height: whole(normal.anchor.h, 1, 99999) };
+  return process.platform === 'win32' ? screen.screenToDipRect(null, r) : r;
+}
+
+function miniOff() {
+  if (!normal) return null;
+  const at = miniAnchor(null);
+  const b = win.getBounds();
+  const [w, h] = win.getContentSize();
+  const was = normal;
+  normal = null;
+  win.setAlwaysOnTop(false);
+  win.setMaximizable(true);
+  win.setMinimumSize(...was.min);
+  win.setBounds(was.bounds);
+  if (was.max) win.maximize();
+  return { w, h, dx: at.x + at.width - (b.x + b.width), dy: b.y - at.y };
+}
+
+ipcMain.on('mini-size', (e, w, h) => ours(e) && normal && win?.setContentSize(whole(w, MINI_MIN[0], 1280), whole(h, MINI_MIN[1], 720)));
+
 ipcMain.on('live', (e, on) => ours(e) && (live = on === true));
 ipcMain.on('close', (e) => ours(e) && win?.destroy());
 ipcMain.on('link:ready', (e) => {

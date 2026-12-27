@@ -207,3 +207,38 @@ test('quem cai aparece como ausente em segundos, e volta sem trocar de lugar', a
   rooms.sweep();
   assert.equal(room.members.size, 1);
 });
+
+test('entrar pelo código curto, digitado de qualquer jeito, com senha e depois de um reinício', async () => {
+  const one = await start();
+  const a = await one.post('/api/rooms', { name: 'Ana', password: 'gato', client: 'app' }, asApp);
+  assert.match(a.short, /^[bcdfghjkmnpqrstvwxyz2-9]{6}$/);
+  const typed = ` ${a.short.slice(0, 3).toUpperCase()}-${a.short.slice(3)} `;
+  assert.equal((await one.post('/api/look', { room: typed })).password, true);
+  assert.equal((await one.post('/api/join', { room: typed, name: 'Bia' })).error, 'precisa_senha');
+  const b = await one.post('/api/join', { room: typed, name: 'Bia', password: 'gato' });
+  assert.equal(b.room, a.room);
+  await one.stop();
+  const two = await start({}, one.port);
+  const back = await two.post('/api/sync', { token: a.token, boot: a.boot });
+  assert.equal(back.short, a.short);
+  assert.equal((await two.post('/api/join', { room: a.short, name: 'Caio', password: 'gato' })).room, a.room);
+  await two.post('/api/leave', { token: a.token });
+  for (const m of two.rooms.list(two.rooms.get(a.room))) two.rooms.leave(two.rooms.get(a.room), m.id);
+  assert.equal((await two.post('/api/look', { room: a.short })).error, 'codigo_nao_existe', 'o código acaba com a sala');
+});
+
+test('quem tenta adivinhar o código curto é barrado, e o link continua valendo', async () => {
+  const { post } = await start();
+  const a = await post('/api/rooms', { name: 'Ana' });
+  const from = (ip) => ({ 'x-forwarded-for': ip });
+  const guess = (i, ip) => post('/api/look', { room: `bcd${String(222 + i).replace(/[01]/g, '2')}` }, from(ip));
+  for (let i = 0; i < 8; i++) assert.equal((await guess(i, '192.0.2.1')).error, 'codigo_nao_existe');
+  assert.equal((await guess(9, '192.0.2.1')).error, 'devagar');
+  assert.equal((await post('/api/join', { room: a.short, name: 'X' }, from('192.0.2.1'))).error, 'devagar', 'nem acertando, depois de errar tanto');
+  assert.equal((await post('/api/join', { room: a.short, name: 'Bia' }, from('192.0.2.2'))).status, 200, 'os outros seguem normais');
+  assert.equal((await post('/api/join', { room: a.room, name: 'Caio' }, from('192.0.2.1'))).status, 200, 'pelo link, entra');
+  // Vindo de muitos lugares, o limite é do servidor.
+  for (let i = 0; i < 60; i++) await guess(i, `192.0.2.${10 + i}`);
+  assert.equal((await post('/api/look', { room: a.short }, from('192.0.2.200'))).error, 'devagar');
+  assert.equal((await post('/api/look', { room: a.room }, from('192.0.2.200'))).exists, true);
+});

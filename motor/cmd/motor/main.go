@@ -19,6 +19,7 @@ import (
 	"github.com/pion/webrtc/v4"
 
 	"github.com/wycktor-dev/ghostseat/motor/internal/audio"
+	"github.com/wycktor-dev/ghostseat/motor/internal/floating"
 	"github.com/wycktor-dev/ghostseat/motor/internal/media"
 	"github.com/wycktor-dev/ghostseat/motor/internal/nat"
 	"github.com/wycktor-dev/ghostseat/motor/internal/send"
@@ -54,6 +55,8 @@ type in struct {
 	Candidate *webrtc.ICECandidateInit `json:"candidate"`
 	// nat
 	STUN []string `json:"stun"`
+	// float
+	Float floating.Request `json:"float"`
 }
 
 // out é um aviso para o aplicativo.
@@ -80,6 +83,7 @@ type out struct {
 	Path      *send.Path               `json:"path,omitempty"`
 	Peers     []send.PeerStats         `json:"peers,omitempty"`
 	NAT       *nat.Report              `json:"nat,omitempty"`
+	Float     *floating.Result         `json:"float,omitempty"`
 	Error     string                   `json:"error,omitempty"`
 }
 
@@ -138,6 +142,15 @@ func (e *engine) handle(m in) error {
 		return nil
 	case "sounds":
 		go e.look()
+		return nil
+	case "float":
+		go func() {
+			r, err := floating.Apply(context.Background(), os.Getppid(), m.Float)
+			if err != nil {
+				e.log.Info("janelinha", "err", err)
+			}
+			e.emit(out{Ev: "float", Float: &r})
+		}()
 		return nil
 	case "bench":
 		go func() {

@@ -43,6 +43,18 @@ O dono usou o aplicativo no Linux, com participantes de teste no mesmo PC. Não 
 - **Trocar de fonte** leva 50 ms no motor, na mesma conexão. A janela de escolha do KDE no meio da
   transmissão ainda não foi usada por uma pessoa.
 
+## Janelinha e código curto, 27/12/2026
+
+- **Janelinha no KDE.** Testada num KWin de verdade, à parte e sem tela, com uma janela vazia chamada
+  "discord": abre no canto certo, fica por cima, muda de tamanho, volta ao lugar de antes e lembra onde a
+  pessoa a deixou. Em outros ambientes Wayland, um programa não pode se mover nem ficar por cima: a janela só
+  encolhe, e um aviso diz como fixar pelo menu da barra dela.
+- **É a mesma janela do aplicativo**, menor. Por isso, onde ele já ficava de fora da própria transmissão, a
+  janelinha também fica.
+- **Código curto.** São 28 caracteres possíveis em 6 lugares: 480 milhões de códigos. Errar tem limite de 8 por
+  minuto e 40 por hora por pessoa, e de 60 por minuto no servidor todo. Com 40 salas abertas e alguém
+  insistindo o dia inteiro no limite, a chance de acertar alguma é menor que 1%. O link não é afetado.
+
 ## Hospedagem (plano de site com Node.js), 27/12/2026
 
 Medido no servidor real com `scripts/sondar.mjs`.
