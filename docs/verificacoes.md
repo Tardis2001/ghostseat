@@ -15,7 +15,7 @@ Medido no servidor real com `scripts/sondar.mjs`.
 | Resposta | Perto de 200 ms por consulta. 400 consultas com 8 em paralelo: nenhuma falhou. |
 | Tempo máximo de uma consulta | **55 segundos**, e não os 120 da documentação. Depois disso, erro 504. |
 | Consultas ao mesmo tempo | **Só 10.** As outras esperam na fila. Com 80 esperas de 8 segundos, 12 deram erro. |
-| WebSocket | Funciona, apesar de a documentação dizer que não. Abre em 0,65 s. |
+| WebSocket | Funciona, apesar de a documentação dizer que não. Abre em 0,65 s. Ficou 25 minutos aberto, com as 300 mensagens entregues, até o teste encerrar. |
 | WebSockets ao mesmo tempo | 17 abertos, com a página respondendo normalmente. Não contam no limite de 10. |
 | Endereço de quem pede | O último item de `x-forwarded-for` é confiável. Os primeiros a pessoa pode inventar. |
 
