@@ -42,6 +42,14 @@ func FindQuality(name string) (Layer, error) {
 	return l, nil
 }
 
+// Limit devolve a menor das duas qualidades.
+func (l Layer) Limit(other Layer) Layer {
+	if l.Height > other.Height || l.FPS > other.FPS {
+		return other
+	}
+	return l
+}
+
 const (
 	// maxWidth é o limite de H.264 nas placas NVIDIA.
 	maxWidth = 4096

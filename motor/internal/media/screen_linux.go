@@ -134,8 +134,7 @@ func startScreen(ctx context.Context, o ScreenOptions) (Screen, error) {
 	if hz := s.refresh(ctx, window.Output); hz > 0 && float64(layer.FPS) > math.Round(hz) {
 		layer.FPS = int(math.Round(hz))
 	}
-	s.spec.fps = layer.FPS
-	layer = layer.Fit(w, h)
+	picked := layer
 
 	// A placa que existe pode recusar abrir (memória cheia, sessões demais): tenta a próxima.
 	// Sem aceleração de imagem (uma máquina virtual, por exemplo), refaz pelo processador.
@@ -155,6 +154,13 @@ func startScreen(ctx context.Context, o ScreenOptions) (Screen, error) {
 	var last error
 	for _, a := range attempts {
 		s.enc, s.gl = a.enc, a.gl
+		layer = picked
+		if !a.enc.Hardware() {
+			// Pelo processador, 720p30 é o que cabe junto de um jogo.
+			layer = layer.Limit(Qualities["720p30"])
+		}
+		s.spec.fps = layer.FPS
+		layer = layer.Fit(w, h)
 		if last = s.build(layer); last == nil {
 			if last = s.run(ctx); last == nil {
 				break

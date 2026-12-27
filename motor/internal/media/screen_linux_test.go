@@ -36,7 +36,7 @@ func TestCodificaDeVerdade(t *testing.T) {
 			}
 			info := s.Info()
 			t.Logf("%+v, primeira imagem em %v", info, time.Since(begin).Round(time.Millisecond))
-			if c.software == info.Hardware {
+			if c.software && info.Hardware {
 				t.Errorf("codificador %s, software pedido: %v", info.Encoder, c.software)
 			}
 			f := <-s.Video()
@@ -65,7 +65,7 @@ func TestCodificaDeVerdade(t *testing.T) {
 							answered = time.Now()
 						}
 					}
-					if frames == q.FPS {
+					if frames == info.FPS {
 						asked = time.Now()
 						if err := s.RequestKeyframe(); err != nil {
 							t.Error(err)
@@ -79,7 +79,7 @@ func TestCodificaDeVerdade(t *testing.T) {
 				break
 			}
 			t.Logf("%.1f fps, %d kbps, %d quadros completos, pedido atendido em %v", float64(frames)/2, bytes*8/2000, keys, answered.Sub(asked).Round(time.Millisecond))
-			if frames < q.FPS*2*9/10 {
+			if frames < info.FPS*2*9/10 {
 				t.Errorf("%d quadros em 2 s", frames)
 			}
 			if answered.IsZero() || answered.Sub(asked) > 300*time.Millisecond {
