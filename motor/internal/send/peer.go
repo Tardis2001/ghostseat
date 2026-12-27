@@ -414,9 +414,17 @@ func (p *Peer) writeAudio() {
 	if p.audio == nil {
 		return
 	}
+	var clock audioTrack
 	for {
 		select {
 		case f := <-p.audioIn:
+			skip, ok := clock.gap(f.PTS, f.Duration)
+			if !ok {
+				continue
+			}
+			if skip > 0 {
+				_ = p.audio.WriteSample(pionmedia.Sample{Duration: skip})
+			}
 			if err := p.audio.WriteSample(pionmedia.Sample{Data: f.Data, Duration: f.Duration}); err != nil && !errors.Is(err, io.ErrClosedPipe) {
 				p.hub.cfg.Log.Debug("enviar som", "err", err)
 			}

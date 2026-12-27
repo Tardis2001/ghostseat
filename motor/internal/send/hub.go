@@ -149,7 +149,13 @@ func (h *Hub) pumpAudio(ctx context.Context) {
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	last := time.Now().Add(-silenceAfter)
-	push := func(f media.EncodedFrame) {
+	var clock audioClock
+	push := func(f media.EncodedFrame, now time.Time) {
+		at, ok := clock.stamp(now, f.PTS)
+		if !ok {
+			return
+		}
+		f.PTS = at
 		for _, p := range h.list() {
 			p.pushAudio(f)
 		}
@@ -161,11 +167,11 @@ func (h *Hub) pumpAudio(ctx context.Context) {
 				in = nil
 				continue
 			}
-			push(f)
 			last = time.Now()
+			push(f, last)
 		case now := <-tick.C:
 			if now.Sub(last) >= silenceAfter {
-				push(media.EncodedFrame{Data: opusSilence, Duration: 20 * time.Millisecond})
+				push(media.EncodedFrame{Data: opusSilence, Duration: 20 * time.Millisecond}, now)
 			}
 		case <-ctx.Done():
 			return
