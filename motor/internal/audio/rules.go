@@ -123,18 +123,18 @@ func (r Rules) JudgeTree(n Node, recording []Node) Reason {
 	if reason := r.Judge(n, recording); reason != Allowed {
 		return reason
 	}
+	found := Allowed
 	for _, p := range r.Procs.All() {
-		if p.PID == n.PID || (!isVoice(p) && p.PID != r.Self && !named(ownNames, p.Exe, p.Comm)) {
+		voice := isVoice(p)
+		if p.PID == n.PID || (!voice && p.PID != r.Self && !named(ownNames, p.Exe, p.Comm)) || !descends(r.Procs, p.PID, n.PID) {
 			continue
 		}
-		if descends(r.Procs, p.PID, n.PID) {
-			if isVoice(p) {
-				return Voice
-			}
-			return Own
+		if voice {
+			return Voice
 		}
+		found = Own
 	}
-	return Allowed
+	return found
 }
 
 // Judge diz se um som pode entrar. Qualquer dúvida deixa o som de fora.

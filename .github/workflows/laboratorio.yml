@@ -8,60 +8,24 @@ permissions:
 concurrency:
   group: laboratorio
   cancel-in-progress: true
-env:
-  GST: 1.28.9
 jobs:
-  som:
+  video:
     runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
-      - name: Placa de som virtual
-        uses: LABSN/sound-ci-helpers@v1
-      - name: Som por programa
-        working-directory: motor
-        env: { CGO_ENABLED: '0' }
-        run: go test ./internal/audio -v -count=1
-  explorar:
-    runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
-      run: { shell: 'bash --noprofile --norc -e {0}' }
+      run: { shell: bash }
     steps:
       - uses: actions/checkout@v7
-      - name: Guardar o GStreamer
-        id: gst
-        uses: actions/cache@v5
-        with:
-          path: C:\gst
-          key: gstreamer-msvc-${{ env.GST }}
-      - name: Instalar o GStreamer
-        if: steps.gst.outputs.cache-hit != 'true'
-        run: |
-          cd "$(cygpath -u "$RUNNER_TEMP")"
-          f=gstreamer-1.0-msvc-x86_64-$GST.exe
-          curl -sSfL -O https://gstreamer.freedesktop.org/data/pkg/windows/$GST/msvc/$f
-          curl -sSfL -O https://gstreamer.freedesktop.org/data/pkg/windows/$GST/msvc/$f.sha256sum
-          sha256sum -c $f.sha256sum
-          MSYS_NO_PATHCONV=1 ./$f /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /TYPE=full '/DIR=C:\gst' || echo "saida $?"
-          ls /c/gst/bin | grep -iE 'pkg|gst-inspect'
-      - uses: actions/setup-go@v7
-        with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
-      - name: Quem aponta para longe
-        run: |
-          export PATH="/c/gst/bin:$PATH" PKG_CONFIG_PATH='C:\gst\lib\pkgconfig' CGO_ENABLED=1
-          cd motor && go build -ldflags '-extldflags "-Wl,-Map=mapa.txt -Wl,--disable-dynamicbase"' -o bin/a.exe ./cmd/motor
-          grep -n -iE '^ *0x[0-9a-f]+ +(__imp__|_fmode|_commode)' mapa.txt | head -5 || true
-          objdump -d --start-address=0x140001390 --stop-address=0x1400013e0 bin/a.exe | tail -20 || true
-          grep -n 'auto-import\|pseudo' mapa.txt | head || true
-          grep -nE '_nm_|__nm_|_head_' mapa.txt | grep -oE '(__nm_|_nm_)[A-Za-z0-9_]+' | sort -u | head -40 || true
-      - name: Modelo grande
-        run: |
-          export PATH="/c/gst/bin:$PATH" PKG_CONFIG_PATH='C:\gst\lib\pkgconfig' CGO_ENABLED=1 CGO_CFLAGS='-O2 -mcmodel=large'
-          cd motor && go build -o bin/ghostseat-motor.exe ./cmd/motor && (echo '{"op":"bench"}'; sleep 12) | ./bin/ghostseat-motor.exe || echo "saida $?"
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: ./.github/actions/motor
       - name: Codificar e capturar
+        env: { CGO_ENABLED: '1' }
+        run: cd motor && go test ./internal/media ./internal/usage -v -count=1 2>&1 | tail -120
+      - name: Telas
+        env: { NAVEGADOR: 'C:/Program Files/Google/Chrome/Application/chrome.exe' }
         run: |
-          export PATH="/c/gst/bin:$PATH" PKG_CONFIG_PATH='C:\gst\lib\pkgconfig' CGO_ENABLED=1 CGO_CFLAGS='-O2 -mcmodel=large'
-          cd motor && go test ./internal/media -v -count=1 -run 'Codifica|Leve|Captura' 2>&1 | tail -80
+          (cd app && npm ci && node node_modules/electron/install.js)
+          (cd testes && npm ci)
+          for t in digitar ponta-a-ponta cliques camera configuracoes; do echo "== $t"; node testes/$t.mjs || falhou="$falhou $t"; done
+          test -z "$falhou" || { echo "falharam:$falhou"; exit 1; }

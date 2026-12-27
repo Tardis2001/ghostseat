@@ -36,9 +36,13 @@ runs:
       if: runner.os == 'Windows'
       shell: bash
       run: |
+        # O pacote traz uma cópia antiga do próprio compilador. Misturada com a de verdade, o programa nem
+        # abre ("pseudo relocation out of range").
+        cd /c/gst/lib && mkdir -p ../fora
+        for f in $(ls | grep -iE '^lib(mingw|msvcr|ucrt|gcc|moldname|m\.a|winpthread|pthread|stdc|supc|kernel32|user32|advapi32|shell32|ole32|oleaut32|gdi32|ws2_32|winmm|uuid)' || true); do mv "$f" ../fora/; done
+        ls ../fora | head -40 || true
         echo 'C:\gst\bin' >> "$GITHUB_PATH"
         echo 'PKG_CONFIG_PATH=C:\gst\lib\pkgconfig' >> "$GITHUB_ENV"
-        echo 'CGO_CFLAGS=-O2 -mcmodel=large' >> "$GITHUB_ENV"
     - name: Compilar
       shell: bash
       env: { CGO_ENABLED: '1', VERSAO: '${{ inputs.versao }}' }
