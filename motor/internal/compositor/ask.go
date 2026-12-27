@@ -13,7 +13,7 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// Answered recebe a resposta de Ask.
+// Answered receives the answer of Ask.
 func (w kwinWatch) Answered(raw string) *dbus.Error {
 	select {
 	case w.k.answers <- raw:
@@ -22,8 +22,8 @@ func (w kwinWatch) Answered(raw string) *dbus.Error {
 	return nil
 }
 
-// Ask roda source no KWin uma vez, chama a função fn dele com os argumentos em JSON e devolve o que ela
-// responder, também em JSON.
+// Ask runs source in KWin once, calls its function fn with the arguments in JSON and returns whatever it
+// answers, also in JSON.
 func (k *KWin) Ask(source, fn string, args ...any) (string, error) {
 	list := make([]string, len(args))
 	for i, a := range args {

@@ -2,8 +2,8 @@
 
 //go:build linux
 
-// ouvir mostra, por alguns segundos, quais sons entrariam numa transmissão. Não transmite nem
-// guarda nada: mede só o volume. Uso: go run ./cmd/ouvir [-janela PID] [-s segundos]
+// listen shows, for a few seconds, which sounds would go into a stream. It does not send or keep anything: it
+// only measures the volume. Usage: go run ./cmd/listen [-window PID] [-s seconds]
 package main
 
 import (

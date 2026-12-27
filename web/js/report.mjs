@@ -1,5 +1,5 @@
-// O resumo da conexão que vai no começo do log. Diz o tipo de rede e os tempos. Não leva endereços,
-// nomes nem o link da sala.
+// The connection summary that goes at the start of the log. It tells the kind of network and the times. It carries no
+// addresses, names or room link.
 
 const NAT = {
   aberta: 'aberta',
@@ -9,7 +9,7 @@ const NAT = {
   incerta: 'não deu para saber',
 };
 
-/** No navegador: pergunta a dois servidores e compara as portas que eles viram. */
+/** In the browser: asks two servers and compares the ports they saw. */
 async function browserNat(ice) {
   const pc = new RTCPeerConnection({ iceServers: ice });
   const v4 = new Set();
@@ -26,7 +26,7 @@ async function browserNat(ice) {
   });
   await pc.setLocalDescription(await pc.createOffer());
   await done;
-  // Em IPv6 não há tradução: o endereço público aparece direto na oferta.
+  // With IPv6 there is no translation: the public address shows up right in the offer.
   ipv6 ||= /^a=candidate:.* udp .* [23][0-9a-f]{3}:[0-9a-f:]+ \d+ typ host/im.test(pc.localDescription.sdp);
   pc.close();
   return { ipv4: v4.size === 0 ? 'bloqueada' : v4.size === 1 ? 'fixa' : 'variavel', ipv6 };

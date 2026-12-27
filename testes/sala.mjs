@@ -1,5 +1,5 @@
-// A sala como ela deve parecer: quem transmite tem um quadro só, a ordem não pula, os próprios quadros
-// ficam apagados, o menu troca a fonte sem parar, e os sons. Uso: node testes/sala.mjs
+// The room as it should look: whoever streams has a single tile, the order does not jump, the person's own tiles are
+// dimmed, the source changes without stopping, and the sounds. Usage: node testes/sala.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ const server = await new Server(7822).start();
 const pad = process.platform === 'win32' ? spawn('notepad.exe', { stdio: 'ignore' }) : null;
 const tiles = (page) => page.evaluate(() => [...document.querySelectorAll('.quadro')].filter((q) => !q.inert).sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft).map((q) => q.getAttribute('aria-label')));
 const names = (page, want) => page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll('.quadro')].filter((q) => !q.inert).sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft).map((q) => q.getAttribute('aria-label'))) === w, JSON.stringify(want), { timeout: 8000 }).catch(async () => assert.deepEqual(await tiles(page), want));
-/** Conta as notas tocadas, sem precisar de uma saída de som. */
+/** Counts the notes played, without needing a sound output. */
 const listen = (page) => page.evaluate(() => {
   window.notas = [];
   const start = OscillatorNode.prototype.start;
@@ -33,7 +33,7 @@ await run(async () => {
   const link = await createRoom(ana, 'Ana');
   await ana.getByText('Convide seus amigos').waitFor();
   await ana.screenshot({ path: join(shots, 'sala-convite.png') });
-  // Os textos de baixo nunca ficam atrás de um quadro, e o nome fica no canto dele, em qualquer tamanho.
+  // The bottom texts never go behind a tile, and the name sits in its corner, at any size.
   const tidy = async (page, when) => {
     for (const [w, h] of [[1180, 760], [1280, 800], [900, 900], [1600, 640], [560, 700]]) {
       await page.resize(w, h);
@@ -94,14 +94,14 @@ await run(async () => {
   await caio.keyboard.type(code.toLowerCase());
   await caio.keyboard.press('Enter');
   await names(ana, ['Ana (você)', 'Bia', 'Caio']);
-  // O relógio é o mesmo para todos, também para quem chegou depois.
+  // The timer is the same for everyone, also for who arrived later.
   const clocks = await Promise.all([ana, bia, caio].map((p) => p.evaluate(() => document.querySelector('.relogio').textContent.split(':').reduce((t, n) => t * 60 + Number(n), 0))));
   assert.ok(clocks[0] > 5 && Math.max(...clocks) - Math.min(...clocks) <= 1, `relógios diferentes: ${clocks}`);
 
-  // Quem transmite troca a inicial pela transmissão, no mesmo lugar.
+  // Whoever streams swaps the initial for the stream, in the same place.
   await heard(ana);
   await share(caio);
-  await names(bia, ['Ana', 'Bia (você)', 'Transmissão de Caio']); // Uma só: abre grande, com as miniaturas em cima.
+  await names(bia, ['Ana', 'Bia (você)', 'Transmissão de Caio']); // A single one: it opens large, with the thumbnails on top.
   assert.equal(await heard(ana), '440 554 831');
   await share(ana);
   await playing(bia, 2);
@@ -137,7 +137,7 @@ await run(async () => {
   assert.doesNotMatch(await big.getAttribute('class'), /foco/);
   step('a mãozinha aparece no quadro ampliado, o clique diminui, e os próprios quadros ficam apagados');
 
-  // Parar de assistir uma, sem mexer na outra: ela deixa mesmo de chegar, e volta inteira.
+  // Stop watching one without touching the other: it really stops arriving, and comes back whole.
   const [hers, his] = ['Ana', 'Caio'].map((n) => bia.locator(`.quadro.tela[aria-label="Transmissão de ${n}"]`));
   const viewers = () => ana.evaluate(() => /(\d+) espectador/.exec(document.querySelector('.barra').textContent)[1]);
   assert.equal(await viewers(), '2');
@@ -159,7 +159,7 @@ await run(async () => {
   assert.equal(await resume.count(), 0);
   step('parar de assistir uma transmissão e voltar, sem mexer na outra');
 
-  // Trocar a fonte: um botão só para isso, ao lado do de parar. Nada abre com o mouse só por cima.
+  // Changing the source: a button only for that, next to the one that stops. Nothing opens on hover.
   const video = '.quadro.tela[aria-label="Transmissão de Ana"] video';
   const state = () => bia.evaluate((s) => { const v = document.querySelector(s); return { t: v.currentTime, w: v.videoWidth, h: v.videoHeight }; }, video);
   assert.equal((await state()).w / (await state()).h > 1.7, true);
@@ -172,9 +172,9 @@ await run(async () => {
   const trade = button(ana, 'Trocar janela ou tela');
   await trade.click();
   await ana.getByRole('dialog').getByText('Janela', { exact: true }).click();
-  // No Windows a lista é do aplicativo: escolhe a primeira.
+  // On Windows the list belongs to the app: pick the first one.
   if (process.platform === 'win32') await ana.locator('.fonte').first().click({ timeout: 10_000 });
-  // O aviso sobre o som fica num ícone, ao lado do nome, e abre com o mouse ou com o teclado.
+  // The notice about the sound sits in an icon, next to the name, and opens with the mouse or the keyboard.
   const about = ana.getByRole('dialog').getByRole('tooltip', { includeHidden: true });
   assert.equal(await about.evaluate((e) => getComputedStyle(e).visibility), 'hidden');
   await ana.getByRole('dialog').getByRole('button', { name: 'Sobre o som' }).focus();
@@ -194,7 +194,7 @@ await run(async () => {
   assert.equal(await trade.isEnabled(), true);
   step(`trocar a fonte por um botão próprio, sem derrubar quem assiste (parada de ${Math.max(0, Math.round(lost))} ms)`);
 
-  // Trocar de câmera não derruba a imagem de ninguém.
+  // Changing cameras does not drop anyone's picture.
   await button(ana, 'Opções de câmera').click();
   await ana.getByRole('dialog').getByRole('button', { name: 'Aplicar' }).click();
   await bia.waitForTimeout(800);
@@ -217,10 +217,10 @@ await run(async () => {
   assert.equal(await heard(ana), '', 'tocou com os sons desligados');
   step('os sons acompanham a sala e podem ser desligados');
 
-  // O sistema mandou fechar: transmitindo ou não, fecha sem perguntar, e some da sala logo.
+  // The system asked to close: streaming or not, it closes without asking, and leaves the room soon.
   const t1 = Date.now();
   process.kill(ana.pid, 'SIGTERM');
-  // No Windows isto mata na hora, como uma queda: a pessoa aparece apagada em segundos.
+  // On Windows this kills at once, like a crash: the person shows as away within seconds.
   await bia.waitForFunction(() => document.querySelectorAll('.quadro').length === 1 || document.querySelector('.quadro.ausente'), null, { timeout: 15_000 });
   for (let i = 0; i < 40 && alive(ana.pid); i++) await bia.waitForTimeout(250);
   assert.equal(alive(ana.pid), false, 'o aplicativo ficou aberto');

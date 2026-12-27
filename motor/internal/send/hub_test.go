@@ -20,7 +20,7 @@ func loopback(se *webrtc.SettingEngine) {
 	se.SetIPFilter(func(ip net.IP) bool { return ip.IsLoopback() })
 }
 
-// viewer é quem assiste, no lugar do navegador.
+// viewer is who watches, in the place of the browser.
 type viewer struct {
 	pc           *webrtc.PeerConnection
 	video, audio atomic.Int64
@@ -113,7 +113,7 @@ func TestUmVideoParaVariasPessoas(t *testing.T) {
 	}
 	time.Sleep(3 * time.Second)
 	for id, v := range viewers {
-		// 4 Mbps em pacotes de 1200 bytes: perto de 400 por segundo.
+		// 4 Mbps in packets of 1200 bytes: close to 400 per second.
 		if v.video.Load() < 500 || v.audio.Load() < 80 {
 			t.Errorf("%s recebeu %d pacotes de vídeo e %d de som", id, v.video.Load(), v.audio.Load())
 		}
@@ -124,7 +124,7 @@ func TestUmVideoParaVariasPessoas(t *testing.T) {
 		}
 	}
 
-	// Sair de uma pessoa não mexe nas outras.
+	// One person leaving does not disturb the others.
 	hub.Drop("bia", "1")
 	before := viewers["ana"].video.Load()
 	gone := viewers["bia"].video.Load()
@@ -158,7 +158,7 @@ func TestPedidoNovoSubstituiOAnterior(t *testing.T) {
 	if err := hub.Offer("ana", "2", b); err != nil {
 		t.Fatal(err)
 	}
-	// Um "sair" atrasado do pedido velho não derruba o novo.
+	// A late "leave" from the old request does not bring down the new one.
 	hub.Drop("ana", "1")
 	if n := len(hub.Stats()); n != 1 {
 		t.Fatalf("%d conexões", n)
@@ -171,7 +171,7 @@ func TestPedidoNovoSubstituiOAnterior(t *testing.T) {
 	}
 }
 
-// quietStream é uma transmissão que só manda o que o teste pede.
+// quietStream is a stream that only sends what the test asks for.
 type quietStream struct {
 	video chan media.EncodedFrame
 	keys  atomic.Int64
@@ -213,8 +213,8 @@ func TestFilaCheiaRecomecaNumQuadroCompleto(t *testing.T) {
 	}
 }
 
-// Com a janela escondida, a pessoa não recebe vídeo. Ao voltar, ela não pode receber um quadro que
-// depende dos que perdeu: a imagem sairia em blocos, sem ninguém perceber a falta.
+// With the window hidden, the person gets no video. On the way back they cannot get a frame that depends on the ones
+// they missed: the picture would come out in blocks, with nobody noticing the gap.
 func TestVoltarAVerRecomecaNumQuadroCompleto(t *testing.T) {
 	s := &quietStream{video: make(chan media.EncodedFrame)}
 	hub := NewHub(Config{Setting: loopback}, s)

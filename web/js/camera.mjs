@@ -1,5 +1,5 @@
-// A câmera. Só vídeo: o microfone nunca é pedido. Cada pessoa que assiste tem uma conexão direta,
-// feita pelo próprio navegador ou aplicativo, separada da transmissão da tela.
+// The camera. Only video: the microphone is never requested. Each viewer has a direct connection, made by the
+// browser or the app itself, apart from the screen stream.
 
 import { log } from './log.mjs';
 
@@ -8,7 +8,7 @@ export const CAMERA_QUALITIES = {
   '720p': { width: 1280, height: 720, frameRate: 30, kbps: 1500 },
 };
 
-/** Mais leve quando falta internet ou processador. A câmera cede antes da tela. */
+/** Lighter when the connection or the CPU runs short. The camera gives way before the screen. */
 const REDUCED = { scale: 2, kbps: 250, fps: 15 };
 
 export async function listCameras() {
@@ -45,15 +45,15 @@ export class CameraPublisher extends EventTarget {
     return !!this.stream;
   }
 
-  /** Recebe a imagem que a pessoa já viu na prévia: ninguém é mostrado antes de confirmar. */
+  /** Gets the picture the person already saw in the preview: nobody is shown before confirming. */
   start(stream, quality) {
     const old = this.stream;
     this.stream = stream;
     this.quality = quality;
-    // Arrancaram o cabo, ou outro programa pegou a câmera.
+    // The cable was pulled, or another program took the camera.
     stream.getVideoTracks()[0].addEventListener('ended', () => this.stream === stream && this.stop());
     log('câmera', `${old ? 'trocada' : 'ligada'} em ${quality}`);
-    // Uma troca de câmera passa pela mesma conexão: quem está vendo não percebe a ida e volta.
+    // Changing cameras goes over the same connection: viewers do not notice anything.
     for (const { sender } of this.#peers.values()) sender?.replaceTrack(stream.getVideoTracks()[0]).then(() => this.#tune(sender), () => {});
     for (const t of old?.getTracks() ?? []) t.stop();
     this.#session.setState({ camera: true });
@@ -70,7 +70,7 @@ export class CameraPublisher extends EventTarget {
     this.dispatchEvent(new CustomEvent('change'));
   }
 
-  /** Recado de alguém que quer ver a câmera. */
+  /** A message from someone who wants to see the camera. */
   async receive(msg) {
     if (msg.media !== 'camera') return;
     const peer = this.#peers.get(msg.from);
@@ -88,7 +88,7 @@ export class CameraPublisher extends EventTarget {
     }
   }
 
-  /** Quem saiu da sala deixa de receber. */
+  /** Whoever left the room stops receiving. */
   keepOnly(ids) {
     for (const id of [...this.#peers.keys()]) if (!ids.has(id)) this.#drop(id);
   }
@@ -141,7 +141,7 @@ export class CameraPublisher extends EventTarget {
     e.maxBitrate = (this.reduced ? REDUCED.kbps : q.kbps) * 1000;
     e.maxFramerate = this.reduced ? REDUCED.fps : q.frameRate;
     e.scaleResolutionDownBy = this.reduced ? REDUCED.scale : 1;
-    // Rosto: melhor perder detalhe que travar.
+    // A face: better to lose detail than to stutter.
     p.degradationPreference = 'maintain-framerate';
     await sender.setParameters(p).catch(() => {});
   }

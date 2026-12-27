@@ -1,5 +1,5 @@
-// Sonda da hospedagem: mede o que o servidor real permite (docs/testing.md).
-// Só existe quando GHOSTSEAT_SONDA tem uma chave, e só responde a quem sabe a chave.
+// Probe of the host: measures what the real server allows (docs/testing.md).
+// It only exists when GHOSTSEAT_SONDA has a key, and only answers to whoever knows it.
 import { createHash, randomBytes } from 'node:crypto';
 
 const born = Date.now();
@@ -24,7 +24,7 @@ export function attach(server, key) {
         id, pid: process.pid, up: Math.round((Date.now() - born) / 1000), hits, node: process.version,
         rssMb: Math.round(process.memoryUsage().rss / 1e6), http: req.httpVersion,
         proxyHeaders: forwarded, forwardedCount: (req.headers['x-forwarded-for'] ?? '').split(',').filter(Boolean).length,
-        // Impressões, não endereços: dizem só se dois campos são iguais.
+        // Digests, not addresses: they only say if two fields are equal.
         remote: print(req.socket.remoteAddress), chain: (req.headers['x-forwarded-for'] ?? '').split(',').map((s) => print(s.trim())),
         port: /^\d+$/.test(process.env.PORT ?? '') ? 'número' : process.env.PORT ? 'socket' : 'nenhuma',
       });
@@ -42,7 +42,7 @@ export function attach(server, key) {
     res.writeHead(404).end();
   }
 
-  // WebSocket mínimo: aceita, devolve o que recebe e manda um sinal a cada 5 segundos.
+  // A minimal WebSocket: accepts, returns what it gets and sends a signal every 5 seconds.
   server.on('upgrade', (req, socket) => {
     if (req.url !== `${prefix}ws`) return socket.destroy();
     const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');

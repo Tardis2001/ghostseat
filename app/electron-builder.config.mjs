@@ -1,7 +1,7 @@
-// Gera os instaladores. O nome vem de web/js/brand.mjs.
+// Builds the installers. The name comes from web/js/brand.mjs.
 import { BRAND } from '../web/js/brand.mjs';
 
-// motor/pacote é montado por scripts/juntar-gstreamer.mjs: o motor e o que ele precisa.
+// motor/pacote is put together by scripts/juntar-gstreamer.mjs: the engine and what it needs.
 const extra = [
   { from: '../web', to: 'web' },
   { from: '../motor/pacote', to: 'motor' },
@@ -18,7 +18,7 @@ export default {
   electronLanguages: ['pt-BR', 'en-US'],
   protocols: [{ name: BRAND.name, schemes: [BRAND.scheme] }],
   publish: null,
-  // Nomes fixos, sem a versão: o link de baixar nunca muda (web/js/brand.mjs).
+  // Fixed names, without the version: the download link never changes (web/js/brand.mjs).
   win: { icon: 'icones/icon.ico', target: [{ target: 'nsis', arch: ['x64'] }], extraResources: extra },
   nsis: { oneClick: true, perMachine: false, artifactName: `${BRAND.name}-Setup.\${ext}`, shortcutName: BRAND.name },
   linux: { icon: 'icones/icon.png', target: [{ target: 'AppImage', arch: ['x64'] }], category: 'AudioVideo', executableName: BRAND.slug, syncDesktopName: true, extraResources: extra },

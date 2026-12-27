@@ -18,15 +18,15 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Estes testes tocam sons de verdade: a própria cópia do teste, com outro nome, faz o papel de cada
-// programa. Precisam de uma placa de som, nem que seja virtual.
+// These tests play real sounds: a copy of the test itself, under another name, plays the part of each program.
+// They need a sound card, even a virtual one.
 
 var procPlaySound = windows.NewLazySystemDLL("winmm.dll").NewProc("PlaySoundW")
 
 func TestMain(m *testing.M) {
 	if wav := os.Getenv("GHOSTSEAT_TOCAR"); wav != "" {
 		if child := os.Getenv("GHOSTSEAT_FILHO"); child != "" {
-			// Depois de um tempo, abre outro programa como filho deste.
+			// After a while, opens another program as a child of this one.
 			go func() {
 				time.Sleep(2 * time.Second)
 				cmd := exec.Command(child)
@@ -75,7 +75,7 @@ func tone(t *testing.T, dir string, hz float64, seconds int) string {
 	return f.Name()
 }
 
-// player copia este teste com outro nome e o põe para tocar.
+// player copies this test under another name and makes it play.
 func player(t *testing.T, dir, name, wav string, env ...string) *exec.Cmd {
 	t.Helper()
 	exe := copySelf(t, dir, name)
@@ -105,7 +105,7 @@ func copySelf(t *testing.T, dir, name string) string {
 	return exe
 }
 
-// level mede quanto há de uma frequência em um segundo de som, em dB.
+// level measures how much of a frequency there is in one second of sound, in dB.
 func level(pcm []byte, hz float64) float64 {
 	n := len(pcm) / 4
 	var re, im float64

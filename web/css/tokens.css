@@ -5,7 +5,7 @@
   font-display: swap;
 }
 
-/* O visual inteiro sai daqui: cores, letras, espaços e cantos. Trocar o tema é trocar este arquivo. */
+/* The whole look comes from here: colours, type, spacing and corners. Changing the theme is changing this file. */
 :root {
   color-scheme: dark;
 
@@ -30,7 +30,7 @@
   --certo: #43b581;
   --foco: #b3a8ff;
 
-  /* Cores das pessoas (server/src/rooms.mjs sorteia o número). */
+  /* Colours of the people (server/src/rooms.mjs draws the number). */
   --pessoa-0: #e5675f;
   --pessoa-1: #e08a3c;
   --pessoa-2: #c9a227;

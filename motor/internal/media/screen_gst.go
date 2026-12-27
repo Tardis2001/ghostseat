@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Adaptado do Openlive, helper/internal/media/linux_gst.go e gststream_gst.go
+// Adapted from Openlive, helper/internal/media/linux_gst.go and gststream_gst.go
 // (https://github.com/henriquefps/openlive).
 
 //go:build cgo && (linux || windows)
@@ -24,41 +24,41 @@ import (
 	"github.com/wycktor-dev/ghostseat/motor/internal/audio"
 )
 
-// origin é de onde vem a imagem: a parte que muda de um sistema para o outro.
+// origin is where the picture comes from: the part that changes from one system to the other.
 type origin interface {
-	// size é o tamanho da tela ou janela, em pontos reais.
+	// size is the size of the screen or window, in real pixels.
 	size() (w, h int)
-	// refresh é a velocidade do monitor em Hz, ou zero.
+	// refresh is the speed of the monitor in Hz, or zero.
 	refresh() float64
 	label() string
 	safePreview() bool
-	// open descreve uma captura nova (até o proxysink) e devolve o que soltar quando ela parar.
+	// open describes a new capture (up to the proxysink) and returns what to release when it stops.
 	open(p path, fps int) (desc string, release func(), err error)
-	// replaces avisa que esta escolha entra no lugar de old, que vai fechar em seguida.
+	// replaces says that this choice takes the place of old, which is about to close.
 	replaces(old origin)
-	// slower tenta um jeito mais compatível de capturar. Falso quando não há outro.
+	// slower tries a more compatible way of capturing. False when there is no other.
 	slower() bool
-	// resizes diz se a captura precisa recomeçar quando a janela muda de tamanho.
+	// resizes says if the capture has to start over when the window changes size.
 	resizes() bool
-	// follow acompanha a janela até done fechar.
+	// follow follows the window until done closes.
 	follow(done <-chan struct{}, on follower)
-	// sound são as regras do som para esta escolha. Falso: não dá para saber de que programa é.
+	// sound are the sound rules for this choice. False: there is no way to know which program it is.
 	sound(self int) (audio.Rules, bool)
 	close()
 }
 
-// follower recebe o que acontece com a janela transmitida.
+// follower gets what happens to the shared window.
 type follower struct {
 	hidden  func(bool)
 	resized func()
 	ended   func()
 }
 
-// vaGap é o menor intervalo entre duas mudanças de taxa na AMD e na Intel do Linux: lá, cada mudança
-// gera um quadro completo.
+// vaGap is the shortest time between two bitrate changes on AMD and Intel with Linux: there, each change makes a
+// full frame.
 const vaGap = 3 * time.Second
 
-// drainWait é quanto esperar o codificador terminar o que tem na mão antes de fechar.
+// drainWait is how long to wait for the encoder to finish what it is holding before closing.
 const drainWait = 2 * time.Second
 
 type gstScreen struct {
@@ -72,16 +72,16 @@ type gstScreen struct {
 	done         chan struct{}
 	stopOnce     sync.Once
 
-	// soundMu protege o som, que recomeça quando a pessoa troca de tela ou janela.
+	// soundMu protects the sound, which starts over when the person swaps the screen or window.
 	soundMu     sync.Mutex
 	soundDone   chan struct{}
 	audioPipe   gst.Pipeline
 	audioDetach []func()
 	capture     *audio.Capture
 
-	// swapping deixa passar uma troca de cada vez, de qualidade ou de fonte.
+	// swapping lets one change through at a time, of quality or of source.
 	swapping sync.Mutex
-	// mu protege a escolha e a cadeia, que são trocadas no meio da transmissão.
+	// mu protects the choice and the chain, which are swapped in the middle of the stream.
 	mu       sync.Mutex
 	unfollow chan struct{}
 	chain    *chain
@@ -94,7 +94,7 @@ type gstScreen struct {
 	frames      atomic.Uint64
 }
 
-// chain é um codificador montado, com a captura que o alimenta.
+// chain is an assembled encoder, with the capture that feeds it.
 type chain struct {
 	s        *gstScreen
 	how      attempt
@@ -113,8 +113,8 @@ type chain struct {
 	policy     *capturePolicy
 	firstFrame chan struct{}
 	firstOnce  sync.Once
-	// branch é a captura, num pipeline separado do codificador: quando ela emperra, o vídeo segue com
-	// a última imagem.
+	// branch is the capture, in a pipeline apart from the encoder: when it gets stuck, the video goes on with the last
+	// picture.
 	branch *branch
 }
 
@@ -136,7 +136,7 @@ func startScreen(ctx context.Context, o ScreenOptions) (Screen, error) {
 	}
 	s := &gstScreen{
 		log: o.Log, opts: o, from: from, picked: o.Quality,
-		// O canal de som existe sempre: a pessoa pode trocar para uma fonte com som depois.
+		// The sound channel always exists: the person may swap to a source with sound later.
 		video: make(chan EncodedFrame, 16), audio: make(chan EncodedFrame, 32), errs: make(chan error, 1), done: make(chan struct{}),
 		restartReq: make(chan restartReason, 4),
 	}
@@ -153,7 +153,7 @@ func startScreen(ctx context.Context, o ScreenOptions) (Screen, error) {
 	return s, nil
 }
 
-// follow acompanha a janela escolhida até a transmissão parar ou a escolha mudar.
+// follow follows the picked window until the stream stops or the choice changes.
 func (s *gstScreen) follow(from origin) {
 	done := make(chan struct{})
 	s.mu.Lock()
@@ -219,7 +219,7 @@ func (s *gstScreen) SetSource(ctx context.Context, c Choice) error {
 	return nil
 }
 
-// reassemble monta a cadeia no meio da transmissão. Se não der, a transmissão acaba.
+// reassemble builds the chain again in the middle of the stream. If it cannot, the stream ends.
 func (s *gstScreen) reassemble(q Layer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -250,8 +250,8 @@ func usable(o ScreenOptions) []Encoder {
 	return out
 }
 
-// assemble monta a cadeia para uma qualidade. A placa que existe pode recusar abrir (memória cheia,
-// sessões demais): tenta o próximo jeito até um funcionar.
+// assemble builds the chain for a quality. A card that exists may refuse to open (memory full, too many
+// sessions): try the next way until one works.
 func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 	last := error(ErrNoEncoder)
 	s.mu.Lock()
@@ -261,7 +261,7 @@ func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 	for _, a := range attempts(usable(o), gpuPath, hasElement) {
 		layer := q
 		if !a.enc.Hardware() {
-			// Pelo processador, 720p30 é o que cabe junto de um jogo.
+			// Through the CPU, 720p30 is what fits next to a game.
 			layer = layer.Limit(Qualities["720p30"].WithBitrate(layer.Kbps, true))
 		}
 		if hz := int(from.refresh() + 0.5); hz > 0 && layer.FPS > hz {
@@ -326,8 +326,8 @@ func (s *gstScreen) build(a attempt, layers [tiers]Layer) (*chain, error) {
 	return c, nil
 }
 
-// fixLatency corrige o atraso informado através de uma fila que descarta. A fonte preta responde com
-// um máximo menor que o mínimo, e o misturador reclamaria a cada quadro.
+// fixLatency corrects the delay reported through a queue that drops. The black source answers with a maximum lower
+// than the minimum, and the mixer would complain on every frame.
 func (c *chain) fixLatency(queue gst.Element) {
 	pad := queue.GetStaticPad("src")
 	id := pad.AddProbe(gst.PadProbeTypeQueryUpstream|gst.PadProbeTypePull, func(_ gst.Pad, info *gst.PadProbeInfo) gst.PadProbeReturn {
@@ -346,8 +346,8 @@ func (c *chain) fixLatency(queue gst.Element) {
 	c.detach = append(c.detach, func() { pad.RemoveProbe(id) })
 }
 
-// connect copia cada quadro pronto para out. Se out encher, espera: assim o que se perde são
-// quadros crus antes do codificador, nunca quadros prontos, que fariam falta aos seguintes.
+// connect copies each finished frame to out. If out fills up, it waits: that way what gets lost are raw frames
+// before the encoder, never finished ones, which the next ones would miss.
 func (s *gstScreen) connect(sink gstapp.AppSink, tier Tier, each time.Duration, out chan<- EncodedFrame, done <-chan struct{}) func() {
 	h := sink.ConnectNewSample(func(sink gstapp.AppSink) gst.FlowReturn {
 		sample := sink.PullSample()
@@ -377,9 +377,9 @@ func (s *gstScreen) connect(sink gstapp.AppSink, tier Tier, each time.Duration, 
 	return func() { sink.HandlerDisconnect(h) }
 }
 
-// run liga o codificador e a primeira captura, e espera a primeira imagem.
+// run starts the encoder and the first capture, and waits for the first picture.
 func (c *chain) run(ctx context.Context) error {
-	// Um relógio só para tudo: os carimbos da captura valem no codificador desde o primeiro quadro.
+	// A single clock for everything: the timestamps of the capture are valid in the encoder from the first frame.
 	clock := gst.SystemClockObtain()
 	c.pipeline.UseClock(clock)
 	c.pipeline.SetStartTime(gst.ClockTimeNone)
@@ -492,8 +492,8 @@ func (c *chain) onCaps(w, h int) {
 	}
 }
 
-// removeCapture para a captura atual. Uma captura emperrada pode travar ao parar: passado o prazo,
-// fica para trás em vez de travar a transmissão.
+// removeCapture stops the current capture. A stuck one may hang while stopping: past the deadline, it is left
+// behind instead of freezing the stream.
 func (c *chain) removeCapture() {
 	b := c.branch
 	if b == nil {
@@ -528,7 +528,7 @@ func (c *chain) replaceCapture(reason restartReason) {
 	}
 }
 
-// control vigia a captura e o codificador até a transmissão parar.
+// control watches the capture and the encoder until the stream stops.
 func (s *gstScreen) control() {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -538,7 +538,7 @@ func (s *gstScreen) control() {
 		case <-s.done:
 			return
 		case reason = <-s.restartReq:
-			// Uma janela sendo arrastada pede várias vezes: junta num recomeço só.
+			// A window being dragged asks many times: gather them into a single restart.
 			for more := true; more; {
 				select {
 				case reason = <-s.restartReq:
@@ -580,8 +580,8 @@ func (s *gstScreen) control() {
 	}
 }
 
-// SetQuality troca o codificador por outro, com a mesma captura. Quem assiste recebe um quadro
-// completo no tamanho novo e segue na mesma conexão.
+// SetQuality swaps the encoder for another one, with the same capture. Viewers get a full frame at the new size and
+// stay on the same connection.
 func (s *gstScreen) SetQuality(q Layer) error {
 	s.swapping.Lock()
 	defer s.swapping.Unlock()
@@ -602,7 +602,7 @@ func (s *gstScreen) SetQuality(q Layer) error {
 	return s.reassemble(q)
 }
 
-// setHidden mostra preto enquanto a janela está minimizada: o sistema repetiria a última imagem.
+// setHidden shows black while the window is minimised: the system would repeat the last picture.
 func (s *gstScreen) setHidden(on bool) {
 	s.mu.Lock()
 	same := s.hidden == on
@@ -624,7 +624,7 @@ func (c *chain) applyHidden(on bool) {
 	c.mixerPad.SetObjectProperty("alpha", alpha)
 }
 
-// startSound liga o som. Se não der, a transmissão segue muda e a pessoa é avisada.
+// startSound turns the sound on. If it cannot, the stream goes on mute and the person is told.
 func (s *gstScreen) startSound() {
 	s.mu.Lock()
 	from, o := s.from, s.opts
@@ -695,7 +695,7 @@ func (s *gstScreen) stopSound() {
 	s.audioDetach = nil
 }
 
-// toneSource é um bipe baixo por segundo.
+// toneSource is a quiet beep per second.
 const toneSource = "audiotestsrc is-live=true wave=ticks freq=440 volume=0.15 sine-periods-per-tick=80 tick-interval=1000000000 samplesperbuffer=960"
 
 func (s *gstScreen) openSound(desc string, feed func(gst.Pipeline)) (gst.Pipeline, error) {
@@ -791,7 +791,7 @@ func (s *gstScreen) RequestKeyframe(t Tier) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.chain == nil {
-		return nil // Trocando de qualidade: o primeiro quadro já sai completo.
+		return nil // Changing quality: the first frame already comes out full.
 	}
 	if !s.chain.sinks[t].SendEvent(gstvideo.VideoEventNewUpstreamForceKeyUnit(gst.ClockTimeNone, true, 0)) {
 		return errors.New("o codificador não aceitou o pedido de quadro completo")
@@ -815,7 +815,7 @@ func (s *gstScreen) stopped() bool {
 	}
 }
 
-// close desmonta o codificador e a captura. A escolha da pessoa continua valendo.
+// close takes the encoder and the capture apart. The person's choice still stands.
 func (c *chain) close() {
 	c.removeCapture()
 	close(c.done)
@@ -826,16 +826,16 @@ func (c *chain) close() {
 	}
 	c.drain()
 	c.pipeline.SetState(gst.StateNull)
-	// Soltar os avisos quebra um ciclo entre o Go e o GStreamer que nunca seria liberado, com a
-	// memória da placa junto.
+	// Releasing the notices breaks a cycle between Go and GStreamer that would never be freed, with the card's memory
+	// in it.
 	for _, f := range c.detach {
 		f()
 	}
 	c.detach = nil
 }
 
-// drain espera o codificador entregar o que já começou. Fechar um NVENC no meio de um quadro derruba
-// o programa segundos depois.
+// drain waits for the encoder to deliver what it has started. Closing an NVENC in the middle of a frame crashes the
+// program seconds later.
 func (c *chain) drain() {
 	var wg sync.WaitGroup
 	for _, e := range c.encoders {
@@ -878,8 +878,8 @@ func (s *gstScreen) Stop() error {
 			c.close()
 		}
 		from.close()
-		// O Go só devolve a memória do GStreamer quando recolhe o lixo, e um motor parado quase não
-		// gera lixo: sem isto ela ficaria presa por minutos.
+		// Go only gives GStreamer's memory back when it collects garbage, and an idle engine makes almost none: without this
+		// it would be held for minutes.
 		time.AfterFunc(time.Second, runtime.GC)
 	})
 	return nil

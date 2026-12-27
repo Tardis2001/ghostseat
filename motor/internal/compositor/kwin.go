@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Do Openlive, helper/internal/compositor/kwin.go (https://github.com/henriquefps/openlive).
-// Muda o nome do script e acrescenta HideFromCapture.
+// From Openlive, helper/internal/compositor/kwin.go (https://github.com/henriquefps/openlive).
+// Changes the name of the script and adds HideFromCapture.
 
 package compositor
 
@@ -248,8 +248,8 @@ func (k *KWin) runScript(id int32) error {
 	return fmt.Errorf("kwin: could not run the watch script")
 }
 
-// hideScript marca as janelas de um processo para não aparecerem em capturas (Plasma 6.6 ou mais
-// novo), ou desfaz isso. Responde com o número de janelas em que a marca pegou.
+// hideScript marks the windows of a process so they do not show in captures (Plasma 6.6 or later), or undoes
+// it. It answers with the number of windows the mark took.
 const hideScript = `
 const pid = %d, on = %t;
 let n = 0;
@@ -261,7 +261,7 @@ for (const w of workspace.windowList()) {
 callDBus(%q, %q, %q, "Hidden", n);
 `
 
-// Hidden recebe a resposta do hideScript.
+// Hidden receives the answer of hideScript.
 func (w kwinWatch) Hidden(n int32) *dbus.Error {
 	select {
 	case w.k.hidden <- int(n):
@@ -270,8 +270,8 @@ func (w kwinWatch) Hidden(n int32) *dbus.Error {
 	return nil
 }
 
-// HideFromCapture tira as janelas de um processo das capturas de tela, ou as devolve. Diz se
-// funcionou: um Plasma mais antigo não tem esse recurso.
+// HideFromCapture takes the windows of a process out of screen captures, or puts them back. It says if it
+// worked: an older Plasma does not have this feature.
 func (k *KWin) HideFromCapture(pid int, on bool) bool {
 	f, err := os.CreateTemp("", "ghostseat-kwin-*.js")
 	if err != nil {

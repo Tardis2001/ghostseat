@@ -1,5 +1,5 @@
-// Esconder um vídeo e mostrar de novo, com outra pessoa vendo a mesma versão dele: a imagem tem de voltar
-// inteira. Uma bola branca se mexe num fundo preto; se faltar um quadro completo, sobram pedaços dela.
+// Hiding a video and showing it again, with someone else watching the same version of it: the picture has to come back
+// whole. A white ball moves over black. If a full frame is missing, pieces of it are left behind.
 // Uso: node testes/esconder.mjs
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Serve
 
 const server = await new Server(7819).start();
 
-/** O quanto da imagem é claro, em cada quadro, por `ms`. A bola ocupa sempre o mesmo tanto. */
+/** How much of the picture is bright, in each frame, for `ms`. The ball always takes the same amount. */
 const lit = (page, ms) => page.evaluate(async (ms) => {
   const v = document.querySelector('.quadro.tela video');
   const g = new OffscreenCanvas(320, 180).getContext('2d', { willReadFrequently: true });
@@ -42,7 +42,7 @@ await run(async () => {
   await joinRoom(caio, 'Caio', link);
   await share(ana);
   await Promise.all([playing(bia), playing(caio)]);
-  // Os dois veem a transmissão em miniatura: a versão leve não para quando a Bia a esconde.
+  // Both see the stream as a thumbnail: the light version does not stop when Bia hides it.
   for (const [p, n] of [[bia, 'Bia'], [caio, 'Caio']]) await p.locator('.quadro.pessoa', { hasText: n }).click();
   await bia.waitForTimeout(1500);
   const usual = Math.max(...(await lit(bia, 1500)).out);

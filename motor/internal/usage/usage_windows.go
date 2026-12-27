@@ -16,7 +16,7 @@ var (
 	procGetProcessAffinity = kernel32.NewProc("GetProcessAffinityMask")
 )
 
-// memoryCounters é o PROCESS_MEMORY_COUNTERS_EX.
+// memoryCounters is PROCESS_MEMORY_COUNTERS_EX.
 type memoryCounters struct {
 	size, faults                             uint32
 	peakWorking, working                     uintptr

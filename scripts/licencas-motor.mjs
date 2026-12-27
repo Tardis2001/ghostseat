@@ -1,4 +1,4 @@
-// Junta as licenças das bibliotecas do motor num arquivo que vai com o instalador.
+// Gathers the licenses of the engine's libraries into a file that goes with the installer.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +15,7 @@ const add = (name, dir) => {
   for (const f of files) parts.push(`${'='.repeat(70)}\n${name}\n${'='.repeat(70)}\n\n${readFileSync(join(dir, f), 'utf8').trim()}\n`);
 };
 for (const line of [...used].sort()) add(...line.split('|'));
-// O pacote do Fedora guarda a licença do Go fora da pasta dele.
+// Fedora's package keeps Go's license outside its folder.
 add('Go (biblioteca padrão)', existsSync(join(goRoot, 'LICENSE')) ? goRoot : '/usr/share/licenses/golang');
 mkdirSync(join(cwd, 'bin'), { recursive: true });
 writeFileSync(join(cwd, 'bin', 'LICENCAS-DO-MOTOR.txt'), parts.join('\n'));

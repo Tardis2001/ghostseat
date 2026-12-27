@@ -2,27 +2,27 @@
 
 package audio
 
-// Proc é o que interessa de um processo para saber de que programa é um som.
+// Proc is what matters about a process to know which program a sound comes from.
 type Proc struct {
 	PID, Parent int
-	// Comm é o nome curto que o sistema guarda; Exe, o nome do arquivo executado.
+	// Comm is the short name the system keeps. Exe is the name of the executable file.
 	Comm, Exe string
 	Args      []string
-	// Unit é o nome que o sistema deu ao programa ao abrir ("app-discord-123.scope"). Traz o nome
-	// do Flatpak quando há um.
-	// No Windows é o caminho do executável: pega um Discord com o arquivo renomeado.
+	// Unit is the name the system gave the program when opening it ("app-discord-123.scope"). It carries the
+	// Flatpak name when there is one.
+	// On Windows it is the path of the executable: that catches a Discord whose file was renamed.
 	Unit string
-	// Started é quando o processo começou, na contagem do sistema. Zero: não se sabe.
+	// Started is when the process began, in the system's own count. Zero: unknown.
 	Started int64
 }
 
-// Procs consulta os processos do sistema. Os testes usam uma lista falsa.
+// Procs asks about the system's processes. Tests use a fake list.
 type Procs interface {
 	Get(pid int) (Proc, bool)
 	All() []Proc
 }
 
-// lineage é o processo seguido dos pais dele, até o começo.
+// lineage is the process followed by its parents, up to the start.
 func lineage(ps Procs, pid int) []Proc {
 	var out []Proc
 	for range 64 {
@@ -33,7 +33,7 @@ func lineage(ps Procs, pid int) []Proc {
 		if !ok {
 			break
 		}
-		// O número de um pai que já fechou pode ter ido para outro programa, mais novo que o filho.
+		// The number of a parent that closed may have gone to another program, newer than the child.
 		if n := len(out); n > 0 && p.Started > 0 && out[n-1].Started > 0 && p.Started > out[n-1].Started {
 			break
 		}

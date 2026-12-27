@@ -6,13 +6,13 @@ package media
 
 import "context"
 
-// ScreenAvailable diz se este motor captura a tela.
+// ScreenAvailable says if this engine captures the screen.
 const ScreenAvailable = false
 
 func startScreen(context.Context, ScreenOptions) (Screen, error) { return nil, ErrUnavailable }
 
-// AvailableEncoders lista os codificadores deste computador.
+// AvailableEncoders lists the encoders of this computer.
 func AvailableEncoders() []Encoder { return nil }
 
-// Missing: sem captura neste motor, falta tudo.
+// Missing: with no capture in this engine, everything is missing.
 func Missing() []string { return []string{"captura"} }

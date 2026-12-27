@@ -1,5 +1,5 @@
-// Mede o aplicativo em cada situação, sem janela e sem som, com a imagem de teste codificada de
-// verdade. APLICATIVO=caminho mede o empacotado. Uso: node testes/medir-etapa.mjs
+// Measures the app in each situation, without a window or sound, with the test picture encoded for real.
+// APLICATIVO=path measures the packaged one. Usage: node testes/medir-etapa.mjs
 import { measure } from '../scripts/medir.mjs';
 import { answer, button, createRoom, openApp, playing, run, Server, share } from './apoio.mjs';
 

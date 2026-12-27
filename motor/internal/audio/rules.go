@@ -8,41 +8,41 @@ import (
 	"strings"
 )
 
-// Reason diz por que um som ficou de fora. Vazio: ele entra.
+// Reason says why a sound stayed out. Empty: it goes in.
 type Reason string
 
 const (
 	Allowed Reason = ""
-	// Voice: Discord, em qualquer versão, ou um cliente dele.
+	// Voice: Discord, any version, or one of its clients.
 	Voice Reason = "discord"
-	// Own: o próprio Ghostseat. Sem isso, quem transmite e assiste devolveria o som ao outro.
+	// Own: Ghostseat itself. Without this, whoever streams and watches would send the sound back to the other.
 	Own Reason = "ghostseat"
-	// Replay: um programa que toca de novo o que ouve, com as vozes junto.
+	// Replay: a program that plays again what it hears, voices included.
 	Replay Reason = "repete"
-	// Unknown: não deu para saber de que programa é. Na dúvida, fica de fora.
+	// Unknown: there was no way to know which program it is. When in doubt, it stays out.
 	Unknown Reason = "desconhecido"
-	// Other: não é do programa da janela transmitida.
+	// Other: it does not belong to the program of the shared window.
 	Other Reason = "outro"
 )
 
-// Rules decide o que entra na captura.
+// Rules decides what goes into the capture.
 type Rules struct {
 	Procs Procs
-	// Self é o processo do aplicativo (o pai do motor). Tudo o que descende dele fica de fora.
+	// Self is the app's process. Everything that descends from it stays out.
 	Self int
-	// Window é o processo da janela transmitida. Zero: a tela inteira, com o som de todos.
+	// Window is the process of the shared window. Zero: the whole screen, with everyone's sound.
 	Window int
 }
 
-// voiceNames são o Discord e os clientes dele, como nome de arquivo, de processo ou de Flatpak.
-// O nome tem de começar uma palavra: "discord" pega "DiscordCanary" e "com.discordapp.Discord",
-// mas não uma palavra que só o contém no meio.
+// voiceNames are Discord and its clients, as a file, process or Flatpak name. The name has to start a word:
+// "discord" matches "DiscordCanary" and "com.discordapp.Discord", but not a word that only contains it in the
+// middle.
 var voiceNames = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:discord|vesktop|vencord|legcord|armcord|equibop|equicord|webcord|goofcord|dorion|ripcord|abaddon|dissent|datcord|acord)`)
 
-// voiceStream é o nome que o motor de voz do Discord dá ao som da chamada.
+// voiceStream is the name Discord's voice engine gives to the sound of the call.
 const voiceStream = "WEBRTC VoiceEngine"
 
-// replayNames são os programas que tocam de novo o que ouvem, e o próprio servidor de som, dono
+// replayNames are the programs that play again what they hear, and the sound server itself, which owns the
 // dos filtros e repasses.
 var replayNames = []string{
 	"easyeffects", "pulseeffects", "jamesdsp", "noisetorch", "carla", "calf", "qpwgraph", "helvum",
@@ -50,13 +50,13 @@ var replayNames = []string{
 	"pulseaudio", "jackd", "obs", "gpu-screen-recorder", "voicemeeter", "soundux", "openlive-helper",
 }
 
-// ownNames são outras cópias do Ghostseat, abertas por fora deste aplicativo.
+// ownNames are other copies of Ghostseat, opened outside this app.
 var ownNames = []string{"ghostseat", "ghostseat-motor"}
 
-// runtimes rodam programas de outros: o nome que importa está nos argumentos.
+// runtimes run other people's programs: the name that matters is in the arguments.
 var runtimes = regexp.MustCompile(`(?i)^(?:electron[0-9]*|node|python[0-9.]*|bwrap|sh|bash|chrome|chromium|java)$`)
 
-// IsVoiceApp diz se o processo é o Discord, ou um cliente dele.
+// IsVoiceApp says if the process is Discord, or one of its clients.
 func IsVoiceApp(p Proc) bool { return isVoice(p) }
 
 func isVoice(p Proc) bool {
@@ -69,8 +69,8 @@ func isVoice(p Proc) bool {
 	return slices.ContainsFunc(p.Args, voiceNames.MatchString)
 }
 
-// replayPrefixes são os do Windows, onde o nome muda com a versão ("voicemeeter8x64"). A lista vem do
-// estudo do Backseat (docs/references.md).
+// replayPrefixes are the Windows ones, where the name changes with the version ("voicemeeter8x64"). The list
+// comes from studying Backseat (docs/references.md).
 var replayPrefixes = regexp.MustCompile(`(?i)^(?:steelseries|voicemeeter|vbvmaux|vbcable|nahimic|sonicstudio|fxsound|equalizerapo|goxlr|wavelink|elgato|streamlabs|obs(?:32|64)$|rtx ?voice|nvidia broadcast|krisp|audiorelay|audiodg$)`)
 
 func isReplay(names ...string) bool {
@@ -84,9 +84,9 @@ func named(list []string, names ...string) bool {
 	})
 }
 
-// owners são os processos que podem ser donos de um som. O número que o programa informa só vale se
-// o processo tiver mesmo aquele nome: dentro de um Flatpak a contagem é outra, e o número apontaria
-// para um programa qualquer. Nesse caso, a busca é pelo nome.
+// owners are the processes that may own a sound. The number a program reports only counts if the process really
+// has that name: inside a Flatpak the counting is another one, and the number would point to some other
+// program. In that case the search is by name.
 func (r Rules) owners(n Node) []Proc {
 	if p, ok := r.Procs.Get(n.PID); ok && n.PID > 1 && n.SandboxID == "" {
 		if n.Binary == "" || sameName(n.Binary, p) {
@@ -105,13 +105,13 @@ func (r Rules) owners(n Node) []Proc {
 	return out
 }
 
-// sameName compara com o nome do arquivo, ou com o nome curto, que o sistema corta em 15 letras.
+// sameName compares with the file name, or with the short name, which the system cuts at 15 letters.
 func sameName(binary string, p Proc) bool {
 	return p.Exe == binary || (p.Comm != "" && (p.Comm == binary || (len(p.Comm) == 15 && strings.HasPrefix(binary, p.Comm))))
 }
 
-// JudgeTree diz se o som de um processo pode entrar quando a captura traz os filhos dele junto, como
-// no Windows. Um filho proibido em qualquer nível deixa a árvore inteira de fora.
+// JudgeTree says if the sound of a process may go in when the capture brings its children along, as on Windows.
+// A forbidden child at any level leaves the whole tree out.
 func (r Rules) JudgeTree(n Node) Reason {
 	if reason := r.Judge(n); reason != Allowed {
 		return reason
@@ -130,9 +130,9 @@ func (r Rules) JudgeTree(n Node) Reason {
 	return found
 }
 
-// Judge diz se um som pode entrar. Qualquer dúvida deixa o som de fora.
+// Judge says if a sound may go in. Any doubt leaves it out.
 func (r Rules) Judge(n Node) Reason {
-	// Pelo que o próprio som diz de si, antes de olhar os processos.
+	// By what the sound says about itself, before looking at the processes.
 	if n.AppName == voiceStream || n.Name == voiceStream || voiceNames.MatchString(n.Binary) ||
 		voiceNames.MatchString(n.AppName) || voiceNames.MatchString(n.Name) || voiceNames.MatchString(n.SandboxID) {
 		return Voice
@@ -147,7 +147,7 @@ func (r Rules) Judge(n Node) Reason {
 	if len(owners) == 0 {
 		return Unknown
 	}
-	// Se houver mais de um dono possível, basta um proibido para o som ficar de fora.
+	// If there is more than one possible owner, a single forbidden one leaves the sound out.
 	inWindow := !r.shell()
 	for _, o := range owners {
 		for _, p := range lineage(r.Procs, o.PID) {
@@ -157,7 +157,7 @@ func (r Rules) Judge(n Node) Reason {
 			case p.PID == r.Self, named(ownNames, p.Exe, p.Comm):
 				return Own
 			case len(p.Args) == 0 && strings.EqualFold(p.Exe, "electron"):
-				// Pode ser qualquer aplicativo, e sem os argumentos não dá para saber qual.
+				// It could be any app, and without the arguments there is no way to know which.
 				return Unknown
 			}
 		}
@@ -172,8 +172,8 @@ func (r Rules) Judge(n Node) Reason {
 	return Allowed
 }
 
-// shell diz se a janela é do próprio sistema, como uma pasta do Windows. Quase todo programa é filho
-// dela, então "o som da janela" seria o som de todos.
+// shell says if the window belongs to the system itself, like a Windows folder. Almost every program is its
+// child, so "the sound of the window" would be everyone's sound.
 func (r Rules) shell() bool {
 	if r.Window == 0 {
 		return false

@@ -10,8 +10,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Snapshot é a lista de processos de um instante. O caminho e a hora de início são lidos só dos que
-// importam, e uma vez.
+// Snapshot is the list of processes at one moment. The path and the start time are read only for the ones that
+// matter, and once.
 type Snapshot struct {
 	procs map[int]*snapProc
 }
@@ -21,7 +21,7 @@ type snapProc struct {
 	detailed bool
 }
 
-// NewSnapshot lê os processos de agora.
+// NewSnapshot reads the processes of right now.
 func NewSnapshot() (*Snapshot, error) {
 	h, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
@@ -45,7 +45,7 @@ func trimExe(name string) string {
 	return name
 }
 
-// Get devolve um processo, com os detalhes.
+// Get returns a process, with the details.
 func (s *Snapshot) Get(pid int) (Proc, bool) {
 	p, ok := s.procs[pid]
 	if !ok {
@@ -69,7 +69,7 @@ func (s *Snapshot) Get(pid int) (Proc, bool) {
 	return p.Proc, true
 }
 
-// All lista todos, sem ler os detalhes de cada um.
+// All lists everyone, without reading the details of each.
 func (s *Snapshot) All() []Proc {
 	out := make([]Proc, 0, len(s.procs))
 	for _, p := range s.procs {

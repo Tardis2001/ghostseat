@@ -1,9 +1,9 @@
-// Os sons da sala. São feitos na hora, com osciladores: não há arquivos, e nenhum vem de outro programa.
-// Subir é alguém chegando ou algo começando; descer é o contrário. O som deste aplicativo nunca entra na
-// transmissão (motor/internal/audio/rules.go).
+// The room sounds. They are made on the spot, with oscillators: there are no files, and none comes from another
+// program. Going up is someone arriving or something starting, going down is the opposite. The sound of this app never
+// goes into the stream (motor/internal/audio/rules.go).
 import { store } from './dom.mjs';
 
-/** Cada nota: frequência em Hz, quando começa e quanto dura, em segundos. */
+/** Each note: frequency in Hz, when it starts and how long it lasts, in seconds. */
 const TUNES = {
   entrou: [[392, 0, 0.12], [587.3, 0.09, 0.22]],
   saiu: [[523.3, 0, 0.12], [349.2, 0.09, 0.24]],
@@ -13,7 +13,7 @@ const TUNES = {
   semCamera: [[880, 0, 0.07], [587.3, 0.06, 0.13]],
 };
 const LOUD = 0.09;
-/** Muita gente entrando junto não vira uma sirene. */
+/** Many people joining at once does not become a siren. */
 const APART_MS = 250;
 
 let ctx = null;
@@ -28,12 +28,12 @@ export function play(name) {
   last = { name, at: now };
   try {
     ctx ??= new AudioContext();
-    // Sem um clique antes, o navegador segura o som. Tocar atrasado seria pior do que não tocar.
+    // Without a click first, the browser holds the sound. Playing late would be worse than not playing.
     if (ctx.state === 'suspended') return void ctx.resume();
     const start = ctx.currentTime + 0.01;
     for (const [hz, at, long] of TUNES[name]) {
       const tone = new OscillatorNode(ctx, { type: 'sine', frequency: hz });
-      // Uma oitava acima, bem baixa, tira o ar de apito.
+      // One octave above, very quiet, takes away the whistle.
       const shine = new OscillatorNode(ctx, { type: 'triangle', frequency: hz * 2 });
       const soft = new GainNode(ctx, { gain: 0.18 });
       const out = new GainNode(ctx, { gain: 0 });
@@ -49,11 +49,11 @@ export function play(name) {
       }
     }
   } catch {
-    // Sem saída de som neste aparelho.
+    // No sound output on this device.
   }
 }
 
-/** O que mudou na sala entre duas listas de pessoas, na forma de sons. */
+/** What changed in the room between two lists of people, as sounds. */
 export function changes(before, after, me) {
   const was = new Map(before.map((m) => [m.id, m]));
   const is = new Map(after.map((m) => [m.id, m]));

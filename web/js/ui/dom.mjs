@@ -1,4 +1,4 @@
-/** Cria um elemento: h('button.botao.principal', { onclick }, 'Entrar'). */
+/** Creates an element: h('button.botao.principal', { onclick }, 'Entrar'). */
 export function h(spec, props = {}, ...children) {
   const [tag, ...classes] = spec.split('.');
   const el = document.createElement(tag || 'div');
@@ -16,8 +16,8 @@ export function h(spec, props = {}, ...children) {
 
 const filled = new WeakMap();
 /**
- * Refaz o conteúdo só quando `key` muda. Trocar um botão enquanto a pessoa está clicando faz o
- * navegador perder o clique, ou entregá-lo ao que está atrás.
+ * Rebuilds the content only when `key` changes. Swapping a button while the person is clicking makes the browser lose
+ * the click, or hand it to whatever is behind.
  */
 export function fill(el, key, build) {
   const k = JSON.stringify(key);
@@ -26,7 +26,7 @@ export function fill(el, key, build) {
   el.replaceChildren(...[build()].flat(Infinity).filter((c) => c != null && c !== false));
 }
 
-/** Troca só as linhas que mudaram. As outras continuam no lugar, com o clique que estiverem recebendo. */
+/** Swaps only the rows that changed. The others stay in place, with whatever click they are getting. */
 export function keep(el, rows) {
   const old = new Map([...el.children].map((c) => [c.outerHTML, c]));
   const next = rows.map((r) => old.get(r.outerHTML) ?? r);
@@ -34,7 +34,7 @@ export function keep(el, rows) {
   next.forEach((r, i) => el.children[i] !== r && el.insertBefore(r, el.children[i] ?? null));
 }
 
-/** Aviso curto que some sozinho. */
+/** A short notice that goes away by itself. */
 export function toast(text, action) {
   document.querySelector('.faixa.solta')?.remove();
   const el = h('div.faixa.solta', { role: action ? 'alert' : 'status' }, h('span', {}, text), action);
@@ -42,12 +42,12 @@ export function toast(text, action) {
   setTimeout(() => el.remove(), action ? 12_000 : 3500);
 }
 
-/** Quanto dura a saída de uma janela (app.css, .janela). */
+/** How long a dialog takes to leave (app.css, .janela). */
 const LEAVING_MS = 160;
 
 /**
- * Quem chamou recebe a resposta na hora (`close`). A janela ainda some com movimento, sem poder ser clicada nem
- * lida, e só então sai da página.
+ * The caller gets the answer at once (`close`). The dialog still leaves smoothly, without being clickable or readable,
+ * and only then goes out of the page.
  */
 export function dialog(...children) {
   const leave = () => {
@@ -56,15 +56,15 @@ export function dialog(...children) {
     setTimeout(() => el.remove(), LEAVING_MS + 40);
   };
   const el = h('dialog.janela', { onclose: leave, onclick: (e) => e.target === el && el.close() }, h('div', {}, children));
-  // Na tela cheia, só aparece o que está dentro dela.
+  // In full screen, only what is inside it shows.
   (document.fullscreenElement ?? document.body).append(el);
   el.showModal();
   return el;
 }
 
-/** Pergunta antes de fazer algo que não volta. Resolve com verdadeiro só no botão de confirmar. */
+/** Asks before doing something that cannot be undone. Resolves to true only on the confirm button. */
 export function confirm({ title, text, yes, danger = true }) {
-  // Cliques repetidos não abrem uma pergunta em cima da outra.
+  // Repeated clicks do not open one question on top of another.
   if (document.querySelector('dialog[open]')) return Promise.resolve(false);
   return new Promise((resolve) => {
     let answer = false;
@@ -80,7 +80,7 @@ export function confirm({ title, text, yes, danger = true }) {
 }
 
 const KEY = 'ghostseat.';
-/** Preferências deste aparelho. Funciona mesmo com o armazenamento bloqueado. */
+/** Preferences of this device. Works even with the storage blocked. */
 export const store = {
   get(k, session = false) {
     try {
@@ -95,7 +95,7 @@ export const store = {
       if (v == null) s.removeItem(KEY + k);
       else s.setItem(KEY + k, JSON.stringify(v));
     } catch {
-      // Janela anônima ou armazenamento cheio: só não lembra.
+      // A private window or a full storage: it just does not remember.
     }
   },
 };

@@ -5,22 +5,22 @@ package audio
 import "sync"
 
 const (
-	// frameLen é um pedaço de 10 ms, esquerda e direita intercaladas.
+	// frameLen is a 10 ms piece, left and right interleaved.
 	frameLen = SampleRate / 100 * Channels
-	// prebuffer é quanto juntar antes de tocar um programa: absorve a chegada irregular.
+	// prebuffer is how much to gather before playing a program: it absorbs uneven arrivals.
 	prebuffer = 2 * frameLen
-	// maxBuffer é o máximo guardado por programa. Passou disso, o velho é jogado fora.
+	// maxBuffer is the most kept per program. Beyond that, the old part is thrown away.
 	maxBuffer = 12 * frameLen
 )
 
-// voice é o som de um programa esperando a vez na mistura.
+// voice is the sound of a program waiting for its turn in the mix.
 type voice struct {
 	mu      sync.Mutex
 	buf     []int16
 	playing bool
 }
 
-// push guarda o que chegou. Nunca acumula atraso.
+// push keeps what arrived. It never piles up delay.
 func (v *voice) push(s []int16) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -30,7 +30,7 @@ func (v *voice) push(s []int16) {
 	}
 }
 
-// addTo soma 10 ms deste programa na mistura. Sem o bastante, fica quieto até juntar de novo.
+// addTo adds 10 ms of this program to the mix. Without enough, it stays quiet until it gathers again.
 func (v *voice) addTo(mix []int32) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -50,7 +50,7 @@ func (v *voice) addTo(mix []int32) {
 	}
 }
 
-// clip devolve a mistura ao tamanho de 16 bits, sem estourar.
+// clip brings the mix back to 16 bits, without overflowing.
 func clip(mix []int32, out []int16) {
 	for i, s := range mix {
 		out[i] = int16(max(-32768, min(32767, s)))

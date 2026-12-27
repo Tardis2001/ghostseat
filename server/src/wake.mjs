@@ -1,6 +1,6 @@
-// Campainha: um WebSocket que só avisa "há novidade". Todo o resto continua nas consultas HTTP,
-// então, se a hospedagem não deixar abrir ou derrubar, nada se perde: as consultas só ficam
-// mais frequentes (web/js/session.mjs).
+// The bell: a WebSocket that only says "there is news". Everything else stays in the HTTP polls, so if the host does
+// not let it open or cuts it, nothing is lost: the polls only become more
+// frequent (web/js/session.mjs).
 import { createHash } from 'node:crypto';
 
 const PATH = '/api/wake';
@@ -15,8 +15,8 @@ const PING = frame(9);
 const BYE = frame(8);
 
 /**
- * Lê o próximo quadro de `buf`. Null: falta chegar o resto. Lança se não for um quadro pequeno,
- * inteiro e mascarado, que é tudo o que uma página nossa manda.
+ * Reads the next frame of `buf`. Null: the rest has not arrived. Throws if it is not a small, whole and
+ * masked frame, which is all a page of ours sends.
  */
 export function readFrame(buf) {
   if (buf.length < 2) return null;
@@ -38,7 +38,7 @@ export function readFrame(buf) {
   return { op, data, size: at + 4 + len };
 }
 
-/** `whois(comprovante)` devolve o identificador da pessoa, ou null. `onGone(id)`: a campainha dela caiu. */
+/** `whois(token)` returns the person's identifier, or null. `onGone(id)`: their bell went down. */
 export function attachWake(server, whois, { max = 500, onGone = () => {} } = {}) {
   const sockets = new Map();
   let open = 0;
@@ -69,7 +69,7 @@ export function attachWake(server, whois, { max = 500, onGone = () => {} } = {})
       id = whois(data.toString('utf8'));
       if (!id) return socket.destroy();
       clearTimeout(hello);
-      // Uma aba nova da mesma pessoa fica com a campainha.
+      // A new tab of the same person takes over the bell.
       sockets.get(id)?.destroy();
       sockets.set(id, socket);
       socket.write(NEWS);

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Adaptado do Openlive, helper/internal/media/media.go (https://github.com/henriquefps/openlive).
+// Adapted from Openlive, helper/internal/media/media.go (https://github.com/henriquefps/openlive).
 
-// Package media captura e codifica. Quem envia (internal/send) só conhece Stream.
+// Package media captures and encodes. The sender (internal/send) only knows Stream.
 package media
 
 import "time"
 
-// EncodedFrame é um quadro de vídeo em H.264 (Annex B) ou um pacote de som em Opus.
+// EncodedFrame is an H.264 video frame (Annex B) or an Opus sound packet.
 type EncodedFrame struct {
 	Tier     Tier
 	Data     []byte
@@ -15,7 +15,7 @@ type EncodedFrame struct {
 	Duration time.Duration
 }
 
-// Info descreve o que está sendo transmitido.
+// Info describes what is being streamed.
 type Info struct {
 	Width   int    `json:"w"`
 	Height  int    `json:"h"`
@@ -23,25 +23,25 @@ type Info struct {
 	Kbps    int    `json:"kbps"`
 	Audio   bool   `json:"audio"`
 	Encoder string `json:"encoder"`
-	// Hardware: a codificação roda na placa de vídeo.
+	// Hardware: the encoding runs on the graphics card.
 	Hardware bool `json:"hardware"`
 }
 
-// Stream é uma captura em andamento, já codificada. Existe uma por transmissão, seja qual for
-// o número de pessoas assistindo.
+// Stream is a capture in progress, already encoded. There is one per stream, however many people are
+// watching.
 type Stream interface {
 	Info() Info
 	Video() <-chan EncodedFrame
-	// Audio é nil quando a transmissão não tem som.
+	// Audio is nil when the stream has no sound.
 	Audio() <-chan EncodedFrame
-	// Layer descreve uma versão do vídeo. Kbps zero: esta transmissão não tem essa versão.
+	// Layer describes one version of the video. Zero Kbps: this stream does not have that version.
 	Layer(Tier) Layer
-	// SetActive liga ou desliga uma versão. Desligada, ela não gasta nada.
+	// SetActive turns a version on or off. When off, it costs nothing.
 	SetActive(t Tier, on bool)
 	SetBitrate(t Tier, kbps int) error
-	// RequestKeyframe pede um quadro completo agora (alguém entrou ou perdeu pacotes).
+	// RequestKeyframe asks for a full frame now (someone joined or lost packets).
 	RequestKeyframe(Tier) error
-	// Err avisa uma vez se a captura morreu.
+	// Err says once if the capture died.
 	Err() <-chan error
 	Stop() error
 }

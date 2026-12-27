@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Adaptado do Openlive, helper/internal/media/linux.go (https://github.com/henriquefps/openlive):
-// aqui há uma qualidade só por vez e nenhuma miniatura.
+// Adapted from Openlive, helper/internal/media/linux.go (https://github.com/henriquefps/openlive):
+// here there is only one quality at a time and no thumbnail.
 
 package media
 
@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Nomes dos elementos que o código procura no GStreamer.
+// Names of the elements the code looks for in GStreamer.
 const (
 	nameMixer  = "mix"
 	nameSource = "capsrc"
@@ -19,22 +19,22 @@ const (
 	nameAudio  = "audio"
 )
 
-// mixerWait é a espera extra por um quadro atrasado. Com zero, um quadro um pouco atrasado viraria
-// um quadro preto.
+// mixerWait is the extra wait for a late frame. At zero, a slightly late frame would become a black
+// one.
 const mixerWait = 20 * time.Millisecond
 
-// path é por onde a imagem passa até o codificador.
+// path is the way the picture takes to the encoder.
 type path string
 
 const (
-	// pathGL e pathD3D mantêm a imagem na placa, no Linux e no Windows.
+	// pathGL and pathD3D keep the picture on the card, on Linux and Windows.
 	pathGL  path = "opengl"
 	pathD3D path = "d3d11"
-	// pathCPU é a reserva: funciona em qualquer lugar, mas 1080p60 não se sustenta.
+	// pathCPU is the reserve: it works anywhere, but cannot sustain 1080p60.
 	pathCPU path = "processador"
 )
 
-// needs são os elementos de que cada caminho depende.
+// needs are the elements each path depends on.
 func (p path) needs(e Encoder) []string {
 	switch p {
 	case pathGL:
@@ -52,14 +52,14 @@ func (p path) needs(e Encoder) []string {
 	return []string{"compositor", "videoscale", "videoconvert"}
 }
 
-// attempt é um jeito de codificar.
+// attempt is one way of encoding.
 type attempt struct {
 	enc  Encoder
 	path path
 }
 
-// attempts lista os jeitos possíveis aqui, do melhor para a última reserva: primeiro todos os
-// codificadores com a imagem na placa, depois pelo processador.
+// attempts lists the ways possible here, from the best to the last reserve: first every encoder with the picture
+// on the card, then through the CPU.
 func attempts(encoders []Encoder, gpu path, has func(string) bool) []attempt {
 	var out []attempt
 	for _, p := range []path{gpu, pathCPU} {
@@ -76,8 +76,8 @@ func attempts(encoders []Encoder, gpu path, has func(string) bool) []attempt {
 	return out
 }
 
-// Tier separa as duas versões do vídeo: a escolhida pela pessoa, e uma leve para quem tem internet
-// lenta ou está vendo em miniatura. A leve só é feita quando alguém precisa dela.
+// Tier separates the two versions of the video: the one the person chose, and a light one for whoever has a slow
+// connection or is watching in a thumbnail. The light one is only made when someone needs it.
 type Tier int
 
 const (
@@ -91,7 +91,7 @@ func (t Tier) valve() string   { return [...]string{"valve0", "valve1"}[t] }
 func (t Tier) encoder() string { return [...]string{"enc0", "enc1"}[t] }
 func (t Tier) sink() string    { return [...]string{"video0", "video1"}[t] }
 
-// lowOf é a versão leve de uma qualidade: 480 linhas a 30 quadros, na mesma proporção.
+// lowOf is the light version of a quality: 480 lines at 30 frames, in the same proportion.
 func lowOf(l Layer) Layer {
 	q := Qualities["480p30"]
 	q.FPS = min(q.FPS, l.FPS)
@@ -99,13 +99,13 @@ func lowOf(l Layer) Layer {
 	return q.Fit(l.Width, l.Height)
 }
 
-// encodePipeline é a parte que codifica. Ela não para enquanto a transmissão existir: a captura
-// entra por uma ponte (proxysrc) e pode ser trocada no meio, por exemplo quando a janela muda de
-// tamanho. A entrada preta do misturador garante quadros mesmo sem captura, e é a borda de quem não
-// tem a mesma proporção.
+// encodePipeline is the part that encodes. It does not stop while the stream exists: the capture comes in over a
+// bridge (proxysrc) and can be swapped on the way, for example when the window changes size. The black input of
+// the mixer guarantees frames even without a capture, and is the border of whatever does not have the same
+// proportion.
 //
-// Na AMD do Linux, a placa já entrega a imagem em NV12, o formato do codificador. Dois motivos: é
-// menos da metade dos dados, e o vapostproc troca as cores de uma imagem RGBA (medido com Mesa 26.3 e
+// On AMD with Linux, the card already delivers the picture in NV12, the format of the encoder. Two reasons: it is
+// less than half the data, and vapostproc swaps the colours of an RGBA picture (measured with Mesa 26.3 and
 // GStreamer 1.28; docs/testing.md).
 func encodePipeline(a attempt, layers [tiers]Layer) (string, error) {
 	top := layers[Main]
@@ -136,7 +136,7 @@ func encodePipeline(a attempt, layers [tiers]Layer) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		// A válvula fechada não deixa nem a conversão acontecer: uma versão que ninguém vê não custa.
+		// A closed valve does not even let the conversion happen: a version nobody sees costs nothing.
 		fmt.Fprintf(&b, "t. ! queue max-size-buffers=2 leaky=downstream ! valve name=%s drop=%t ! %s ! %s "+
 			"! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au "+
 			"! appsink name=%s emit-signals=true sync=false async=false max-buffers=4 drop=false ",
@@ -145,7 +145,7 @@ func encodePipeline(a attempt, layers [tiers]Layer) (string, error) {
 	return strings.TrimSpace(b.String()), nil
 }
 
-// prepare leva a imagem do misturador ao tamanho, ao ritmo e ao formato do codificador.
+// prepare takes the picture from the mixer to the size, pace and format of the encoder.
 func prepare(a attempt, l Layer, slower bool) string {
 	rate := func(mem string) string {
 		if !slower {
@@ -180,7 +180,7 @@ func prepare(a attempt, l Layer, slower bool) string {
 	return rate("") + "videoscale ! videoconvert ! video/x-raw,format=" + format + "," + size
 }
 
-// audioPipeline codifica o som que chega por src. O silêncio constante mantém o som correndo quando
+// audioPipeline encodes the sound that arrives through src. Constant silence keeps the sound running when
 // nenhum programa toca.
 func audioPipeline(src string) string {
 	return fmt.Sprintf("audiomixer name=amix ! opusenc bitrate=128000 frame-size=20 audio-type=generic "+
@@ -190,7 +190,7 @@ func audioPipeline(src string) string {
 		nameAudio, src)
 }
 
-// restartReason diz por que a captura precisa recomeçar.
+// restartReason says why the capture has to start over.
 type restartReason string
 
 const (
@@ -199,11 +199,11 @@ const (
 	restartTimeout restartReason = "sem quadros"
 )
 
-// capturePolicy decide quando a captura recomeça. Vem do Openlive, sourcePolicy.
+// capturePolicy decides when the capture starts over. It comes from Openlive, sourcePolicy.
 //
-//   - Mudou de tamanho: recomeça, porque o pipewiresrc negocia o tamanho novo e emperra.
-//   - Sem quadros por frameTimeout: recomeça uma vez. Se continuar sem nada, a captura morreu.
-//   - Os recomeços têm limite, para uma janela sendo arrastada não recomeçar sem parar.
+//   - The size changed: start over, because pipewiresrc negotiates the new size and gets stuck.
+//   - No frames for frameTimeout: start over once. If there is still nothing, the capture died.
+//   - Restarts have a limit, so a window being dragged does not restart without end.
 type capturePolicy struct {
 	frameTimeout time.Duration
 	burst        int
@@ -265,7 +265,7 @@ func (p *capturePolicy) check(now time.Time) (restartReason, error) {
 	return restartTimeout, nil
 }
 
-// allow diz se cabe mais um recomeço, e o conta.
+// allow says if one more restart fits, and counts it.
 func (p *capturePolicy) allow(now time.Time, reason restartReason) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -286,7 +286,7 @@ func (p *capturePolicy) allow(now time.Time, reason restartReason) bool {
 	return true
 }
 
-// sourceEnded reconhece o erro do pipewiresrc quando a janela fecha.
+// sourceEnded recognises the pipewiresrc error when the window closes.
 func sourceEnded(text string) bool {
 	t := strings.ToLower(text)
 	return strings.Contains(t, "target not found") || strings.Contains(t, "stream error: unconnected") || strings.Contains(t, "node has been removed")

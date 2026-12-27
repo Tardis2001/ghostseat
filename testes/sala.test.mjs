@@ -24,7 +24,7 @@ test('nomes iguais ganham número e cor diferente', () => {
   assert.deepEqual(names(rooms, room), ['Jonas', 'jonas (2)']);
   assert.notEqual(a.color, b.color);
   assert.notEqual(a.id, b.id);
-  // O número livre é reaproveitado, e quem ficou não muda de nome.
+  // The free number is used again, and whoever stayed keeps their name.
   rooms.leave(room, a.id);
   rooms.enter(room, { name: 'Jonas', client: 'web' });
   assert.deepEqual(names(rooms, room), ['jonas (2)', 'Jonas']);
@@ -75,7 +75,7 @@ test('o navegador não transmite a tela, nem pelo estado nem por recado', () => 
   const screen = { w: 1280, h: 720, fps: 60, audio: true, kind: 'screen' };
   assert.throws(() => rooms.setState(room, web, { screen }), { code: 'transmitir_so_no_aplicativo' });
   assert.throws(() => rooms.send(room, web, { n: 1, to: app.id, type: 'answer', media: 'screen' }), { code: 'transmitir_so_no_aplicativo' });
-  // A câmera pode.
+  // The camera can.
   rooms.setState(room, web, { camera: true });
   assert.ok(rooms.send(room, web, { n: 1, to: app.id, type: 'answer', media: 'camera' }));
   rooms.setState(room, app, { screen });

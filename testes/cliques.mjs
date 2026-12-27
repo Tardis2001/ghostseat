@@ -1,11 +1,11 @@
-// Cliques de gente de verdade: em qualquer ponto do botão, segurando um pouco, e muitas vezes
+// Clicks of real people: anywhere on the button, holding a little, and many times
 // seguidas. Uso: node testes/cliques.mjs
 import assert from 'node:assert/strict';
 import { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, step, wholeButtons } from './apoio.mjs';
 
 const server = await new Server(7813).start();
 
-/** Clica em nove pontos do elemento, segurando o botão do mouse por `hold` ms. */
+/** Clicks on nine points of the element, holding the mouse button for `hold` ms. */
 async function everywhere(page, locator, hold, check) {
   for (const fy of [0.15, 0.5, 0.85]) {
     for (const fx of [0.15, 0.5, 0.85]) {
@@ -30,7 +30,7 @@ await run(async () => {
   await playing(bia);
   await ana.locator('.quadro.minha.vivo').waitFor();
 
-  // O botão da prévia nunca amplia o quadro de trás, e cada clique vale um.
+  // The preview button never enlarges the tile behind it, and each click counts as one.
   const eye = ana.getByRole('button', { name: / prévia$/ });
   let shown = true;
   for (const hold of [0, 250]) {
@@ -42,8 +42,8 @@ await run(async () => {
   }
   step('o botão da prévia responde em qualquer ponto e não aciona o quadro');
 
-  // Nada na tela é refeito sem motivo: um botão trocado no meio do clique perderia o clique. Um aviso
-  // pode sair ou mudar, mas o que continua igual tem de ser o mesmo elemento.
+  // Nothing on screen is rebuilt without a reason: a button swapped in the middle of a click would lose the click. A
+  // notice may leave or change, but what stays the same has to be the same element.
   const redone = await ana.evaluate(async () => {
     const all = [...document.querySelectorAll('.quadro button, .quadro input, .barra button, .painel *')];
     await new Promise((r) => setTimeout(r, 3500));
@@ -79,7 +79,7 @@ await run(async () => {
   });
   step('silenciar responde em qualquer ponto');
 
-  // Muitos cliques seguidos: o último estado é o do último clique, e nada trava.
+  // Many clicks in a row: the last state is the one of the last click, and nothing freezes.
   const person = ana.locator('.quadro.pessoa', { hasText: 'Bia' });
   for (let i = 0; i < 9; i++) {
     const box = await person.boundingBox();
@@ -97,7 +97,7 @@ await run(async () => {
   await back.click();
   step('cliques seguidos e clique duplo terminam no estado certo');
 
-  // Abrir duas janelas de confirmação uma sobre a outra seria um botão que "não responde".
+  // Opening two confirmation dialogs on top of each other would be a button that "does not answer".
   const exit = await button(ana, 'Sair da sala').boundingBox();
   for (let i = 0; i < 4; i++) await ana.mouse.click(exit.x + 10, exit.y + 10, { delay: 10 });
   assert.ok((await ana.locator('dialog[open]').count()) <= 1);
@@ -106,7 +106,7 @@ await run(async () => {
   assert.equal(await ana.locator('dialog[open]').count(), 0);
   step('clicar várias vezes em Sair abre uma pergunta só');
 
-  // Todo controle visível recebe o clique no centro e nas bordas: nada fica por cima dele.
+  // Every visible control gets the click in the centre and at the edges: nothing sits on top of it.
   for (const [who, page] of Object.entries({ ana, bia })) {
     await page.mouse.move(400, 300);
     await page.mouse.move(420, 320);

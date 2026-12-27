@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Os ajustes dos codificadores vêm do Openlive, helper/internal/media/encoder.go
+// The encoder settings come from Openlive, helper/internal/media/encoder.go
 // (https://github.com/henriquefps/openlive).
 
 package media
@@ -11,21 +11,21 @@ import (
 	"time"
 )
 
-// Encoder é um codificador H.264.
+// Encoder is an H.264 encoder.
 type Encoder string
 
 const (
 	EncoderNVENC Encoder = "nvenc"
-	// Os do Windows. O Media Foundation é o genérico do sistema: usa a placa quando pode.
+	// The Windows ones. Media Foundation is the generic one of the system: it uses the card when it can.
 	EncoderNVD3D Encoder = "nvenc-d3d11"
 	EncoderAMF   Encoder = "amf"
 	EncoderQSV   Encoder = "quicksync"
 	EncoderMF    Encoder = "mediafoundation"
-	// EncoderVA é o das placas AMD e Intel no Linux. O de baixo consumo é o de algumas Intel.
+	// EncoderVA is the one for AMD and Intel cards on Linux. The low power one belongs to some Intel cards.
 	EncoderVA         Encoder = "vaapi"
 	EncoderVALowPower Encoder = "vaapi-lp"
 	EncoderX264       Encoder = "x264"
-	// EncoderOpenH264 é a última saída, quando o x264 não está instalado.
+	// EncoderOpenH264 is the last resort, when x264 is not installed.
 	EncoderOpenH264 Encoder = "openh264"
 )
 
@@ -41,21 +41,21 @@ var elements = map[Encoder]string{
 	EncoderOpenH264:   "openh264enc",
 }
 
-// encoderOrder é a ordem de escolha: a placa primeiro, o processador como reserva.
+// encoderOrder is the order of choice: the card first, the CPU in reserve.
 var encoderOrder = map[string][]Encoder{
 	"linux":   {EncoderNVENC, EncoderVA, EncoderVALowPower, EncoderX264, EncoderOpenH264},
 	"windows": {EncoderNVD3D, EncoderAMF, EncoderQSV, EncoderMF, EncoderX264, EncoderOpenH264},
 }
 
-// ErrNoEncoder: o computador não tem nenhum codificador H.264.
+// ErrNoEncoder: the computer has no H.264 encoder.
 var ErrNoEncoder = errors.New("sem codificador H.264")
 
-// Hardware diz se o codificador roda na placa de vídeo.
+// Hardware says if the encoder runs on the graphics card.
 func (e Encoder) Hardware() bool { return e != EncoderX264 && e != EncoderOpenH264 }
 
 func (e Encoder) va() bool { return e == EncoderVA || e == EncoderVALowPower }
 
-// Encoders lista os que existem aqui, na ordem de escolha. has diz se o GStreamer tem um elemento.
+// Encoders lists the ones that exist here, in the order of choice. has says if GStreamer has an element.
 func Encoders(has func(string) bool) []Encoder {
 	var out []Encoder
 	for _, e := range encoderOrder[runtime.GOOS] {
@@ -66,14 +66,14 @@ func Encoders(has func(string) bool) []Encoder {
 	return out
 }
 
-// gop é o maior intervalo entre quadros completos. Eles normalmente saem só a pedido.
+// gop is the longest gap between full frames. They normally come only on request.
 const gop = 10 * time.Second
 
-// vaMaxGOP é o limite do vah264enc.
+// vaMaxGOP is the limit of vah264enc.
 const vaMaxGOP = 1024
 
-// encoderElement é o trecho do codificador. Todos: taxa constante, sem quadros B, o menor atraso
-// possível e H.264 básico, que qualquer navegador abre.
+// encoderElement is the encoder part. All of them: constant rate, no B-frames, the lowest delay possible and
+// baseline H.264, which any browser opens.
 func encoderElement(e Encoder, l Layer, name string) (string, error) {
 	frames := int(gop.Seconds()) * l.FPS
 	millis := int(vbv.Milliseconds())
@@ -101,7 +101,7 @@ func encoderElement(e Encoder, l Layer, name string) (string, error) {
 			"cabac=false dct8x8=false aud=true target-usage=7 ! video/x-h264,profile=constrained-baseline",
 			elements[e], name, e.bitrateValue(l.Kbps), kbit, min(frames, vaMaxGOP)), nil
 	case EncoderX264:
-		// Fatias em vez de quadros em paralelo: quadros em paralelo atrasariam cada imagem.
+		// Slices instead of parallel frames: parallel frames would delay every picture.
 		return fmt.Sprintf("x264enc name=%s tune=zerolatency speed-preset=ultrafast sliced-threads=true bitrate=%d "+
 			"vbv-buf-capacity=%d key-int-max=%d bframes=0 aud=true ! video/x-h264,profile=constrained-baseline",
 			name, l.Kbps, millis, frames), nil
@@ -112,8 +112,8 @@ func encoderElement(e Encoder, l Layer, name string) (string, error) {
 	return "", fmt.Errorf("codificador desconhecido: %q", e)
 }
 
-// bitrateValue converte kbps para o que o codificador espera. O das placas AMD no Linux entrega cerca
-// de 20% a mais do que se pede (medido numa RX 9060 XT): o desconto acerta a conta da internet.
+// bitrateValue converts kbps to what the encoder expects. The one for AMD cards on Linux delivers about 20% more
+// than asked (measured on an RX 9060 XT): the discount makes the upload add up.
 func (e Encoder) bitrateValue(kbps int) uint32 {
 	switch {
 	case e == EncoderOpenH264:

@@ -1,4 +1,4 @@
-// Escolher o que transmitir. A lista de janelas quem mostra é o próprio sistema.
+// Picking what to share. On Linux the system itself shows the list of windows.
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 import { label } from '../settings.mjs';
@@ -8,9 +8,9 @@ const option = (group, value, checked, ...content) => h('label.opcao', {}, h('in
 const HARD = { '1080p60': 3, '720p60': 2, '720p30': 1, '480p30': 0 };
 
 /**
- * Resolve com a escolha, ou null se a pessoa desistiu. `limits` são os das configurações, `best` é uma
- * promessa com a maior qualidade que o teste rápido deste computador aguentou, e `now` o que está no ar, quando
- * é uma troca.
+ * Resolves with the choice, or null if the person gave up. `limits` are the ones in the settings, `best` is a promise
+ * with the highest quality the quick test of this computer could take, and `now` is what is on air, when it is a
+ * swap.
  */
 export function askShare({ ownPicker, sources, limits, best, now }) {
   return new Promise((resolve) => {
@@ -25,14 +25,14 @@ export function askShare({ ownPicker, sources, limits, best, now }) {
   });
 }
 
-/** A lista de janelas e telas do Windows, com imagem. Atualiza sozinha sem perder a escolha. */
+/** The list of Windows windows and screens, with a picture. It refreshes itself without losing the choice. */
 function sourceList(sources, onPick) {
   const el = h('div.fontes', { role: 'radiogroup', 'aria-label': 'Janelas e telas', 'aria-busy': true });
   const cards = new Map();
   let kind = 'window';
   let picked = null;
   let all = [];
-  // A lista tem altura fixa (app.css, .fontes): carregar, trocar de tipo ou ficar vazia não mexe na janela.
+  // The list has a fixed height (app.css, .fontes): loading, changing the kind or being empty does not move the dialog.
   const state = h('p.sub.estado', { role: 'status' }, h('span.giro.pequeno'), 'Carregando…');
   el.append(state);
   let loaded = false;
@@ -84,11 +84,11 @@ function choose({ last, ownPicker, sources, limits, best, now }, finish) {
   let touched = false;
   best.then((b) => {
     strongest = b;
-    // Sem uma escolha anterior, começa no que o computador aguenta.
+    // Without an earlier choice, start at what the computer can take.
     if (b && !last.quality && !touched && HARD[b] < HARD[usual]) (form.querySelector(`input[value="${HARD[b] >= 1 ? '720p30' : '480p30'}"]`) ?? {}).checked = true;
     warn();
   }, () => {});
-  /** O aviso entra no lugar da descrição de cada qualidade: a janela não muda de tamanho quando o teste termina. */
+  /** The warning takes the place of the description of each quality: the dialog keeps its size when the test ends. */
   function warn() {
     for (const [q, el] of notes) {
       const heavy = !!strongest && HARD[q] > HARD[strongest];

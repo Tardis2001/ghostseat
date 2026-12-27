@@ -1,11 +1,11 @@
-// O aplicativo morre no meio de uma transmissão: o motor não pode continuar transmitindo sozinho, e a sala
-// mostra a pessoa como ausente em segundos. Uso: node testes/queda.mjs
+// The app dies in the middle of a stream: the engine cannot go on streaming by itself, and the room shows the person as
+// away within seconds. Usage: node testes/queda.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, step } from './apoio.mjs';
 
 const server = await new Server(7826).start();
-/** Os motores abertos, com o número de cada um. */
+/** The open engines, with the number of each one. */
 const engines = () => (process.platform === 'win32'
   ? [...execFileSync('tasklist', ['/fi', 'imagename eq ghostseat-motor.exe', '/fo', 'csv', '/nh']).toString().matchAll(/"ghostseat-motor\.exe","(\d+)"/g)].map((m) => m[1])
   : execFileSync('ps', ['-eo', 'pid,comm']).toString().split('\n').filter((l) => /ghostseat-motor/.test(l)).map((l) => l.trim().split(/\s+/)[0]));

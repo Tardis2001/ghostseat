@@ -1,7 +1,7 @@
-// Junta ao lado do motor só as peças do GStreamer que ele usa, para o instalador não depender de nada
-// do sistema. Uso: node scripts/juntar-gstreamer.mjs <pasta do GStreamer> <pasta de saída>
-//   Windows: a pasta onde o GStreamer foi instalado (tem bin/ e lib/gstreamer-1.0/)
-//   Linux:   a pasta das bibliotecas (/usr/lib/x86_64-linux-gnu)
+// Puts next to the engine only the GStreamer parts it uses, so the installer depends on nothing from the
+// system. Usage: node scripts/bundle-gstreamer.mjs <GStreamer folder> <output folder>
+//   Windows: the folder where GStreamer was installed (it has bin/ and lib/gstreamer-1.0/)
+//   Linux:   the folder of the libraries (/usr/lib/x86_64-linux-gnu)
 import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -13,8 +13,8 @@ const COMMON = ['coreelements', 'app', 'videoconvertscale', 'videorate', 'videot
 const PLUGINS = [...COMMON, ...(windows ? ['d3d11', 'amfcodec', 'qsv', 'mediafoundation'] : ['opengl', 'va', 'rawparse', 'pipewire'])];
 
 /**
- * O que fica por conta do sistema no Linux: o próprio sistema, a placa de vídeo e o PipeWire. Uma cópia
- * nossa brigaria com o driver ou com o servidor de som do computador da pessoa.
+ * What is left to the system on Linux: the system itself, the graphics card and PipeWire. A copy of ours would fight
+ * with the driver or with the sound server of the person's computer.
  */
 const SYSTEM = /^(?:ld-linux|libc\.so|libm\.so|libdl|libpthread|librt|libresolv|libutil|libstdc\+\+|libgcc_s|libGL|libEGL|libOpenGL|libgbm|libdrm|libva|libwayland|libX|libxcb|libxkb|libpipewire|libspa|libasound|libudev|libgudev|libsystemd|libcap|libselinux|libmount|libblkid|libdbus|libpciaccess)/;
 
@@ -22,12 +22,12 @@ const root = windows ? join(from, 'lib', 'gstreamer-1.0') : join(from, 'gstreame
 const pluginFile = (n) => join(root, windows ? `gst${n}.dll` : `libgst${n}.so`);
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
 
-/** As bibliotecas de que um arquivo depende, só as que vamos levar. */
+/** The libraries a file depends on, only the ones we take along. */
 function needs(file) {
   if (windows) {
     return [...run('objdump', '-p', file).matchAll(/DLL Name: (\S+)/g)].map((m) => join(from, 'bin', m[1])).filter(existsSync);
   }
-  // O ldd já devolve a lista inteira, com o caminho de cada uma.
+  // ldd already returns the whole list, with the path of each one.
   return [...run('ldd', file).matchAll(/=> (\/\S+)/g)].map((m) => m[1]).filter((f) => !SYSTEM.test(basename(f)));
 }
 
@@ -56,11 +56,11 @@ const put = (file, dir, name = basename(file)) => {
 };
 const pluginDir = join(out, 'gstreamer-1.0');
 for (const p of plugins) put(p, pluginDir);
-// No Windows as bibliotecas precisam estar ao lado do programa. No Linux, numa pasta que só é usada
-// quando o sistema não tem o GStreamer (app/engine.mjs).
+// On Windows the libraries have to be next to the program. On Linux, in a folder that is only used when the system
+// does not have GStreamer (app/engine.mjs).
 for (const [, lib] of libs) put(lib, windows ? out : join(out, 'lib'));
 
-// As licenças das peças que vão junto.
+// The licenses of the parts that go along.
 const licenses = windows ? join(from, 'share', 'licenses') : '/usr/share/doc';
 const notes = [
   'Peças do GStreamer (https://gstreamer.freedesktop.org) que acompanham o Ghostseat.',

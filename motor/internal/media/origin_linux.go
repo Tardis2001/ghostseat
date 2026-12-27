@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Adaptado do Openlive, helper/internal/media/linux_gst.go (https://github.com/henriquefps/openlive).
+// Adapted from Openlive, helper/internal/media/linux_gst.go (https://github.com/henriquefps/openlive).
 
 //go:build cgo
 
@@ -23,15 +23,15 @@ import (
 	"github.com/wycktor-dev/ghostseat/motor/internal/portal"
 )
 
-// gpuPath é o caminho da imagem pela placa neste sistema.
+// gpuPath is the path of the picture through the card on this system.
 const gpuPath = pathGL
 
 func prepareGst() {}
 
-// required são as peças que só este sistema usa.
+// required are the parts only this system uses.
 var required = []string{"pipewiresrc", "fdsrc", "rawaudioparse", "glvideomixer", "glupload", "gldownload"}
 
-// desktop é a tela ou janela escolhida na lista do próprio sistema (xdg-desktop-portal).
+// desktop is the screen or window picked in the system's own list (xdg-desktop-portal).
 type desktop struct {
 	log     *slog.Logger
 	kind    SourceKind
@@ -43,11 +43,11 @@ type desktop struct {
 	hz      float64
 	name    string
 	window  compositor.Window
-	// shm pede quadros pela memória. Uma janela que muda de tamanho emperra vindo direto da placa.
+	// shm asks for frames through memory. A window that changes size gets stuck when it comes straight from the card.
 	shm bool
-	// unseen: a janela do aplicativo ficou fora da captura.
+	// unseen: the app's window stayed out of the capture.
 	unseen bool
-	// pattern troca a tela por uma imagem de teste.
+	// pattern replaces the screen with a test picture.
 	pattern string
 }
 
@@ -56,7 +56,7 @@ func pick(ctx context.Context, o ScreenOptions) (origin, error) {
 	if o.Pattern != "" {
 		d.pattern, d.w, d.h, d.name = o.Pattern, 1920, 1080, "teste"
 		if o.Kind == SourceWindow {
-			d.w, d.h = 1024, 768 // Uma janela de teste tem outra forma: dá para ver a troca.
+			d.w, d.h = 1024, 768 // A test window has another shape: the change can be seen.
 		}
 		d.window.PID = os.Getpid()
 		return d, nil
@@ -78,7 +78,7 @@ func (d *desktop) ask(ctx context.Context, fps int) error {
 	d.kwin, err = compositor.WatchKWin(kctx)
 	cancel()
 	if err != nil {
-		// Fora do KDE: funciona, mas sem saber de que programa é a janela.
+		// Outside KDE: it works, but without knowing which program the window belongs to.
 		d.log.Info("sem consulta ao KWin", "err", err)
 		d.kwin = nil
 	}
@@ -105,7 +105,7 @@ func (d *desktop) ask(ctx context.Context, fps int) error {
 		d.unseen = d.kwin.HideFromCapture(d.self, true)
 		if o, found := compositor.MatchOutput(snap.Outputs, st.X, st.Y, st.HasPosition, st.Width, st.Height); found {
 			d.name, d.window.Output = o.Name, o.Name
-			// O sistema informa o tamanho já dividido pela escala; a imagem vem em pontos reais.
+			// The system reports the size already divided by the scale. The picture comes in real pixels.
 			if o.Scale > 0 && o.Scale != 1 {
 				d.w, d.h = int(math.Round(float64(o.Width)*o.Scale)), int(math.Round(float64(o.Height)*o.Scale))
 			}
@@ -125,7 +125,7 @@ func (d *desktop) ask(ctx context.Context, fps int) error {
 	return nil
 }
 
-// probe lê o tamanho real da janela com uma captura descartável.
+// probe reads the real size of the window with a throwaway capture.
 func (d *desktop) probe(fps int, timeout time.Duration) (int, int, error) {
 	remote, err := d.session.OpenPipeWireRemote()
 	if err != nil {
@@ -170,7 +170,7 @@ func (d *desktop) probe(fps int, timeout time.Duration) (int, int, error) {
 	return 0, 0, ErrStalled
 }
 
-// replaces: a janela do aplicativo continua fora da captura se a escolha nova também precisa disso.
+// replaces: the app's window stays out of the capture if the new choice also needs that.
 func (d *desktop) replaces(old origin) {
 	if o, ok := old.(*desktop); ok && d.unseen {
 		o.unseen = false
@@ -194,15 +194,15 @@ func (d *desktop) slower() bool {
 	return true
 }
 
-// open descreve a captura. max-framerate é fixo: sem ele o KDE manda na velocidade do monitor, e
-// quadros a mais são trabalho jogado fora. O keepalive repete a imagem de uma tela parada.
+// open describes the capture. max-framerate is fixed: without it KDE goes at the speed of the monitor, and extra
+// frames are wasted work. The keepalive repeats the picture of a still screen.
 func (d *desktop) open(p path, fps int) (string, func(), error) {
 	size := ""
 	if d.kind == SourceScreen {
 		size = fmt.Sprintf(",width=%d,height=%d", d.w, d.h)
 	}
 	if strings.Contains(d.pattern, "://") {
-		// Um vídeo de verdade, para ver falhas que uma imagem de teste esconde.
+		// A real video, to see flaws a test picture hides.
 		return fmt.Sprintf("uridecodebin uri=%s caps=video/x-raw ! clocksync ! videorate ! videoconvertscale ! video/x-raw,format=BGRx,framerate=%d/1,width=%d,height=%d", d.pattern, fps, d.w, d.h), func() {}, nil
 	}
 	if d.pattern != "" {
@@ -220,7 +220,7 @@ func (d *desktop) open(p path, fps int) (string, func(), error) {
 		func() { _ = remote.Close() }, nil
 }
 
-// resizeSettle é quanto o tamanho da janela precisa ficar parado antes de recomeçar.
+// resizeSettle is how long the size of the window has to stay still before starting over.
 const resizeSettle = 300 * time.Millisecond
 
 func (d *desktop) follow(done <-chan struct{}, on follower) {
@@ -284,7 +284,7 @@ func (d *desktop) close() {
 	}
 }
 
-// soundSource liga a captura do som ao GStreamer, que lê direto do cano.
+// soundSource connects the sound capture to GStreamer, which reads straight from the pipe.
 func soundSource(c *audio.Capture) (string, func(gst.Pipeline)) {
 	return fmt.Sprintf("fdsrc fd=%d do-timestamp=true blocksize=3840 ! rawaudioparse use-sink-caps=false format=pcm pcm-format=s16le sample-rate=%d num-channels=%d",
 		c.PCM().Fd(), audio.SampleRate, audio.Channels), nil

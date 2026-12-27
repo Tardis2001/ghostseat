@@ -16,7 +16,7 @@ import (
 
 var procFindWindow = user32.NewProc("FindWindowW")
 
-// TestCapturaDeVerdade captura a tela e uma janela deste computador.
+// TestRealCapture captures the screen and a window of this computer.
 func TestCapturaDeVerdade(t *testing.T) {
 	if len(AvailableEncoders()) == 0 {
 		t.Skip("sem codificador")

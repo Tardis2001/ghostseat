@@ -1,4 +1,4 @@
-// A câmera, com uma câmera falsa: prévia, confirmação, duas pessoas ligadas junto com a tela, e o
+// The camera, with a fake one: preview, confirmation, two people on along with the screen, and the
 // microfone nunca pedido. Uso: node testes/camera.mjs
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -25,7 +25,7 @@ await run(async () => {
   });
   await joinRoom(bia, 'Bia', link);
 
-  // Os dois campos estão lá desde o começo, com a câmera ainda abrindo, e a janela não muda de tamanho.
+  // Both fields are there from the start, with the camera still opening, and the dialog does not change size.
   await bia.evaluate(() => {
     const slow = navigator.mediaDevices.getUserMedia;
     navigator.mediaDevices.getUserMedia = async (c) => {
@@ -36,7 +36,7 @@ await run(async () => {
   });
   const fields = async () => {
     const d = bia.getByRole('dialog');
-    await bia.waitForTimeout(350); // A animação de abrir.
+    await bia.waitForTimeout(350); // The opening animation.
     return { height: (await d.boundingBox()).height, camera: await d.getByLabel('Câmera', { exact: true }).evaluate((s) => [s.offsetWidth > 100, s.disabled, s.selectedOptions[0]?.textContent]), quality: await d.getByLabel('Qualidade').isVisible() };
   };
   await bia.locator('.barra').getByRole('button', { name: 'Ligar câmera' }).click();
@@ -59,7 +59,7 @@ await run(async () => {
   await bia.evaluate(() => (window.semCamera = ''));
   step('os campos de câmera e qualidade aparecem sempre, sem a janela mudar de tamanho');
 
-  // O risco no desenho da barra: só com a câmera desligada, e a prévia ainda não é ligada.
+  // The line across the icon in the bar: only with the camera off, and the preview does not turn it on yet.
   const crossed = (page) => page.locator('.grupo .controle').first().evaluate((b) => b.innerHTML.includes('m2 2 20 20'));
   assert.equal(await crossed(bia), true, 'desligada, o desenho tem de estar riscado');
   let box = await turnOn(bia);

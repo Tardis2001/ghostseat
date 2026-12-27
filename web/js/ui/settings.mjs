@@ -1,4 +1,4 @@
-// A tela de configurações. Ninguém precisa abrir para usar.
+// The settings screen. Nobody needs to open it to use the app.
 import { BRAND } from '../brand.mjs';
 import { current, CUSTOM, custom, effect, label, MAX_BITRATE, MINIMUM, MODES, save } from '../settings.mjs';
 import { copyLogButton } from './copylog.mjs';
@@ -10,19 +10,19 @@ import { spoken, updateControl } from './updates.mjs';
 const bridge = globalThis.ghostseat;
 const number = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
-/** Uma linha: nome e descrição à esquerda, controle à direita. Numa janela estreita, o controle desce. */
+/** A row: name and description on the left, control on the right. In a narrow window, the control goes below. */
 function row(name, note, control) {
   const text = h('span.sub', {}, note);
   text.hidden = !note;
-  // Um botão dentro de um <label> perderia o próprio nome para ele.
+  // A button inside a <label> would lose its own name to it.
   return { el: h(control instanceof HTMLButtonElement ? 'div.ajuste' : 'label.ajuste', {}, h('span.que', {}, name, text), h('span.controle-de', {}, control)), note: (t) => ((text.hidden = !t), text.textContent !== t && (text.textContent = t)) };
 }
 
 const toggle = (props) => h('input.interruptor', { type: 'checkbox', ...props });
 
 /**
- * Um limite num controle deslizante. `off` é o nome da ponta em que não há limite: a da direita, ou a da
- * esquerda quando `offFirst`.
+ * A limit on a slider. `off` is the name of the end where there is no limit: the right one, or the left one
+ * with `offFirst`.
  */
 function slider(name, { min, max, step, unit, off, offFirst = false, note = '', onChange }) {
   const input = h('input', { type: 'range', min: offFirst ? min - step : min, max: offFirst ? max : max + step, step, 'aria-label': name });
@@ -35,7 +35,7 @@ function slider(name, { min, max, step, unit, off, offFirst = false, note = '', 
     input.setAttribute('aria-valuetext', value.textContent);
     input.style.setProperty('--parte', `${((input.value - input.min) / (input.max - input.min)) * 100}%`);
   };
-  // Enquanto arrasta, só o número acompanha. O limite muda quando a pessoa solta.
+  // While dragging, only the number follows. The limit changes when the person lets go.
   input.addEventListener('input', paint);
   input.addEventListener('change', () => onChange(read()));
   return {
@@ -53,7 +53,7 @@ function choice(name, options, note, onChange) {
   return { ...row(name, note, select), set: (v) => (select.value = v) };
 }
 
-/** O que vale também na página do navegador. */
+/** What is also there on the browser page. */
 function common(close) {
   const sounds = toggle({ checked: soundsOn(), onchange: () => (setSounds(sounds.checked), play('entrou')) });
   return {
@@ -69,12 +69,12 @@ function openWebSettings() {
   return box;
 }
 
-/** `onUsage` e `now` contam o que só a sala sabe: o gasto e o envio agora. */
+/** `onUsage` and `now` tell what only the room knows: the usage and the upload now. */
 export function openSettings({ onChange, onUsage, now }) {
   if (!bridge) return openWebSettings();
   let { mode, limits } = current();
   const modes = h('div.modos', { role: 'radiogroup', 'aria-label': 'Perfil' });
-  // As linhas já estão lá, fechadas: mostrar uma abre com movimento, e nada chega de surpresa.
+  // The lines are already there, closed: showing one opens smoothly, and nothing arrives by surprise.
   const tips = effect(limits).map(() => h('p.sub'));
   const notes = h('div.dicas', {}, tips.map((t) => h('div.dica', {}, t)));
 
@@ -85,7 +85,7 @@ export function openSettings({ onChange, onUsage, now }) {
     show();
     onChange?.(limits);
   }
-  /** Mexer em qualquer limite, em qualquer perfil, vira o Personalizado. */
+  /** Touching any limit, in any profile, becomes Custom. */
   const change = (key) => (v) => use(CUSTOM, { ...limits, [key]: v });
 
   const cpus = navigator.hardwareConcurrency || 8;
@@ -123,7 +123,7 @@ export function openSettings({ onChange, onUsage, now }) {
 
   function pick(id) {
     if (id !== CUSTOM) return use(id, { ...MODES[id].limits });
-    // Os últimos valores da pessoa ou, na primeira vez, os do perfil em que ela estava.
+    // The last values of the person or, the first time, the ones of the profile they were in.
     use(CUSTOM, custom() ?? limits);
     advanced.open = true;
     modes.querySelector('input:checked')?.focus();

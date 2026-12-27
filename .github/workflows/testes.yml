@@ -29,7 +29,7 @@ jobs:
           test -z "$(gofmt -l .)"
           GOOS=windows CGO_ENABLED=0 go vet ./cmd/... ./internal/...
 
-  # Dois aplicativos e um navegador na mesma sala, com o motor de verdade.
+  # Two apps and a browser in the same room, with the real engine.
   completo:
     strategy:
       fail-fast: false

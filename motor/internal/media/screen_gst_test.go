@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// TestCodificaDeVerdade usa cada codificador deste computador com uma imagem de teste no lugar da
-// tela.
+// TestRealEncoders uses every encoder of this computer with a test picture in the place of the
+// screen.
 func TestCodificaDeVerdade(t *testing.T) {
 	encoders := AvailableEncoders()
 	if len(encoders) == 0 {
@@ -43,7 +43,7 @@ func TestCodificaDeVerdade(t *testing.T) {
 			if !f.Keyframe || !IsKeyframe(f.Data) {
 				t.Error("não começou por um quadro completo")
 			}
-			// Meio segundo para assentar; depois conta 2 segundos.
+			// Half a second to settle, then count for 2 seconds.
 			for end := time.After(500 * time.Millisecond); ; {
 				select {
 				case <-s.Video():
@@ -99,7 +99,7 @@ func TestCodificaDeVerdade(t *testing.T) {
 	}
 }
 
-// count recebe quadros por um tempo e separa por versão.
+// count receives frames for a while and splits them by version.
 func count(t *testing.T, s Screen, d time.Duration) (n [tiers]int, keys [tiers]int) {
 	t.Helper()
 	for end := time.After(d); ; {
@@ -183,7 +183,7 @@ func TestTrocaDeFonteSemParar(t *testing.T) {
 		n, keys := count(t, s, time.Second)
 		info := s.Info()
 		t.Logf("%s: troca em %v, agora %dx%d, %v", c.kind, took.Round(time.Millisecond), info.Width, info.Height, n)
-		limit := info.FPS // Pelo processador o ritmo é outro.
+		limit := info.FPS // Through the CPU the pace is different.
 		if info.Width != c.w || info.Height != c.h || n[Main] < limit*7/10 || keys[Main] == 0 {
 			t.Errorf("depois da troca: %+v %v %v", info, n, keys)
 		}

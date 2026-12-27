@@ -1,15 +1,15 @@
-// As salas, só na memória. Lógica pura: o relógio e o sorteio entram por fora, para testar.
+// The rooms, only in memory. Pure logic: the clock and the random numbers come from outside, for testing.
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scryptAsync = promisify(scrypt);
 
-// Sem letras e números que se confundem (0/o, 1/l/i). 31^12 é cerca de 59 bits.
+// Without letters and numbers that look alike (0/o, 1/l/i). 31^12 is about 59 bits.
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const CODE_RE = /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/;
 
-// O código curto é para ditar: 6 letras e números. Sem vogais, para nunca formar uma palavra. São 480 milhões
-// de combinações, e quem erra muito é barrado (app.mjs).
+// The short code is to be dictated: 6 letters and numbers. No vowels, so it never forms a word. There are 480 million
+// combinations, and whoever misses too much is blocked (app.mjs).
 const SHORT_ALPHABET = 'bcdfghjkmnpqrstvwxyz23456789';
 const SHORT_RE = new RegExp(`^[${SHORT_ALPHABET}]{6}$`);
 
@@ -19,7 +19,7 @@ const MAX_MAILBOX = 400;
 const MAX_MAILBOX_BYTES = 512 * 1024;
 const MAX_DATA_BYTES = 64 * 1024;
 
-/** Tipos de recado que uma pessoa manda para outra. `screen` só sai de quem usa o aplicativo. */
+/** Kinds of message one person sends to another. `screen` only comes from whoever uses the app. */
 const MESSAGE_TYPES = new Set(['watch', 'answer', 'candidates', 'unwatch', 'refuse']);
 const MEDIA = new Set(['screen', 'camera']);
 
@@ -39,7 +39,7 @@ export function newRoomCode() {
 
 export const newShortCode = () => Array.from({ length: 6 }, () => SHORT_ALPHABET[randomInt(SHORT_ALPHABET.length)]).join('');
 
-/** O código curto como a pessoa digitou: com espaço, traço ou maiúsculas. Null se não puder ser um. */
+/** The short code as the person typed it: with a space, a dash or capitals. Null if it cannot be one. */
 export function readShortCode(v) {
   const s = typeof v === 'string' && v.length < 20 ? v.toLowerCase().replace(/[\s.-]/g, '') : '';
   return SHORT_RE.test(s) ? s : null;
@@ -49,7 +49,7 @@ export const isRoomCode = (v) => typeof v === 'string' && CODE_RE.test(v);
 
 export function cleanName(v) {
   if (typeof v !== 'string') return '';
-  // Tira controles, marcas de direção e espaços repetidos: um nome não pode bagunçar a tela.
+  // Takes out control characters, direction marks and repeated spaces: a name cannot mess up the screen.
   const s = v.normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
   return [...s].slice(0, MAX_NAME).join('');
 }
@@ -68,10 +68,10 @@ export async function checkPassword(password, stored) {
 
 export class Rooms {
   #rooms = new Map();
-  /** Do código curto para a sala. Ele só existe enquanto a sala existir. */
+  /** From the short code to the room. It only exists while the room does. */
   #shorts = new Map();
   #now;
-  /** Avisa que há novidade para alguém. */
+  /** Says there is news for someone. */
   onWake = () => {};
 
   constructor({ now = Date.now, maxRooms = 40, maxMembers = 10, awayMs = 40_000, dropMs = 150_000, hungAwayMs = 6000, hungDropMs = 60_000 } = {}) {
@@ -80,7 +80,7 @@ export class Rooms {
     this.maxMembers = maxMembers;
     this.awayMs = awayMs;
     this.dropMs = dropMs;
-    // Com a campainha caída, a pessoa consulta a cada 2 segundos: um silêncio curto já diz que ela caiu.
+    // With the bell down, the person polls every 2 seconds: a short silence already says they dropped.
     this.hungAwayMs = hungAwayMs;
     this.hungDropMs = hungDropMs;
   }
@@ -106,7 +106,7 @@ export class Rooms {
     if (this.#rooms.size >= this.maxRooms) this.sweep();
     if (this.#rooms.size >= this.maxRooms) throw new RoomError('muitas_salas', 503);
     if (this.#rooms.has(code)) throw new RoomError('sala_existe', 409);
-    // Uma sala que volta depois de um reinício fica com o mesmo código, a não ser que outra já o tenha.
+    // A room that comes back after a restart keeps the same code, unless another one already has it.
     while (!short || this.#shorts.has(short)) short = newShortCode();
     const room = { code, short, password, ownerId, members: new Map(), removed: new Set(), rev: 1, createdAt: Math.min(createdAt, this.#now()) };
     this.#rooms.set(code, room);
@@ -114,12 +114,12 @@ export class Rooms {
     return room;
   }
 
-  /** Há quanto tempo a sala está aberta, em ms. Continua a conta depois de um reinício. */
+  /** How long the room has been open, in ms. It goes on counting after a restart. */
   age(room) {
     return this.#now() - room.createdAt;
   }
 
-  /** Põe alguém na sala. `id` só vem de um comprovante: é a mesma pessoa voltando. */
+  /** Puts someone in the room. `id` only comes from a seat token: it is the same person coming back. */
   enter(room, { id, name, client, order }) {
     if (id && room.removed.has(id)) throw new RoomError('removido', 403);
     const back = id && room.members.get(id);
@@ -149,7 +149,7 @@ export class Rooms {
     return member;
   }
 
-  /** O menor número livre: o segundo "Jonas" é "Jonas (2)". */
+  /** The lowest free number: the second "Jonas" is "Jonas (2)". */
   #nameNumber(room, name, wanted) {
     const key = name.toLocaleLowerCase('pt-BR');
     const used = new Set();
@@ -160,7 +160,7 @@ export class Rooms {
     return n;
   }
 
-  /** A cor menos usada na sala, para ninguém se confundir. */
+  /** The least used colour in the room, so nobody gets confused. */
   #color(room, wanted) {
     const count = Array(COLORS).fill(0);
     for (const m of room.members.values()) count[m.color]++;
@@ -170,7 +170,7 @@ export class Rooms {
     return free[randomInt(free.length)];
   }
 
-  /** A campainha da pessoa caiu. Se ela não consultar logo, é porque caiu também. */
+  /** The person's bell went down. If they do not poll soon, they went down too. */
   hungUp(id) {
     for (const room of this.#rooms.values()) {
       const m = room.members.get(id);
@@ -178,7 +178,7 @@ export class Rooms {
     }
   }
 
-  /** Quantas salas e pessoas há agora, sem dizer quais. */
+  /** How many rooms and people there are now, without saying which. */
   count() {
     let people = 0;
     for (const room of this.#rooms.values()) for (const m of room.members.values()) if (!m.away) people++;
@@ -194,7 +194,7 @@ export class Rooms {
     }
   }
 
-  /** O que a pessoa está transmitindo agora. */
+  /** What the person is streaming now. */
   setState(room, member, state) {
     if (!state || typeof state !== 'object') return;
     let screen = null;
@@ -212,12 +212,12 @@ export class Rooms {
     }
   }
 
-  /** Entrega um recado de uma pessoa para outra da mesma sala. */
+  /** Delivers a message from one person to another in the same room. */
   send(room, from, msg) {
     if (!msg || typeof msg !== 'object' || !MESSAGE_TYPES.has(msg.type) || !MEDIA.has(msg.media)) throw new RoomError('recado_invalido');
-    // O servidor também barra a transmissão de tela pelo navegador, não só o botão.
+    // The server also blocks screen streaming from the browser, not just the button.
     if (msg.type === 'answer' && msg.media === 'screen' && from.client !== 'app') throw new RoomError('transmitir_so_no_aplicativo', 403);
-    // `n` cresce a cada recado: um envio repetido, por queda da internet, não chega duas vezes.
+    // `n` grows with each message: a repeated send, after a network drop, does not arrive twice.
     if (!Number.isInteger(msg.n) || msg.n <= from.lastSent) return false;
     const to = room.members.get(msg.to);
     from.lastSent = msg.n;
@@ -232,7 +232,7 @@ export class Rooms {
     return true;
   }
 
-  /** Recados que a pessoa ainda não confirmou. */
+  /** Messages the person has not confirmed yet. */
   collect(member, ack) {
     if (Number.isInteger(ack)) {
       while (member.box.length && member.box[0].seq <= ack) member.boxBytes -= member.box.shift().size;
@@ -246,7 +246,7 @@ export class Rooms {
     if (room.members.size === 0) this.#drop(room);
   }
 
-  /** Quem criou a sala tira alguém dela. */
+  /** Whoever created the room takes someone out of it. */
   remove(room, by, id) {
     if (room.ownerId !== by.id) throw new RoomError('so_quem_criou', 403);
     if (id === by.id || !room.members.has(id)) throw new RoomError('pessoa_nao_esta', 404);
@@ -273,7 +273,7 @@ export class Rooms {
     for (const id of room.members.keys()) this.onWake(id);
   }
 
-  /** Marca quem sumiu e tira quem não voltou. A sala vazia some. */
+  /** Marks who went missing and takes out who did not come back. An empty room vanishes. */
   sweep() {
     const now = this.#now();
     for (const room of this.#rooms.values()) {

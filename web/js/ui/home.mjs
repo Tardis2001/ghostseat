@@ -15,7 +15,7 @@ const field = (label, props) => {
 
 const brand = () => h('div.marca', {}, h('img', { src: '/imagens/icone-192.png', alt: '', width: 96, height: 96 }), h('h1', {}, BRAND.name));
 
-/** Um envio por vez: o botão mostra que está trabalhando e volta se der erro. */
+/** One send at a time: the button shows it is working and comes back if there is an error. */
 function busy(button, error, label, run) {
   return async (e) => {
     e?.preventDefault();
@@ -64,7 +64,7 @@ export function homeView(api, { message = '' } = {}) {
       api.openRoom(target);
     });
   }));
-  // Com chaves de propósito: devolver `false` aqui cancelaria a tecla e travaria o campo.
+  // With braces on purpose: returning `false` here would cancel the key and lock the field.
   link.input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') enter.click();
   });
@@ -103,7 +103,7 @@ export function homeView(api, { message = '' } = {}) {
   return { el, destroy: notice.close };
 }
 
-/** Quem abriu o link: falta só o nome e, se houver, a senha. */
+/** For whoever opened the link: only the name is missing and, if there is one, the password. */
 export function joinView(api, target) {
   const name = field('Seu nome', { value: store.get('nome') ?? '', maxLength: 24, autocomplete: 'nickname', required: true });
   const password = field('Senha da sala', { type: 'password', maxLength: 64, autocomplete: 'off' });
@@ -129,8 +129,8 @@ export function joinView(api, target) {
       throw e;
     }
   });
-  // O cartão só aparece quando já se sabe se há senha: nenhum campo chega depois. Com o servidor lento, ele
-  // aparece assim mesmo, e a senha é pedida ao entrar.
+  // The card only shows when it is already known whether there is a password: no field arrives later. With a slow server
+  // it shows anyway, and the password is asked when joining.
   const waiting = h('div.giro', { role: 'status', 'aria-label': 'Carregando' });
   const el = h('main.inicio', {}, waiting);
   const ready = () => {

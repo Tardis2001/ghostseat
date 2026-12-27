@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package nat descobre como a rede deste computador trata conexões diretas. A resposta é só o
-// tipo da rede: os endereços não saem daqui.
+// Package nat finds out how this computer's network treats direct connections. The answer is only the kind of
+// network: the addresses never leave this package.
 package nat
 
 import (
@@ -15,34 +15,34 @@ import (
 	"github.com/pion/stun/v4"
 )
 
-// Kind é o comportamento da rede.
+// Kind is how the network behaves.
 type Kind string
 
 const (
-	// Open: o endereço público é o do próprio computador.
+	// Open: the public address is the computer's own.
 	Open Kind = "aberta"
-	// Fixed: a mesma porta pública para todos os destinos. Conecta com quase todo mundo.
+	// Fixed: the same public port for every destination. Connects with almost everyone.
 	Fixed Kind = "fixa"
-	// Varying: uma porta para cada destino (CGNAT, 4G, algumas empresas). Só conecta direto com
-	// quem tem uma rede aberta ou fixa.
+	// Varying: one port per destination (CGNAT, 4G, some companies). Connects directly only with an open or fixed
+	// network.
 	Varying Kind = "variavel"
 	// Blocked: nenhuma resposta.
 	Blocked Kind = "bloqueada"
-	// Unknown: só um servidor respondeu, não dá para comparar.
+	// Unknown: only one server answered, there is nothing to compare.
 	Unknown Kind = "incerta"
 )
 
-// Report é o resultado.
+// Report is the result.
 type Report struct {
 	IPv4 Kind `json:"ipv4"`
 	IPv6 bool `json:"ipv6"`
-	// CGNAT: a operadora divide um endereço entre vários clientes (faixa reservada para isso).
+	// CGNAT: the provider shares one address among many customers (there is a range reserved for that).
 	CGNAT bool `json:"cgnat"`
-	// Servers é quanto cada servidor levou para responder, em ms (-1: não respondeu).
+	// Servers is how long each server took to answer, in ms (-1: no answer).
 	Servers map[string]int `json:"servers"`
 }
 
-// Classify compara o que dois servidores viram do mesmo soquete.
+// Classify compares what two servers saw from the same socket.
 func Classify(local netip.AddrPort, seen []netip.AddrPort) Kind {
 	switch {
 	case len(seen) == 0:
@@ -60,12 +60,12 @@ func Classify(local netip.AddrPort, seen []netip.AddrPort) Kind {
 	return Fixed
 }
 
-// Check pergunta a cada servidor STUN ("stun:nome:porta") qual endereço ele vê.
+// Check asks each STUN server ("stun:name:port") which address it sees.
 func Check(ctx context.Context, servers []string) Report {
 	r := Report{Servers: map[string]int{}}
 	var seen []netip.AddrPort
 	var local netip.AddrPort
-	// O mesmo soquete para todos: é a comparação que revela o tipo da rede.
+	// The same socket for all: the comparison is what reveals the kind of network.
 	if c, err := net.ListenUDP("udp4", nil); err == nil {
 		defer func() { _ = c.Close() }()
 		local = c.LocalAddr().(*net.UDPAddr).AddrPort()
@@ -97,7 +97,7 @@ func Check(ctx context.Context, servers []string) Report {
 	return r
 }
 
-// outbound é o endereço local que o sistema usaria para sair. Nada é enviado.
+// outbound is the local address the system would use to go out. Nothing is sent.
 func outbound(network, to string) netip.Addr {
 	c, err := net.Dial(network, to)
 	if err != nil {

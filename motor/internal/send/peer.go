@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// O controle de banda e o relógio dos quadros vêm do Openlive, helper/internal/rtc/publisher.go
+// The bandwidth control and the clock of the frames come from Openlive, helper/internal/rtc/publisher.go
 // (https://github.com/henriquefps/openlive).
 
 package send
@@ -23,25 +23,25 @@ import (
 )
 
 const (
-	// videoQueue é quantos quadros podem esperar por pessoa: meio segundo a 60 fps. Passou
-	// disso, a fila é jogada fora e o vídeo recomeça num quadro completo, sem acumular atraso.
+	// videoQueue is how many frames may wait per person: half a second at 60 fps. Beyond that, the queue is thrown away
+	// and the video starts over at a full frame, without piling up delay.
 	videoQueue = 30
 	audioQueue = 25
-	// answerWait é quanto a resposta espera pelos primeiros endereços, para irem juntos.
+	// answerWait is how long the answer waits for the first addresses, so they go together.
 	answerWait = 200 * time.Millisecond
 	streamID   = "ghostseat"
 )
 
-// Path é o caminho que a conexão escolheu. Não leva endereços, só o tipo deles.
+// Path is the way the connection chose. It carries no addresses, only their kind.
 type Path struct {
 	Local  string `json:"local"`
 	Remote string `json:"remote"`
 	IPv6   bool   `json:"ipv6"`
-	// Direto na mesma rede, sem passar pela internet.
+	// Straight over the same network, without going through the internet.
 	LAN bool `json:"lan"`
 }
 
-// PeerStats é um retrato do envio para uma pessoa.
+// PeerStats is a snapshot of the sending to one person.
 type PeerStats struct {
 	Peer         string  `json:"peer"`
 	Connected    bool    `json:"connected"`
@@ -50,12 +50,12 @@ type PeerStats struct {
 	Loss         float64 `json:"loss"`
 	RTTms        int     `json:"rttMs"`
 	Dropped      int     `json:"dropped"`
-	// Light: recebe a versão leve, pela internet lenta ou por estar vendo pequeno.
+	// Light: gets the light version, for a slow connection or for watching small.
 	Light bool  `json:"light"`
 	Path  *Path `json:"path,omitempty"`
 }
 
-// Peer é a conexão com uma pessoa que assiste.
+// Peer is the connection with a person who is watching.
 type Peer struct {
 	hub      *Hub
 	id, call string
@@ -70,7 +70,7 @@ type Peer struct {
 	estimator cc.BandwidthEstimator
 	rate      *RateController
 	recovery  recovery
-	// sentKbps é a média do último segundo; stepBytes e stepAt, onde a conta parou.
+	// sentKbps is the average of the last second. stepBytes and stepAt are where the count stopped.
 	sentKbps  float64
 	stepBytes int
 	stepAt    time.Time
@@ -78,9 +78,9 @@ type Peer struct {
 	everUp    bool
 	choice    chooser
 	tier      media.Tier
-	// view é o que a pessoa está vendo: grande, em miniatura ou nada.
+	// view is what the person is seeing: large, a thumbnail or nothing.
 	view string
-	// needKey: o próximo quadro enviado tem de ser completo.
+	// needKey: the next frame sent has to be a full one.
 	needKey   bool
 	dropped   int
 	bytes     int
@@ -123,14 +123,14 @@ func newPeer(h *Hub, id, call string) (*Peer, error) {
 	return p, nil
 }
 
-// minRate é o piso da conta de banda: abaixo dele nem a versão leve ajuda.
+// minRate is the floor of the bandwidth estimate: below it not even the light version helps.
 const minRate = 200
 
 func newRate(kbps int) *RateController {
 	return NewRateController(RateConfig{MinKbps: minRate, MaxKbps: kbps}, kbps)
 }
 
-// restart recomeça a conta depois de uma troca de qualidade.
+// restart starts the estimate over after a change of quality.
 func (p *Peer) restart() {
 	p.mu.Lock()
 	p.rate = newRate(p.hub.stream.Info().Kbps)
@@ -139,7 +139,7 @@ func (p *Peer) restart() {
 	p.mu.Unlock()
 }
 
-// O que quem assiste conta sobre o quadro dela, pelo canal de dados.
+// What the viewer tells about their tile, over the data channel.
 const (
 	viewBig  = "grande"
 	viewMini = "mini"
@@ -163,7 +163,7 @@ func (p *Peer) onView(v string) {
 	}
 }
 
-// step escolhe a versão desta pessoa e quanto ela pode pesar. on falso: não recebe vídeo agora.
+// step chooses the version of this person and how much it may weigh. on false: gets no video now.
 func (p *Peer) step(now time.Time, full [len(allTiers)]media.Layer) (tier media.Tier, kbps int, on bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -206,12 +206,12 @@ func (p *Peer) newAPI() (*webrtc.API, error) {
 	target := p.hub.stream.Info().Kbps * 1000
 	controller, err := cc.NewInterceptor(func() (cc.BandwidthEstimator, error) {
 		return gcc.NewSendSideBWE(
-			// Começa onde a folga já dá o peso inteiro, para não cair e subir logo na entrada.
+			// It starts where there is already room for the full weight, so it does not drop and climb right at the start.
 			gcc.SendSideBWEInitialBitrate(target*100/85),
 			gcc.SendSideBWEMinBitrate(200_000),
-			// Com folga para a taxa de bits subir no meio da transmissão, até o maior valor das configurações.
+			// With room for the bitrate to go up during the stream, up to the highest value in the settings.
 			gcc.SendSideBWEMaxBitrate(max(target*2, 30_000_000)),
-			// Sem espaçar os pacotes: cada quadro sai assim que fica pronto.
+			// No packet pacing: each frame leaves as soon as it is ready.
 			gcc.SendSideBWEPacer(gcc.NewNoOpPacer()),
 		)
 	})
@@ -231,7 +231,7 @@ func (p *Peer) newAPI() (*webrtc.API, error) {
 		return nil, err
 	}
 	var se webrtc.SettingEngine
-	// Uma queda curta não derruba: a conexão volta sozinha se a rede voltar em 20 segundos.
+	// A short drop does not end it: the connection comes back by itself if the network returns within 20 seconds.
 	se.SetICETimeouts(4*time.Second, 20*time.Second, 2*time.Second)
 	if p.hub.cfg.Setting != nil {
 		p.hub.cfg.Setting(&se)
@@ -292,7 +292,7 @@ func (p *Peer) answer(sdp string) error {
 		case <-p.done:
 			return
 		}
-		// Os endereços achados até aqui vão na resposta. Os outros seguem depois.
+		// The addresses found so far go in the answer. The others follow later.
 		p.emit(Event{Kind: KindAnswer, SDP: p.pc.LocalDescription().SDP})
 		select {
 		case <-time.After(p.hub.cfg.GiveUp):
@@ -357,11 +357,11 @@ func (p *Peer) close(state string) {
 	})
 }
 
-// pushVideo nunca espera: quem tem internet lenta não atrasa os outros.
+// pushVideo never waits: whoever has a slow connection does not delay the others.
 func (p *Peer) pushVideo(f media.EncodedFrame) {
 	p.mu.Lock()
 	if !p.connected || p.view == viewNone {
-		// Os próximos dependem deste, que não foi.
+		// The next ones depend on this one, which was not sent.
 		p.needKey = true
 		p.mu.Unlock()
 		return
@@ -377,7 +377,7 @@ func (p *Peer) pushVideo(f media.EncodedFrame) {
 		return
 	default:
 	}
-	// A fila encheu: joga fora o que está velho e recomeça no próximo quadro completo.
+	// The queue filled up: throw away what is old and start over at the next full frame.
 	for empty := false; !empty; {
 		select {
 		case <-p.videoIn:
@@ -407,8 +407,8 @@ func (p *Peer) writeVideo() {
 	for {
 		select {
 		case f := <-p.videoIn:
-			// O carimbo de tempo segue o intervalo real entre os quadros, não 1/fps: senão quem
-			// assiste acumula atraso quando a captura pula quadros.
+			// The timestamp follows the real gap between frames, not 1/fps: otherwise whoever watches piles up delay when the
+			// capture skips frames.
 			if gap := clock.Gap(f.PTS, time.Now()); gap > 0 {
 				_ = p.video.WriteSample(pionmedia.Sample{Duration: gap})
 			}
@@ -448,7 +448,7 @@ func (p *Peer) writeAudio() {
 	}
 }
 
-// readRTCP lê o que a pessoa responde: pedidos de quadro completo e a perda de pacotes.
+// readRTCP reads what the person answers: requests for a full frame and packet loss.
 func (p *Peer) readRTCP(s *webrtc.RTPSender, video bool) {
 	for {
 		pkts, _, err := s.ReadRTCP()
@@ -516,8 +516,8 @@ func (p *Peer) path() *Path {
 		return nil
 	}
 	out := &Path{Local: pair.Local.Typ.String(), Remote: pair.Remote.Typ.String()}
-	// Dois endereços locais só se alcançam sem passar pela internet. O IPv6 público é exceção: ele
-	// também é "host", esteja a pessoa na mesma casa ou longe.
+	// Two local addresses only reach each other without going through the internet. Public IPv6 is the exception: it is
+	// also a "host", whether the person is in the same home or far away.
 	out.LAN = out.Local == "host" && out.Remote == "host"
 	if a, err := netip.ParseAddr(pair.Remote.Address); err == nil {
 		out.IPv6 = a.Is6() && !a.Is4In6()

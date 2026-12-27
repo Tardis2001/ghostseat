@@ -1,4 +1,4 @@
-// A sala. Todos os quadros do mesmo tamanho, ou um grande no centro e os outros em miniatura.
+// The room. All tiles the same size, or a large one in the centre and the others as thumbnails.
 import { BRAND } from '../brand.mjs';
 import { CameraPublisher } from '../camera.mjs';
 import { ScreenPublisher } from '../engine.mjs';
@@ -19,9 +19,9 @@ import { MineTile, PersonTile, quality, StreamTile } from './tiles.mjs';
 import { askCamera } from './webcam.mjs';
 
 const IDLE_MS = 2600;
-/** Quadros mais baixos que isto recebem a versão leve do vídeo. */
+/** Tiles shorter than this get the light version of the video. */
 const SMALL = 300;
-/** O que os quadros deixam livre: a faixa do relógio, a barra de baixo, os lados e o aviso acima da barra. */
+/** What the tiles leave free: the strip of the timer, the bottom bar, the sides and the notice above the bar. */
 const ROOM = { top: 46, bar: 96, side: 16, note: 28 };
 const SMALL_ROOM = { top: 30, bar: 48, side: 6, note: 18 };
 const list = (apps) => apps.map((a) => a.name).join(', ');
@@ -32,20 +32,20 @@ export function roomView(api, session, leave) {
   const tiles = new Map();
   const resources = publisher && new Resources({ publisher, camera, watching: () => [...tiles.values()].some((t) => t instanceof StreamTile && t.watcher) });
   let focus = null;
-  /** A pessoa já escolheu como ver: não muda sozinho. */
+  /** The person already chose how to see it: it does not change by itself. */
   let chosen = false;
   let people = store.get('participantes') ?? true;
   let paused = false;
   let pausedNote = null;
 
   const stage = h('main.palco');
-  // Sozinho na sala, um cartão no canto de cima mostra o código grande, para ditar. Some quando alguém entra.
+  // Alone in the room, a card in the top corner shows the code large, to dictate. It leaves when someone joins.
   const inviteCode = h('strong');
   const invite = h('aside.convite', { hidden: true, 'aria-label': 'Convite' },
     h('span', {}, 'Convide seus amigos'),
     h('button.codigao', { type: 'button', title: 'Copiar código', 'aria-label': 'Copiar código do convite', onclick: copyCode }, inviteCode),
     h('span.sub', {}, 'Envie o código ou ', h('button.linkado', { type: 'button', onclick: copyLink }, 'copie o link')));
-  // O tempo da sala, igual para todos: conta desde que ela foi criada.
+  // The room timer, the same for everyone: it counts from when the room was created.
   const clock = h('div.relogio', { role: 'timer', 'aria-label': 'Tempo da sala', hidden: session.openedAt == null });
   const tick = () => {
     clock.hidden = session.openedAt == null;
@@ -57,8 +57,8 @@ export function roomView(api, session, leave) {
   const offline = h('div.faixa', { hidden: true, role: 'status' }, 'Sem conexão. Reconectando…');
   const control = (name, label, onclick, kind = '') => h(`button.controle${kind}`, { type: 'button', 'aria-label': label, onclick }, icon(name, 22));
 
-  // A ordem é a de quem vem do Discord: câmera, transmitir e opções no meio, e sair separado.
-  // O desenho diz como a câmera está, como no Discord: riscada é desligada. O texto diz o que o clique faz.
+  // The order is the one of whoever comes from Discord: camera, share and settings in the middle, and leaving apart.
+  // The drawing says how the camera is, as on Discord: crossed out is off. The text says what the click does.
   const cam = control('video-off', 'Ligar câmera', () => (camera.on ? camera.stop() : onCamera()));
   const camPick = control('chevron-up', 'Opções de câmera', onCamera, '.seta');
   const cams = h('div.grupo', { hidden: !CameraPublisher.available }, cam, camPick);
@@ -81,7 +81,7 @@ export function roomView(api, session, leave) {
   const mini = publisher && Mini.available ? new Mini((want) => publisher.float(want), onMini) : null;
   const small = control('picture-in-picture-2', 'Janela flutuante', () => mini.toggle(true), '.menor');
   small.hidden = !mini;
-  // Na janelinha, a faixa de cima serve de alça para arrastar.
+  // In the floating window, the top strip is the handle to drag it.
   const grow = h('button', { type: 'button', title: 'Restaurar janela', 'aria-label': 'Restaurar janela', onclick: () => mini.toggle(false) }, icon('maximize', 14));
   const handle = h('header.alca', {}, h('i'), grow);
   const grip = h('div.puxador', { 'aria-hidden': 'true' });
@@ -100,7 +100,7 @@ export function roomView(api, session, leave) {
 
   // --- quadros ---
 
-  /** Numa tela inteira em que esta janela aparece, quem assiste leria o código: ele some até parar. */
+  /** Sharing a whole screen where this window shows, viewers would read the code: it hides until the stream stops. */
   function showCode() {
     const seen = publisher?.status === 'live' && publisher.source === 'screen' && !publisher.previewSafe;
     const text = seen ? '••• •••' : spell(session.short);
@@ -112,8 +112,8 @@ export function roomView(api, session, leave) {
     hide(...session.members.map((m) => m.name), session.short, spell(session.short));
     showCode();
     if (paused) return;
-    // Cada pessoa num lugar só, na ordem em que entrou: a transmissão dela, com o nome, ou a inicial. A
-    // câmera, se estiver ligada, fica ao lado da transmissão.
+    // Each person in a single place, in the order they joined: their stream, with the name, or the initial. The camera,
+    // if it is on, sits next to the stream.
     const wanted = [];
     for (const m of session.members) {
       const mine = m.id === session.me;
@@ -129,7 +129,7 @@ export function roomView(api, session, leave) {
       tile.close(false);
       fadeOut(tile.el);
       if (focus !== key) continue;
-      // Quem estava ampliado começou a transmitir: a transmissão entra no lugar.
+      // The enlarged person started streaming: the stream takes the place.
       const stream = key === session.me ? 'minha' : `${key}:tela`;
       focus = keys.has(stream) ? stream : null;
       chosen &&= !!focus;
@@ -139,7 +139,7 @@ export function roomView(api, session, leave) {
       if (!tile) {
         tile = key === 'minha' ? new MineTile(key, { onPick, onFull }) : key.endsWith(':tela') ? new StreamTile(key, session, m, { onPick, onFull, onRemove }) : new PersonTile(key, session, { onPick, onFull, onRemove });
         tile.fresh = true;
-        // Parar e voltar a assistir muda o que cada pessoa envia: conta de novo o tamanho de cada quadro.
+        // Stopping and resuming changes what each person sends: work out the size of each tile again.
         tile.el.addEventListener('visto', () => arrange({ animate: false }));
         tiles.set(key, tile);
         stage.append(tile.el);
@@ -150,12 +150,12 @@ export function roomView(api, session, leave) {
         if (tile instanceof PersonTile) tile.camera(m.id === session.me ? camera : null);
       }
     }
-    // A ordem de `wanted`. Quem já estava não muda de lugar em relação aos outros.
+    // The order of `wanted`. Whoever was already there does not move relative to the others.
     const order = wanted.map(([k]) => [k, tiles.get(k)]);
     tiles.clear();
     for (const [k, t] of order) tiles.set(k, t);
 
-    // Uma transmissão só: já abre grande, que é o que a pessoa veio ver.
+    // A single stream: it opens large right away, since it is what the person came to see.
     const streams = [...tiles.keys()].filter((k) => k.endsWith(':tela'));
     if (!chosen && !focus && streams.length === 1) focus = streams[0];
     if (!chosen && focus && streams.length > 1) focus = null;
@@ -170,7 +170,7 @@ export function roomView(api, session, leave) {
     pick(focus === tile.key ? null : tile.key);
   }
 
-  /** Clique duplo: grande e em tela cheia, ou de volta. */
+  /** Double click: large and in full screen, or back. */
   function onFull(tile) {
     if (focus !== tile.key) pick(tile.key);
     toggleFull();
@@ -190,7 +190,7 @@ export function roomView(api, session, leave) {
     const { top: TOP, bar: BAR, side: SIDE, note: NOTE } = mini?.on ? SMALL_ROOM : ROOM;
     const big = tiles.get(focus);
     const video = !!big && !(big instanceof PersonTile);
-    // O convite flutua por cima. O aviso fica entre os quadros e a barra: os quadros param antes dele.
+    // The invite floats on top. The notice sits between the tiles and the bar: the tiles stop before it.
     invite.hidden = session.members.length > 1 || !session.short;
     el.classList.toggle('sozinha', !invite.hidden);
     empty.hidden = all.some((t) => !(t instanceof PersonTile));
@@ -200,13 +200,13 @@ export function roomView(api, session, leave) {
     let places;
     if (big) {
       const thumb = Math.min(100, H * 0.18);
-      // Na sala grande, as miniaturas ficam entre o relógio e o convite. Na pequena, abaixo da alça.
+      // In the large room, the thumbnails sit between the timer and the invite. In the small one, below the handle.
       const from = mini?.on ? TOP - 4 : 10;
       const side = !mini?.on && W > 620 ? 96 : SIDE;
       const thumbs = strip({ x: side, y: from, w: W - 2 * side }, rest.length, thumb);
       const top = showStrip ? from + thumbs[0].h + (mini?.on ? 4 : 10) : 0;
       const area = { x: 0, y: top, w: W, h: H - top };
-      // Um vídeo usa a área inteira, com a proporção dele. Uma pessoa fica num quadro 16:9.
+      // A video uses the whole area, in its own proportion. A person sits in a 16:9 tile.
       const place = video ? area : fit({ x: SIDE, y: top + (showStrip ? SIDE : TOP), w: W - 2 * SIDE, h: area.h - (showStrip ? SIDE : TOP) - below });
       places = new Map([[big, place], ...rest.map((t, i) => [t, thumbs[i]])]);
     } else {
@@ -234,7 +234,7 @@ export function roomView(api, session, leave) {
 
   function onMini(on) {
     el.classList.toggle('janelinha', on);
-    // Em tamanho pequeno, o que interessa é a transmissão de alguém: já abre nela.
+    // In a small size, what matters is someone's stream: it opens on it.
     const other = [...tiles.values()].find((t) => t instanceof StreamTile);
     if (on && other && !(tiles.get(focus) instanceof StreamTile)) focus = other.key;
     showPanel(false);
@@ -244,7 +244,7 @@ export function roomView(api, session, leave) {
   const onEscape = (e) => e.key === 'Escape' && mini?.on && !document.querySelector('dialog[open]') && mini.toggle(false);
   addEventListener('keydown', onEscape);
 
-  // --- controles que somem ---
+  // --- controls that hide ---
 
   let idle = 0;
   function awake() {
@@ -258,7 +258,7 @@ export function roomView(api, session, leave) {
   function toggleFull() {
     if (document.fullscreenElement) document.exitFullscreen();
     else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
-    else [...tiles.values()].find((t) => t.key === focus)?.video?.webkitEnterFullscreen?.(); // iPhone: só o próprio vídeo.
+    else [...tiles.values()].find((t) => t.key === focus)?.video?.webkitEnterFullscreen?.(); // iPhone: only the video itself.
   }
   const onFullChange = () => {
     const on = !!document.fullscreenElement;
@@ -270,7 +270,7 @@ export function roomView(api, session, leave) {
   const resize = new ResizeObserver(() => arrange({ animate: false }));
   resize.observe(el);
 
-  // --- ações ---
+  // --- actions ---
 
   const watchers = () => [...tiles.values()].map((t) => t.watcher).filter(Boolean);
   setSummary(() => networkReport({ session, publisher, watchers: watchers() }));
@@ -294,7 +294,7 @@ export function roomView(api, session, leave) {
     });
   }
 
-  /** Escolher e se ver antes. Com a câmera ligada, serve para trocar de câmera. */
+  /** Pick and see yourself first. With the camera on, it is for changing cameras. */
   async function onCamera() {
     if (document.querySelector('dialog[open]')) return;
     const choice = await askCamera({ on: camera.on });
@@ -332,7 +332,7 @@ export function roomView(api, session, leave) {
     if (choice) publisher.change(choice);
   }
 
-  /** O navegador não transmite: abre no aplicativo ou baixa. */
+  /** The browser does not stream: open in the app or download it. */
   function needApp() {
     const q = new URLSearchParams({ sala: session.link, nome: store.get('nome') ?? '' });
     const box = dialog(
@@ -348,7 +348,7 @@ export function roomView(api, session, leave) {
     );
   }
 
-  /** Aberto no aplicativo: esta página para os vídeos e o som, para não entrar na transmissão. */
+  /** Opened in the app: this page stops the videos and the sound, so they do not go into the stream. */
   function pause() {
     paused = true;
     for (const t of tiles.values()) t.close();
@@ -364,11 +364,11 @@ export function roomView(api, session, leave) {
     stage.replaceChildren(pausedNote);
   }
 
-  // --- a minha transmissão ---
+  // --- my stream ---
 
   let panelTimer = 0;
   let warned = '';
-  /** Os detalhes abrem sozinhos quando há um aviso novo, e saem da frente depois. */
+  /** The details open by themselves when there is a new warning, and get out of the way after. */
   function showPanel(on, forMs = 0) {
     clearTimeout(panelTimer);
     panel.hidden = !on || mini?.on || panel.childElementCount === 0;
@@ -377,7 +377,7 @@ export function roomView(api, session, leave) {
 
   function onPublisher() {
     const { status: s, viewers, info, sound, kbps } = publisher;
-    // A mesma regra da câmera: aceso é ligado. O vermelho fica só para Sair.
+    // The same rule as the camera: lit is on. Red is only for leaving.
     share.classList.toggle('ligado', s === 'live');
     share.classList.toggle('principal', s !== 'live');
     setIcon(share, s === 'starting' ? 'x' : 'monitor-up', s === 'live' ? 'Parar transmissão' : s === 'starting' ? 'Cancelar' : 'Transmitir');
@@ -393,7 +393,7 @@ export function roomView(api, session, leave) {
       if (publisher.changing) line('replace', false, publisher.picking ? 'Escolha a nova fonte na janela do sistema.' : 'Trocando a fonte…');
       if (!info.hardware) line('gauge', true, 'GPU indisponível. O vídeo está sendo codificado pela CPU e pode reduzir o FPS dos jogos.');
       const tight = kbps > 0 && kbps < info.kbps * 0.7;
-      // Se a internet aperta, a câmera cede antes da tela.
+      // If the connection gets tight, the camera gives way before the screen.
       camera.reduce(tight || !resources.plan.camera);
       const why = { processador: 'CPU', placa: 'GPU', memoria: 'RAM' }[resources.cause];
       if (why && quality(info) !== quality(publisher.first)) line('gauge', true, `Limite de ${why} atingido. Qualidade reduzida para ${quality(info)}.`);
@@ -422,7 +422,7 @@ export function roomView(api, session, leave) {
     onPublisher.last = s;
   }
 
-  // --- a sala ---
+  // --- the room ---
 
   camera.addEventListener('change', () => {
     setIcon(cam, camera.on ? 'video' : 'video-off', camera.on ? 'Desligar câmera' : 'Ligar câmera');

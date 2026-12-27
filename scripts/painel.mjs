@@ -1,6 +1,6 @@
-// Cria a chave da página do dono (quantas salas e pessoas agora). Uso: node scripts/painel.mjs https://endereco
-// O link com a chave fica em docs/privado/, fora do Git. Para o servidor vai só um resumo dela, que não
-// permite descobrir a chave.
+// Creates the key of the owner's page (how many rooms and people right now). Usage: node scripts/admin-key.mjs https://address
+// The link with the key goes to docs/privado/, outside Git. The server only gets a digest of it, which does not
+// allow finding out the key.
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 

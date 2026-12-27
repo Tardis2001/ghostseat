@@ -1,5 +1,5 @@
-// A página do dono do ponto de encontro: quantas salas estão abertas e quantas pessoas há nelas. Só os
-// dois números. A chave vem depois do # do endereço, que o navegador nunca manda para o servidor sozinho.
+// The page of the owner of the signaling server: how many rooms are open and how many people are in them. Only the
+// two numbers. The key comes after the # of the address, which the browser never sends to the server by itself.
 import { h } from './ui/dom.mjs';
 
 const EVERY_MS = 10_000;

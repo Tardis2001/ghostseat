@@ -1,4 +1,4 @@
-// Mede a hospedagem de verdade. Uso: node scripts/sondar.mjs https://endereco CHAVE [ws|hold|info|carga]
+// Measures the real host. Usage: node scripts/probe.mjs https://address KEY [ws|hold|info|load]
 const [base, key, what = 'info'] = process.argv.slice(2);
 const at = (p) => `${base}/_sonda/${key}/${p}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,7 +44,7 @@ if (what === 'ws') {
   process.exit();
 }
 if (what === 'vigia') {
-  // Vê se o processo troca ou dorme: uma consulta a cada N segundos.
+  // Sees if the process changes or sleeps: one request every N seconds.
   let last;
   for (;;) {
     const r = await fetch(at('info')).then((x) => x.json(), (e) => ({ id: `falha ${e.cause?.code ?? ''}` }));

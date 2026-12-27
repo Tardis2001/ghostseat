@@ -1,12 +1,12 @@
-// Movimento dos quadros. Só mexe em posição, escala e transparência, que a placa de vídeo desenha
-// sem recalcular a página.
+// Motion of the tiles. It only touches position, scale and transparency, which the graphics card draws without
+// computing the page again.
 
 const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
-/** Sem animação: pedido no sistema, ou computador apertado. */
+/** No animation: asked in the system, or a computer short of resources. */
 export const calm = () => document.documentElement.dataset.efeitos === 'menos' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Põe o quadro num lugar novo. Ele desliza de onde está agora, mesmo no meio de outro movimento. */
+/** Puts the tile in a new place. It slides from where it is now, even in the middle of another movement. */
 export function moveTo(el, to, { animate = true } = {}) {
   const known = el.style.width !== '';
   const from = known && animate && !calm() ? el.getBoundingClientRect() : null;
@@ -32,7 +32,7 @@ export function enter(el) {
   if (!calm()) el.animate([{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
 }
 
-/** Some com movimento e só então sai da página. */
+/** Leaves smoothly and only then goes out of the page. */
 export function leave(el) {
   el.inert = true;
   if (calm()) return el.remove();
@@ -41,14 +41,14 @@ export function leave(el) {
 
 const GAP = 12;
 
-/** A maior caixa 16:9 que cabe na área, centralizada. */
+/** The largest 16:9 box that fits in the area, centred. */
 export function fit(area) {
   const w = Math.min(area.w, (area.h * 16) / 9);
   const h = (w * 9) / 16;
   return { x: area.x + (area.w - w) / 2, y: area.y + (area.h - h) / 2, w, h };
 }
 
-/** Todos do mesmo tamanho, o maior possível, com a última fileira centralizada. */
+/** All the same size, as large as possible, with the last row centred. */
 export function grid(area, n) {
   let best = { w: 0, cols: 1 };
   for (let cols = 1; cols <= n; cols++) {
@@ -67,7 +67,7 @@ export function grid(area, n) {
   });
 }
 
-/** Uma fileira de miniaturas em cima. Encolhem para caber todas. */
+/** A row of thumbnails on top. They shrink so all of them fit. */
 export function strip(area, n, height) {
   const w = Math.min((height * 16) / 9, (area.w - 8 * (n - 1)) / n);
   const h = (w * 9) / 16;

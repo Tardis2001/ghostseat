@@ -59,7 +59,7 @@ test('o servidor reinicia e a sala se refaz, com a mesma senha e os mesmos lugar
   const b = await one.post('/api/join', { room: a.room, name: 'Jonas', password: 'gato' });
   await one.stop();
   const two = await start({}, one.port);
-  // Volta primeiro quem não criou a sala.
+  // Whoever did not create the room comes back first.
   const sb = await two.post('/api/sync', { token: b.token, boot: b.boot, rev: b.rev, ack: 5 });
   assert.notEqual(sb.boot, b.boot);
   assert.equal(sb.members[0].name, 'Jonas (2)');
@@ -237,7 +237,7 @@ test('quem tenta adivinhar o código curto é barrado, e o link continua valendo
   assert.equal((await post('/api/join', { room: a.short, name: 'X' }, from('192.0.2.1'))).error, 'devagar', 'nem acertando, depois de errar tanto');
   assert.equal((await post('/api/join', { room: a.short, name: 'Bia' }, from('192.0.2.2'))).status, 200, 'os outros seguem normais');
   assert.equal((await post('/api/join', { room: a.room, name: 'Caio' }, from('192.0.2.1'))).status, 200, 'pelo link, entra');
-  // Vindo de muitos lugares, o limite é do servidor.
+  // Coming from many places, the limit is the server's.
   for (let i = 0; i < 60; i++) await guess(i, `192.0.2.${10 + i}`);
   assert.equal((await post('/api/look', { room: a.short }, from('192.0.2.200'))).error, 'devagar');
   assert.equal((await post('/api/look', { room: a.room }, from('192.0.2.200'))).exists, true);

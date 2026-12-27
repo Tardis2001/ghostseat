@@ -19,7 +19,7 @@ test('o log não leva nada pessoal', () => {
     ['em C:\\Users\\usuario\\AppData', 'em [pasta pessoal]\\AppData'],
     ['joao@exemplo.com', '[e-mail]'],
     ['x'.repeat(80), '[código]'],
-    // O que serve para achar o problema continua.
+    // What helps to find the problem stays.
     ['1280x720@60 vaapi 03:12:45 12.5 fps', '1280x720@60 vaapi 03:12:45 12.5 fps'],
     ['GStreamer 1.28.9: erro 0x80070005', 'GStreamer 1.28.9: erro 0x80070005'],
   ]) assert.equal(redact(dirty), clean);

@@ -1,5 +1,5 @@
-// O motor roda num processo separado: abre ao transmitir e fecha depois. Se ele cair, a sala
-// continua aberta. A conversa é uma mensagem JSON por linha.
+// The engine runs in a separate process: it opens when streaming and closes after. If it crashes, the room stays
+// open. The conversation is one JSON message per line.
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -18,7 +18,7 @@ export class Engine {
   #turn = null;
   #log;
 
-  /** `emit` recebe cada aviso do motor, e `log` cada linha do registro dele. `cache` é uma pasta para guardar o que acelera a abertura. */
+  /** `emit` gets every notice from the engine, and `log` every line of its log. `cache` is a folder for what makes it open faster. */
   constructor(emit, log, dirs, cache) {
     this.#emit = emit;
     this.#log = log;
@@ -38,8 +38,8 @@ export class Engine {
   }
 
   /**
-   * No Linux, usa o GStreamer do sistema quando ele tem tudo: ele combina com a placa de vídeo dali.
-   * Senão, usa as peças que vieram com o aplicativo.
+   * On Linux, uses the system's GStreamer when it has everything: it matches the graphics card there.
+   * Otherwise, uses the parts that came with the app.
    */
   async #environment() {
     const dir = dirname(this.#path);
@@ -78,7 +78,7 @@ export class Engine {
       child.stdin.on('error', () => {});
       createInterface({ input: child.stderr }).on('line', (line) => {
         if (process.env.GHOSTSEAT_DEPURAR) console.error(line);
-        // A hora do computador não interessa: a tela põe o tempo dela.
+        // The time of the computer does not matter: the interface puts its own.
         this.#log(line.replace(/^time=\S+ /, '').replace(/^level=INFO msg=/, ''));
       });
       createInterface({ input: child.stdout }).on('line', (line) => {
@@ -104,7 +104,7 @@ export class Engine {
     const child = this.#child;
     this.#child = this.#ready = this.#turn = null;
     if (!child) return;
-    // Fechar a entrada pede para sair com calma. Se travar, encerra à força.
+    // Closing the input asks it to leave calmly. If it hangs, it is killed.
     child.stdin.end();
     const timer = setTimeout(() => child.kill(sandbox ? 'SIGTERM' : 'SIGKILL'), 4000);
     child.once('exit', () => clearTimeout(timer));

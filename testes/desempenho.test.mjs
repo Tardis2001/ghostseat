@@ -53,7 +53,7 @@ test('devolve com folga, e espera mais se piorar logo depois', () => {
   assert.equal(g.level, 1);
   const again = drive(g, fine, steps, 200, 62_000);
   assert.ok(again[0][0] >= 85, `voltou cedo demais: ${again[0][0]} s`);
-  // Perto do limite não é folga.
+  // Close to the limit is not room to spare.
   drive(g, heavy, steps, 6, 400_000);
   assert.deepEqual(drive(g, { ...fine, usage: { cpu: 28, memMB: 300 } }, steps, 300, 406_000), []);
 });

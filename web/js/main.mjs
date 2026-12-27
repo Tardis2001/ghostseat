@@ -14,7 +14,7 @@ let session = null;
 
 document.title = BRAND.name;
 
-/** Lê um link de sala, o código dele ou o código curto, digitado de qualquer jeito. */
+/** Reads a room link, its code or the short code, typed in any way. */
 export function parseLink(text) {
   const s = String(text ?? '').trim();
   const typed = s.replace(/[\s.-]/g, '');
@@ -29,7 +29,7 @@ export function parseLink(text) {
     if (url.protocol === 'https:' || url.hostname === 'localhost') base = url.origin;
     else return null;
   }
-  // A página só pode falar com o próprio endereço.
+  // The page can only talk to its own address.
   return { room, base: bridge ? base : here };
 }
 
@@ -42,7 +42,7 @@ function show(next) {
 const client = bridge ? 'app' : 'web';
 const api = {
   isApp: !!bridge,
-  /** O aplicativo pergunta antes de fechar no meio de uma transmissão. */
+  /** The app asks before closing in the middle of a stream. */
   setLive: (on) => bridge?.setLive(on),
   parseLink,
   async create(name, password) {
@@ -85,7 +85,7 @@ function enter(s) {
 }
 
 addEventListener('pagehide', () => session?.leave());
-// O celular guarda a página fechada e a mostra de novo ao voltar: a sala dela já acabou.
+// The phone keeps a closed page and shows it again on the way back: its room has already ended.
 addEventListener('pageshow', (e) => e.persisted && location.reload());
 
 if (bridge) {
@@ -99,8 +99,8 @@ if (bridge) {
     const name = link.name || store.get('nome');
     session?.leave();
     session = null;
-    // Um site qualquer pode chamar este atalho: num ponto de encontro que não é o nosso, a
-    // pessoa confirma antes de entrar.
+    // Any site can call this link: on a signaling server that is not ours, the person confirms before
+    // joining.
     if (!name || target.base !== here) return api.openRoom(target);
     api.join(target, name).catch(() => api.openRoom(target));
   });

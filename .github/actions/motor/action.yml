@@ -36,7 +36,7 @@ runs:
       if: runner.os == 'Windows'
       shell: bash
       run: |
-        # O pacote traz uma cópia antiga do próprio compilador. Misturada com a de verdade, o programa nem
+        # The package brings an old copy of the compiler itself. Mixed with the real one, the program does not even
         # abre ("pseudo relocation out of range").
         cd /c/gst/lib && mkdir -p ../fora
         for f in $(ls | grep -iE '^lib(mingw|msvcr|ucrt|gcc|moldname|m\.a|winpthread|pthread|stdc|supc|kernel32|user32|advapi32|shell32|ole32|oleaut32|gdi32|ws2_32|winmm|uuid)' || true); do mv "$f" ../fora/; done

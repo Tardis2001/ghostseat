@@ -1,6 +1,6 @@
-// A presença na sala: quem está, o que cada um transmite e os recados entre as pessoas.
-// É o único módulo que sabe falar com o ponto de encontro. Trocar a forma de falar, ou pôr um
-// repassador no meio, muda só aqui.
+// Presence in the room: who is there, what each one is streaming and the messages between people.
+// It is the only module that knows how to talk to the signaling server. Changing the way of talking, or putting a
+// relay in between, changes only here.
 
 import { log } from './log.mjs';
 
@@ -12,12 +12,12 @@ export class ServerError extends Error {
   }
 }
 
-/** Respostas que encerram a sala para esta pessoa. As outras são passageiras. */
+/** Answers that end the room for this person. The others are temporary. */
 const FINAL = new Set(['removido', 'sala_acabou', 'comprovante_invalido', 'sala_cheia']);
 
 /**
- * De quanto em quanto tempo consultar. Com a campainha (WebSocket) ligada, quase nunca: ela avisa
- * quando há novidade. Sem ela, rápido enquanto alguém conecta e devagar depois.
+ * How often to poll. With the bell (WebSocket) on, almost never: it rings when there is
+ * news. Without it, fast while someone is connecting and slowly after.
  */
 const WITH_BELL_MS = 10_000;
 const FAST_MS = 500;
@@ -49,8 +49,8 @@ export async function call(base, path, body, { signal, timeout = 15_000 } = {}) 
 export const look = (base, room) => call(base, 'look', { room });
 
 /**
- * Eventos: `members` (lista mudou), `message` (recado de alguém), `online` (true/false) e
- * `ended` (código do motivo).
+ * Events: `members` (the list changed), `message` (from someone), `online` (true/false) and
+ * `ended` (code of the reason).
  */
 export class Session extends EventTarget {
   #base;
@@ -72,9 +72,9 @@ export class Session extends EventTarget {
     super();
     this.#base = base;
     this.room = welcome.room;
-    /** O código curto, para ditar. */
+    /** The short code, to dictate. */
     this.short = welcome.short ?? '';
-    /** Quando a sala abriu, no relógio desta página: o do computador pode estar errado. Null: não se sabe. */
+    /** When the room opened, in this page's clock: the computer's may be wrong. Null: unknown. */
     this.openedAt = Number.isFinite(welcome.age) ? performance.now() - welcome.age : null;
     this.me = welcome.me;
     this.ice = welcome.ice;
@@ -113,13 +113,13 @@ export class Session extends EventTarget {
     this.#ring(this.#running.signal);
   }
 
-  /** Conta para a sala o que esta pessoa está transmitindo. */
+  /** Tells the room what this person is streaming. */
   setState(change) {
     this.#state = { ...this.#state, ...change };
     this.#wake();
   }
 
-  /** Manda um recado para alguém da sala. Se a internet cair, ele espera e vai depois. */
+  /** Sends a message to someone in the room. If the network drops, it waits and goes later. */
   send(to, type, media, call, data) {
     this.#n = Math.max(this.#n + 1, Date.now());
     this.#outbox.push({ n: this.#n, to, type, media, call, data });
@@ -134,7 +134,7 @@ export class Session extends EventTarget {
 
   leave() {
     this.#stop();
-    // Vai mesmo se a página estiver fechando.
+    // It goes even if the page is closing.
     const body = JSON.stringify({ token: this.#token });
     fetch(`${this.#base}/api/leave`, { method: 'POST', body, keepalive: true, headers: { 'content-type': 'application/json' } }).catch(() => {});
   }
@@ -149,13 +149,13 @@ export class Session extends EventTarget {
     this.#fastUntil = Date.now() + FAST_FOR_MS;
   }
 
-  /** Há algo novo para mandar ou buscar: não espera a próxima consulta. */
+  /** There is something new to send or fetch: do not wait for the next poll. */
   #wake() {
     this.#again = true;
     this.#nap?.abort();
   }
 
-  /** Abre a campainha. Se não abrir ou cair, as consultas dão conta sozinhas. */
+  /** Opens the bell. If it does not open or falls, the polls manage by themselves. */
   async #ring(signal) {
     for (let failures = 0; !signal.aborted && failures < 6; ) {
       const ws = (this.#bell = new WebSocket(`${this.#base.replace(/^http/, 'ws')}/api/wake`));
@@ -204,7 +204,7 @@ export class Session extends EventTarget {
 
   #take(r) {
     if (r.boot !== this.#boot) {
-      // O servidor reiniciou e refez a sala: a contagem de recados recomeça.
+      // The server restarted and rebuilt the room: the message count starts over.
       log('sala', 'o servidor reiniciou e a sala foi refeita');
       this.#boot = r.boot;
       this.#ack = 0;

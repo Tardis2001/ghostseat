@@ -1,13 +1,13 @@
-// A janelinha: o aplicativo inteiro encolhe, com a sala toda dentro, e fica por cima das outras janelas, no canto superior direito do
-// Discord. É a mesma janela de sempre, então continua de fora da própria transmissão, como já era.
+// The floating window: the whole app shrinks, with the entire room inside, and stays on top of the others, at the top right corner of
+// Discord. It is the same window as always, so it stays out of the person's own stream, as it already did.
 import { store, toast } from './dom.mjs';
 
 const bridge = globalThis.ghostseat;
-/** Longe do canto o bastante para não tampar os botões de cima do Discord. */
+/** Far enough from the corner not to cover Discord's top buttons. */
 const START = { w: 440, h: 300, dx: 14, dy: 58 };
 const SAVED = 'janelinha-sala';
 
-/** `float` pede ao motor; `onChange(ligada)` arruma a sala. */
+/** `float` asks the engine. `onChange(on)` arranges the room. */
 export class Mini {
   #float;
   #onChange;
@@ -44,13 +44,13 @@ export class Mini {
     this.#placed = r.done;
     if (!r.done) {
       await bridge.mini({ on: true, place: true, ...at, anchor: r.anchor });
-      // Fora do KDE, o Wayland não deixa um programa se pôr por cima.
+      // Outside KDE, Wayland does not let a program put itself on top.
       if (bridge.platform === 'linux') toast('Para manter a janela na frente, clique com o botão direito na barra de título e ative a opção de sempre no topo.');
     }
   }
 
   async #close() {
-    // Guarda onde a pessoa deixou, em relação ao Discord, para a próxima vez abrir igual.
+    // Keeps where the person left it, relative to Discord, so the next time it opens the same way.
     let last = null;
     if (this.#placed) {
       const { was, anchor } = await this.#float({ on: false, back: this.#back });
@@ -62,7 +62,7 @@ export class Mini {
     this.#onChange(false);
   }
 
-  /** Arrastar o canto de baixo muda o tamanho. O de cima não sai do lugar. */
+  /** Dragging the bottom corner changes the size. The top one does not move. */
   grip(el) {
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();

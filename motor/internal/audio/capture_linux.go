@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A ideia do nó solto, ligado só por ferramentas do PipeWire, vem do Openlive,
+// The idea of a loose node, linked only by PipeWire tools, comes from Openlive,
 // helper/internal/audio/capture.go (https://github.com/henriquefps/openlive).
 
 package audio
@@ -23,15 +23,15 @@ import (
 	"time"
 )
 
-// Capture grava os sons aprovados e entrega em PCM. Se algo falhar, entrega nada: nunca troca para
-// o som geral do sistema.
+// Capture records the approved sounds and delivers PCM. If anything fails it delivers nothing: it never falls
+// back to the general sound of the system.
 type Capture struct {
 	log      *slog.Logger
 	node     string
 	onChange func(Sound)
 
 	pcm, feed *os.File
-	// open deixa o som passar. Fecha na hora se aparecer uma ligação que ninguém aprovou.
+	// open lets the sound through. It shuts at once if a link nobody approved shows up.
 	open atomic.Bool
 
 	mu    sync.Mutex
@@ -43,7 +43,7 @@ type Capture struct {
 	poke   chan struct{}
 }
 
-// StartCapture começa a ouvir os sons que rules aprova. onChange recebe cada mudança na lista.
+// StartCapture starts listening to the sounds rules approves. onChange gets every change in the list.
 func StartCapture(rules Rules, log *slog.Logger, onChange func(Sound)) (*Capture, error) {
 	for _, tool := range []string{"pw-record", "pw-link", "pw-dump"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -65,10 +65,10 @@ func StartCapture(rules Rules, log *slog.Logger, onChange func(Sound)) (*Capture
 	return c, nil
 }
 
-// PCM é de onde sai o som.
+// PCM is where the sound comes out.
 func (c *Capture) PCM() *os.File { return c.pcm }
 
-// Stop encerra a captura.
+// Stop ends the capture.
 func (c *Capture) Stop() {
 	c.cancel()
 	c.wg.Wait()
@@ -76,7 +76,7 @@ func (c *Capture) Stop() {
 	_ = c.pcm.Close()
 }
 
-// supervise reabre a captura se ela cair. Enquanto isso, não há som.
+// supervise opens the capture again if it falls. Meanwhile there is no sound.
 func (c *Capture) supervise(ctx context.Context) {
 	defer c.wg.Done()
 	for wait := time.Second; ; wait = min(wait*2, 15*time.Second) {
@@ -103,16 +103,16 @@ func tool(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = 2 * time.Second
-	// As ferramentas são do sistema e usam as bibliotecas dele, mesmo quando o motor usa as que vieram
-	// no instalador.
+	// The tools belong to the system and use its libraries, even when the engine uses the ones that came in the
+	// installer.
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "LD_LIBRARY_PATH=") })
-	// Se o motor morrer, as ferramentas morrem junto e nada fica gravando.
+	// If the engine dies, the tools die with it and nothing is left recording.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	return cmd
 }
 
-// run mantém o nó de captura e a leitura do grafo. Se qualquer um dos dois cair, os dois param: sem
-// ver o grafo não dá para garantir o que está ligado.
+// run keeps the capture node and the reading of the graph. If either falls, both stop: without seeing the
+// graph there is no way to know what is linked.
 func (c *Capture) run(parent context.Context) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
@@ -164,7 +164,7 @@ func (c *Capture) run(parent context.Context) error {
 	for {
 		select {
 		case <-dirty:
-			// Um programa que abre cria nó e portas em seguida: espera o conjunto.
+			// A program that opens creates a node and then its ports: wait for the whole set.
 			time.Sleep(15 * time.Millisecond)
 		case <-c.poke:
 		case err := <-errs:
@@ -193,7 +193,7 @@ func (c *Capture) run(parent context.Context) error {
 	}
 }
 
-// look julga cada som do grafo e diz o que ligar e desligar.
+// look judges every sound in the graph and says what to link and unlink.
 func (c *Capture) look(g *Graph) (bool, plan, Sound) {
 	me, ok := g.nodeByName(c.node)
 	if !ok || len(g.PortsOf(me.ID, false)) == 0 {
@@ -238,7 +238,7 @@ func (c *Capture) link(ctx context.Context, p plan) error {
 	return errors.Join(errs...)
 }
 
-// copySound passa o som adiante enquanto estiver liberado. Fechado, o que chega é descartado.
+// copySound passes the sound on while it is allowed. When shut, whatever arrives is dropped.
 func (c *Capture) copySound(r io.Reader) error {
 	buf := make([]byte, SampleRate/100*Channels*2)
 	for {

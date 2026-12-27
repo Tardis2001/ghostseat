@@ -11,14 +11,14 @@ import (
 	"github.com/wycktor-dev/ghostseat/motor/internal/compositor"
 )
 
-// script roda dentro do KWin, o único que pode mover janelas no Wayland. Recebe o processo do aplicativo e
-// o pedido, e devolve um Result.
+// script runs inside KWin, the only one that can move windows on Wayland. It gets the app's process and the
+// request, and returns a Result.
 const script = `
 const names = /discord|vesktop|vencord|legcord|armcord|equibop|webcord|goofcord|dorion/i;
 const rect = (g) => ({x: Math.round(g.x), y: Math.round(g.y), w: Math.round(g.width), h: Math.round(g.height)});
 function run(pid, want) {
   let me = null, anchor = null;
-  // De cima para baixo: vale o Discord que a pessoa está vendo.
+  // From top to bottom: the Discord the person is seeing counts.
   for (const w of Array.from(workspace.stackingOrder).reverse()) {
     if (!w.normalWindow) continue;
     if (w.pid === pid) me = me || w;
@@ -33,7 +33,7 @@ function run(pid, want) {
     me.noBorder = true;
     me.keepAbove = true;
     me.onAllDesktops = true;
-    // Nunca fora da tela: o Discord pode estar com o canto escondido.
+    // Never off the screen: the Discord corner may be hidden.
     const free = rect(workspace.clientArea(KWin.PlacementArea, anchor || me));
     const x = Math.min(Math.max(area.x + area.w - want.w - want.dx, free.x), free.x + free.w - want.w);
     const y = Math.min(Math.max(area.y + want.dy, free.y), free.y + free.h - want.h);
@@ -48,7 +48,7 @@ function run(pid, want) {
 }
 `
 
-// Apply põe ou tira a janela do processo pid de cima das outras.
+// Apply puts the window of the process pid on top of the others, or takes it away from there.
 func Apply(ctx context.Context, pid int, r Request) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()

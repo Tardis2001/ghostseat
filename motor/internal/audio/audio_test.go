@@ -101,7 +101,7 @@ func TestJanelaSoTemOSomDela(t *testing.T) {
 			t.Errorf("%d: %q, esperava %q", c.pid, got, c.want)
 		}
 	}
-	// Transmitir a janela do Discord mostra a imagem, mas nunca o som.
+	// Sharing the Discord window shows the picture, but never the sound.
 	r.Window = 200
 	if got := r.Judge(Node{PID: 201, Binary: "Discord"}); got != Voice {
 		t.Errorf("janela do Discord: %q", got)
@@ -119,7 +119,7 @@ func TestArvoreDoWindows(t *testing.T) {
 		Proc{PID: 50, Parent: 10, Exe: "electron", Started: 50},
 		Proc{PID: 60, Parent: 10, Exe: "Ghostseat", Started: 60},
 		Proc{PID: 70, Parent: 10, Exe: "voicemeeter8x64", Started: 70},
-		// O pai verdadeiro do 80 fechou, e o número dele hoje é de um programa mais novo.
+		// The real parent of 80 closed, and today its number belongs to a newer program.
 		Proc{PID: 80, Parent: 81, Exe: "musica", Started: 80},
 		Proc{PID: 81, Parent: 10, Exe: "Discord", Started: 90},
 	)
@@ -136,15 +136,15 @@ func TestArvoreDoWindows(t *testing.T) {
 			t.Errorf("janela do jogo, %s: %q, esperava %q", ps[pid].Exe, got, want)
 		}
 	}
-	// Uma pasta aberta não é dona do som dos programas abertos por ela.
+	// An open folder does not own the sound of the programs it opened.
 	folder := Rules{Procs: ps, Self: 60, Window: 10}
 	if got := folder.JudgeTree(node(30)); got != Other {
 		t.Errorf("janela de uma pasta: %q", got)
 	}
 }
 
-// O som de um navegador vai sempre, mesmo com o microfone em uso, por escolha do dono. O aplicativo do Discord
-// fica sempre de fora.
+// The sound of a browser always goes along, even with the microphone in use, by the owner's choice. The Discord
+// app always stays out.
 func TestNavegadorEntraSempre(t *testing.T) {
 	r := Rules{Procs: desktop(), Self: 100}
 	if got := r.Judge(Node{PID: 501, Binary: "helium"}); got != Allowed {
@@ -199,7 +199,7 @@ func TestGrafoSegueAsMudancas(t *testing.T) {
 	if len(first.create) != 1 || first.create[0] != (Link{Out: 22, In: 32}) {
 		t.Errorf("ligar: %+v", first.create)
 	}
-	// Uma ligação que ninguém aprovou sai.
+	// A link nobody approved goes away.
 	if len(first.remove) != 1 || first.remove[0].ID != 41 {
 		t.Errorf("desligar: %+v", first.remove)
 	}

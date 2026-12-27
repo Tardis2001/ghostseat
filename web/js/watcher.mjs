@@ -1,33 +1,33 @@
-// Assistir a uma transmissão: uma conexão direta com quem transmite, aberta só enquanto a
-// pessoa está vendo. Quem assiste começa a conversa e já manda os seus endereços.
+// Watching a stream: a direct connection with whoever streams, open only while the person is seeing it. The viewer
+// starts the conversation and already sends their addresses.
 
 import { log } from './log.mjs';
 
 const TIMEOUT_MS = 10_000;
 const FIRST_WAIT_MS = 250;
 const BATCH_MS = 150;
-/** Com a imagem parada por este tempo, abre uma conexão nova. */
+/** With the picture still for this long, open a new connection. */
 const LOST_MS = 6000;
 
-/** Só H.264: é o que o motor envia, e quase toda placa decodifica. */
+/** Only H.264: it is what the engine sends, and almost every card decodes it. */
 function onlyH264(transceiver) {
   const all = RTCRtpReceiver.getCapabilities('video')?.codecs ?? [];
   const keep = all.filter((c) => /h264|rtx|red|ulpfec/i.test(c.mimeType));
   if (keep.some((c) => /h264/i.test(c.mimeType))) transceiver.setCodecPreferences?.(keep);
 }
 
-/** Sem isto o navegador recebe o som em um canal só. */
+/** Without this the browser gets the sound in a single channel. */
 const stereo = (sdp) => sdp.replace(/(a=fmtp:(\d+) [^\r\n]*useinbandfec=1)/g, (line, all, pt) => (sdp.includes(`a=rtpmap:${pt} opus`) ? `${all};stereo=1;sprop-stereo=1` : line));
 
-/** O caminho que a conexão escolheu, sem endereços. */
+/** The path the connection chose, without addresses. */
 function pathOf(local, remote) {
   const ipv6 = (remote?.address ?? '').includes(':');
   return { local: local?.candidateType, remote: remote?.candidateType, ipv6, lan: !ipv6 && local?.candidateType === 'host' && remote?.candidateType === 'host' };
 }
 
 /**
- * Eventos: `status`. Estados: connecting, live, slow (passou de 10 s sem conectar), lost e closed.
- * Motivo de `slow`: `rede` (houve resposta, mas os PCs não se alcançam) ou `sem_resposta`.
+ * Events: `status`. States: connecting, live, slow (10 s without connecting), lost and closed.
+ * Reason of `slow`: `rede` (there was an answer, but the PCs cannot reach each other) or `sem_resposta`.
  */
 export class Watcher extends EventTarget {
   #session;
@@ -50,7 +50,7 @@ export class Watcher extends EventTarget {
     this.stream = new MediaStream();
     this.status = 'connecting';
     this.reason = '';
-    /** Tempo até conectar, em ms. */
+    /** Time until connected, in ms. */
     this.took = 0;
   }
 
@@ -67,8 +67,8 @@ export class Watcher extends EventTarget {
     const video = pc.addTransceiver('video', { direction: 'recvonly' });
     if (this.#media === 'screen') onlyH264(video);
     if (this.audio) pc.addTransceiver('audio', { direction: 'recvonly' });
-    // Por aqui vai o que a pessoa está vendo (setView). O canal aberto também evita que o navegador
-    // adormeça a página.
+    // What the person is seeing goes through here (setView). The open channel also keeps the browser from putting the
+    // page to sleep.
     this.channel = pc.createDataChannel('ghostseat', { ordered: true });
     this.channel.onopen = () => this.#tellView();
 
@@ -84,7 +84,7 @@ export class Watcher extends EventTarget {
       });
     };
     pc.ontrack = ({ track, receiver }) => {
-      // O menor atraso possível: jogo e conversa ao mesmo tempo.
+      // The lowest delay possible: a game and a conversation at the same time.
       if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0;
       this.stream.addTrack(track);
     };
@@ -103,12 +103,12 @@ export class Watcher extends EventTarget {
     this.#connectTimer = this.#after(TIMEOUT_MS, () => this.#set('slow', this.#answered ? 'rede' : 'sem_resposta'));
   }
 
-  /** O recado é desta conexão? Os de uma tentativa anterior são ignorados. */
+  /** Is the message for this connection? The ones from an earlier try are ignored. */
   owns(msg) {
     return msg.media === this.#media && msg.call === this.#call && msg.from === this.peer;
   }
 
-  /** Recado de quem transmite. */
+  /** A message from whoever is streaming. */
   async receive(msg) {
     if (!this.owns(msg) || !this.#pc) return;
     const pc = this.#pc;
@@ -129,8 +129,8 @@ export class Watcher extends EventTarget {
   }
 
   /**
-   * Conta para quem transmite o que está sendo visto: `grande`, `mini` ou `nada`. Miniatura recebe um
-   * vídeo leve, e o que não aparece não recebe vídeo, só o som.
+   * Tells the streamer what is being seen: `grande`, `mini` or `nada`. A thumbnail gets a light video, and
+   * what does not show gets no video, only the sound.
    */
   setView(view) {
     if (this.view === view) return;
@@ -160,13 +160,13 @@ export class Watcher extends EventTarget {
       this.#set('lost');
       this.#lostTimer = this.#after(LOST_MS, () => this.start());
     } else if (pc.connectionState === 'failed') {
-      // Já esteve no ar: tenta de novo. Nunca conectou: a rede não deixou.
+      // It was already on air: try again. It never connected: the network did not allow it.
       if (this.status === 'lost' || this.status === 'live') this.start();
       else this.#set('slow', 'rede');
     }
   }
 
-  /** Números para a tela de detalhes e para os testes. */
+  /** Numbers for the details screen and for the tests. */
   async stats() {
     if (!this.#pc) return null;
     const all = new Map();

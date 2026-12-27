@@ -1,4 +1,4 @@
-// A única ponte entre as telas e o sistema. As telas não têm acesso a mais nada.
+// The only bridge between the interface and the system. The interface has access to nothing else.
 const { contextBridge, ipcRenderer } = require('electron');
 
 const listen = (channel, fn) => {
@@ -13,9 +13,9 @@ contextBridge.exposeInMainWorld('ghostseat', {
   server,
   platform,
   version,
-  /** A memória deste computador. */
+  /** The memory of this computer. */
   memMB,
-  /** No Linux a lista de janelas é do sistema. No Windows é nossa. */
+  /** On Linux the list of windows belongs to the system. On Windows it is ours. */
   ownPicker: platform === 'win32',
   sources: () => ipcRenderer.invoke('sources'),
   protect: (on) => ipcRenderer.send('protect', !!on),
@@ -34,7 +34,7 @@ contextBridge.exposeInMainWorld('ghostseat', {
     restart: () => ipcRenderer.send('updates:restart'),
     listen: (fn) => listen('updates', fn),
   },
-  /** A janelinha por cima das outras. Devolve onde ela estava, ao desligar. */
+  /** The floating window. When turned off, returns where it was. */
   mini: (want) => ipcRenderer.invoke('mini', want),
   miniSize: (w, h) => ipcRenderer.send('mini-size', w, h),
   engine: {
@@ -43,7 +43,7 @@ contextBridge.exposeInMainWorld('ghostseat', {
     stop: () => ipcRenderer.send('engine:stop'),
     listen: (fn) => listen('engine', fn),
   },
-  /** Abriu pelo atalho ghostseat://, com o aplicativo fechado ou já aberto. */
+  /** Opened by a ghostseat:// link, with the app closed or already open. */
   onLink: (fn) => {
     const off = listen('link', fn);
     ipcRenderer.send('link:ready');

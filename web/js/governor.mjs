@@ -1,30 +1,30 @@
-// Quando falta recurso, reduz aos poucos, e devolve quando sobra. Lógica pura: quem chama passa o
-// tempo e as medidas, e aplica o que sair daqui.
+// When resources run short, reduces little by little, and gives back when there is room. Pure logic: the caller
+// passes the time and the measurements, and applies what comes out of here.
 import { QUALITIES } from './settings.mjs';
 
-/** Medidas seguidas ruins até reduzir: 3 leituras de 2 segundos. */
+/** Bad readings in a row until reducing: 3 readings of 2 seconds. */
 const BAD = 3;
 const CALM_FIRST = 45_000;
 const CALM_MAX = 5 * 60_000;
 
-/** Quais qualidades vêm abaixo da escolhida: primeiro o tamanho da imagem, por último os quadros. */
+/** Which qualities come below the chosen one: first the size of the picture, last the frames. */
 export function ladder(quality) {
   const start = { '1080p60': ['720p60', '480p60', '480p30'], '720p60': ['480p60', '480p30'], '480p60': ['480p30'], '720p30': ['480p30'] };
   return start[quality] ?? [];
 }
 
-/** De onde vem o aperto. Sem aperto, null. */
+/** Where the pressure comes from. Without pressure, null. */
 export function pressure({ usage, system, fps, wantFps, limits }) {
   if (wantFps > 0 && fps >= 0 && fps < wantFps * 0.85) return 'placa';
   if (limits.memMB > 0 && usage.memMB > limits.memMB) return 'memoria';
   if (system.freeMemMB > 0 && system.freeMemMB < 300) return 'memoria';
   if (limits.cpuPct > 0 && usage.cpu > limits.cpuPct) return 'processador';
-  // O computador inteiro no limite: o jogo precisa mais do que nós.
+  // The whole computer at its limit: the game needs more than we do.
   if (system.cpu > 95 && usage.cpu > 3) return 'processador';
   return null;
 }
 
-/** Já há folga para devolver um passo? Um pouco abaixo do limite, para não ficar alternando. */
+/** Is there room to give one step back? A little below the limit, so it does not go back and forth. */
 function slack({ usage, system, limits }) {
   return !(limits.memMB > 0 && usage.memMB > limits.memMB * 0.85) && !(limits.cpuPct > 0 && usage.cpu > limits.cpuPct * 0.7) && system.cpu < 85;
 }
@@ -40,19 +40,19 @@ export class Governor {
     this.cause = null;
   }
 
-  /** Os passos possíveis agora, na ordem: efeitos, câmera, versão leve ao assistir, imagem, quadros. */
+  /** The steps possible now, in order: effects, camera, light version when watching, picture, frames. */
   static steps({ camera, watching, quality }) {
     return ['efeitos', ...(camera ? ['camera'] : []), ...(watching ? ['assistir'] : []), ...ladder(quality)];
   }
 
-  /** Verdadeiro quando o nível mudou. */
+  /** True when the level changed. */
   step(now, sample, steps) {
     if (this.level > steps.length) this.level = steps.length;
     const cause = pressure(sample);
     if (cause) {
       this.#bad++;
       if (this.#bad < BAD || this.level >= steps.length) return false;
-      // Piorou logo depois de devolver: espera mais antes da próxima tentativa.
+      // It got worse right after giving back: wait longer before the next try.
       if (this.#raised && now - this.#changedAt < 30_000) this.#calm = Math.min(this.#calm * 2, CALM_MAX);
       this.#raised = false;
       this.#bad = 0;
@@ -70,7 +70,7 @@ export class Governor {
     return true;
   }
 
-  /** O que aplicar no nível atual. */
+  /** What to apply at the current level. */
   plan(steps, quality) {
     const on = steps.slice(0, this.level);
     return {

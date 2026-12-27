@@ -1,4 +1,4 @@
-// Configurações: os modos, os limites e a redução automática, com o vídeo sem parar.
+// Settings: the profiles, the limits and the automatic reduction, without the video stopping.
 // Uso: node testes/configuracoes.mjs
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ const size = (page) => page.evaluate(() => document.querySelector('.quadro.tela 
 
 await run(async () => {
   const ana = await openApp('ana', { server: server.url, size: [1280, 860], env: { GHOSTSEAT_GASTO_DE_TESTE: '5' } });
-  const ready = () => ana.waitForTimeout(350); // A animação de abrir ou de fechar.
+  const ready = () => ana.waitForTimeout(350); // The opening or closing animation.
   await button(ana, 'Configurações').click();
   const box = ana.getByRole('dialog');
   const mode = () => box.locator('input[name=modo]:checked').getAttribute('value');
@@ -23,7 +23,7 @@ await run(async () => {
   await ready();
   const ram = box.getByLabel('Limite de RAM', { exact: true });
   assert.equal(await ram.getAttribute('aria-valuetext'), '600 MB', 'o Avançado mostra os valores do perfil');
-  // Pelo teclado: mexer em qualquer limite vira Personalizado.
+  // By keyboard: touching any limit becomes Custom.
   await ram.focus();
   await ana.keyboard.press('Home');
   assert.equal(await ram.getAttribute('aria-valuetext'), '450 MB', 'o mínimo seguro');
@@ -42,7 +42,7 @@ await run(async () => {
   assert.equal(await box.locator('.medidor, input[type=number]').count(), 0);
   step('perfis, mínimo seguro, uso atual, e mexer em algo vira Personalizado');
 
-  // Tudo na mesma coluna, em qualquer largura, sem nada para fora.
+  // Everything in the same column, at any width, with nothing sticking out.
   for (const [w, h] of [[1280, 900], [760, 900], [560, 800], [480, 700]]) {
     await ana.resize(w, h);
     await ready();
@@ -63,7 +63,7 @@ await run(async () => {
   await ana.resize(1280, 860);
   step('o Avançado fica alinhado em qualquer largura');
 
-  // Toda janela fecha com movimento, de qualquer jeito, e a resposta não espera por ele.
+  // Every dialog closes smoothly, whatever the way, and the answer does not wait for it.
   await ana.evaluate(() => {
     document.addEventListener('close', (e) => {
       const seen = (window.leaving = []);
@@ -97,7 +97,7 @@ await run(async () => {
   await ana.emulateMedia({ reducedMotion: 'no-preference' });
   step('toda janela fecha com movimento, menos para quem pediu sem');
 
-  // Um limite de processador impossível de cumprir em 1080p: tem de reduzir sem derrubar ninguém.
+  // A CPU limit impossible to meet at 1080p: it has to reduce without dropping anyone.
   await ana.evaluate(() => localStorage.setItem('ghostseat.desempenho', JSON.stringify({ cpuPct: 4, bitrateMbps: 3 })));
   const link = await createRoom(ana, 'Ana');
   const bia = await openBrowser('bia');
@@ -108,7 +108,7 @@ await run(async () => {
   await bia.waitForTimeout(1500);
   const rated = await ana.evaluate(() => window.kbps);
   assert.ok(rated > 0 && rated <= 3000, `a taxa de bits escolhida é um teto: ${rated}`);
-  // Sem placa de vídeo, como nas máquinas do GitHub, a transmissão já começa em 720p.
+  // Without a graphics card, as on GitHub's machines, the stream already starts at 720p.
   const first = await size(bia);
   const start = Date.now();
   let worst = 0;

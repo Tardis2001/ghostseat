@@ -1,10 +1,10 @@
-// Ligar a câmera: a pessoa se vê antes, escolhe qual câmera, e só então confirma.
+// Turning the camera on: the person sees themselves first, picks which camera, and only then confirms.
 import { CAMERA_QUALITIES, listCameras, openCamera } from '../camera.mjs';
 import { log } from '../log.mjs';
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 
-/** O que o campo da câmera mostra quando não há o que escolher. */
+/** What the camera field shows when there is nothing to pick. */
 const EMPTY = { NotAllowedError: 'Câmera bloqueada', NotFoundError: 'Nenhuma câmera' };
 
 const REASONS = {
@@ -14,7 +14,7 @@ const REASONS = {
   OverconstrainedError: 'Câmera indisponível. Selecione outra.',
 };
 
-/** Resolve com { stream, quality } ou null. Sem confirmação, a câmera é desligada na hora. `on`: é uma troca. */
+/** Resolves with { stream, quality } or null. Without confirming, the camera is turned off at once. `on`: it is a swap. */
 export function askCamera({ on = false } = {}) {
   return new Promise((resolve) => {
     const last = store.get('camera') ?? {};
@@ -26,7 +26,7 @@ export function askCamera({ on = false } = {}) {
     const note = h('p', { role: 'status' }, 'Carregando câmera…');
     const frame = h('div.espelho', {}, video, note);
     const which = h('select', { 'aria-label': 'Câmera', onchange: () => open() });
-    /** Os dois campos aparecem desde o começo: a janela não muda de tamanho quando a lista chega. */
+    /** Both fields are there from the start: the dialog does not change size when the list arrives. */
     const only = (text) => {
       which.replaceChildren(h('option', { value: '' }, text));
       which.disabled = true;
@@ -50,7 +50,7 @@ export function askCamera({ on = false } = {}) {
       note.hidden = false;
       try {
         const s = await openCamera(which.value || last.id, quality.value).catch((e) => {
-          // A câmera da última vez pode não estar mais aqui.
+          // The last camera used may not be here anymore.
           if (e.name === 'OverconstrainedError' && !which.value) return openCamera('', quality.value);
           throw e;
         });
@@ -59,7 +59,7 @@ export function askCamera({ on = false } = {}) {
         video.srcObject = s;
         note.hidden = true;
         go.disabled = false;
-        // Os nomes das câmeras só aparecem depois da permissão.
+        // The names of the cameras only show after the permission.
         const list = await listCameras();
         const current = s.getVideoTracks()[0].getSettings().deviceId;
         if (closed || mine !== turn) return;
@@ -70,12 +70,12 @@ export function askCamera({ on = false } = {}) {
         log('câmera', `não abriu: ${e.name}`);
         if (mine !== turn) return;
         note.textContent = REASONS[e.name] ?? 'Não foi possível abrir a câmera.';
-        // Com a lista já na mão, dá para escolher outra câmera.
+        // With the list already in hand, another camera can be picked.
         if (which.disabled) await fallback(e.name);
       }
     }
 
-    /** A câmera não abriu na primeira vez: mostra as que existem, ou por que não há nenhuma. */
+    /** The camera did not open the first time: show the ones that exist, or why there are none. */
     async function fallback(reason) {
       const list = EMPTY[reason] ? [] : (await listCameras().catch(() => [])).filter((c) => c.id);
       if (closed) return;

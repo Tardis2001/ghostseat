@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// PortsOf vem do Openlive, helper/internal/audio/graph.go (https://github.com/henriquefps/openlive).
+// PortsOf comes from Openlive, helper/internal/audio/graph.go (https://github.com/henriquefps/openlive).
 
 package audio
 
@@ -35,9 +35,9 @@ func (g *Graph) PortsOf(node uint32, output bool) []Port {
 	return out
 }
 
-// PlanLinks liga as saídas de um som às duas entradas da captura (esquerda e direita). Um som
-// mono vai para as duas. De um jogo em 5.1 ou 7.1, o canal do centro vai para as duas e os de
-// trás e dos lados vão para o lado deles: sem isso, as falas, que ficam no centro, sumiriam.
+// PlanLinks links the outputs of a sound to the two inputs of the capture (left and right). A mono sound goes to
+// both. From a game in 5.1 or 7.1, the centre channel goes to both and the rear and side ones to their own side:
+// without that, the voices, which sit in the centre, would vanish.
 func PlanLinks(outs, ins []Port) []Link {
 	if len(outs) == 0 || len(ins) == 0 {
 		return nil
@@ -45,7 +45,7 @@ func PlanLinks(outs, ins []Port) []Link {
 	known := func(p Port) bool { return slices.Contains(channelOrder, p.Channel) }
 	var links []Link
 	if len(outs) == 1 || !slices.ContainsFunc(outs, known) {
-		// Sem nomes de canal: pela ordem, repetindo a última saída se faltar.
+		// No channel names: by order, repeating the last output if one is missing.
 		for i, in := range ins {
 			links = append(links, Link{Out: outs[min(i, len(outs)-1)].ID, In: in.ID})
 		}

@@ -1,9 +1,9 @@
-// Copiar o log, do mesmo jeito em qualquer lugar da tela.
+// Copying the log, the same way anywhere on the screen.
 import { logText } from '../log.mjs';
 import { dialog, h, toast } from './dom.mjs';
 import { icon } from './icons.mjs';
 
-/** A sala põe aqui o resumo dela (tipo de rede, transmissões). */
+/** The room puts its summary here (kind of network, streams). */
 let summary = async () => [];
 export const setSummary = (fn) => (summary = fn ?? (async () => []));
 

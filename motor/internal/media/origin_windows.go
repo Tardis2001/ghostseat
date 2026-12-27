@@ -23,11 +23,11 @@ import (
 	"github.com/wycktor-dev/ghostseat/motor/internal/audio"
 )
 
-// gpuPath é o caminho da imagem pela placa neste sistema.
+// gpuPath is the path of the picture through the card on this system.
 const gpuPath = pathD3D
 
-// prepareGst aponta o GStreamer para as peças que vêm ao lado do motor no instalador. Sem isso ele
-// procuraria as de outro programa instalado no computador.
+// prepareGst points GStreamer to the parts that come next to the engine in the installer. Without this it would
+// look for the ones of another program installed on the computer.
 func prepareGst() {
 	exe, err := os.Executable()
 	if err != nil {
@@ -39,7 +39,7 @@ func prepareGst() {
 	}
 	_ = os.Setenv("GST_PLUGIN_PATH_1_0", "")
 	_ = os.Setenv("GST_PLUGIN_SYSTEM_PATH_1_0", plugins)
-	// A lista de peças fica guardada por usuário, para o motor abrir rápido da segunda vez.
+	// The list of parts is kept per user, so the engine opens fast the second time.
 	if dir, err := os.UserCacheDir(); err == nil {
 		dir = filepath.Join(dir, "ghostseat")
 		if os.MkdirAll(dir, 0o700) == nil {
@@ -48,7 +48,7 @@ func prepareGst() {
 	}
 }
 
-// required são as peças que só este sistema usa.
+// required are the parts only this system uses.
 var required = []string{"d3d11screencapturesrc", "d3d11compositor", "d3d11convert", "d3d11download", "d3d11testsrc", "d3d11upload", "appsrc"}
 
 var (
@@ -73,7 +73,7 @@ type monitorInfo struct {
 	Device        [32]uint16
 }
 
-// devMode é o começo de um DEVMODEW, até a velocidade do monitor.
+// devMode is the start of a DEVMODEW, up to the speed of the monitor.
 type devMode struct {
 	DeviceName                               [32]uint16
 	SpecVersion, DriverVersion, Size, Extra  uint16
@@ -87,7 +87,7 @@ type devMode struct {
 	_                                        [32]byte
 }
 
-// desktop é a tela ou janela escolhida na lista do aplicativo.
+// desktop is the screen or window picked in the app's own list.
 type desktop struct {
 	log     *slog.Logger
 	kind    SourceKind
@@ -98,18 +98,18 @@ type desktop struct {
 	name    string
 	pid     int
 	pattern string
-	// compat captura a tela pelo jeito mais novo do Windows, para quando a duplicação não abre.
+	// compat captures the screen in the newer Windows way, for when duplication does not open.
 	compat bool
 }
 
 func pick(_ context.Context, o ScreenOptions) (origin, error) {
-	// Os tamanhos em pontos reais, seja qual for a escala do Windows. -4: por monitor, versão 2.
+	// Sizes in real pixels, whatever the Windows scale is. -4: per monitor, version 2.
 	_, _, _ = procSetDPIAware.Call(^uintptr(3))
 	d := &desktop{log: o.Log, kind: o.Kind, name: o.Title}
 	if o.Pattern != "" {
 		d.pattern, d.w, d.h, d.name = o.Pattern, 1920, 1080, "teste"
 		if o.Kind == SourceWindow {
-			d.w, d.h = 1024, 768 // Uma janela de teste tem outra forma: dá para ver a troca.
+			d.w, d.h = 1024, 768 // A test window has another shape: the change can be seen.
 		}
 		d.pid = os.Getpid()
 		return d, nil
@@ -123,7 +123,7 @@ func pick(_ context.Context, o ScreenOptions) (origin, error) {
 		_, _, _ = procGetClientRect.Call(d.window, uintptr(unsafe.Pointer(&r)))
 		d.w, d.h = int(r.Right-r.Left), int(r.Bottom-r.Top)
 		if d.w <= 0 || d.h <= 0 {
-			// Minimizada: o tamanho certo chega quando ela voltar, e a imagem é encaixada.
+			// Minimised: the right size arrives when it comes back, and the picture is fitted.
 			d.w, d.h = 1920, 1080
 		}
 		d.pid = windowProcess(windows.HWND(d.window))
@@ -151,8 +151,8 @@ func pick(_ context.Context, o ScreenOptions) (origin, error) {
 	return d, nil
 }
 
-// windowProcess é o programa dono da janela. As janelas de aplicativos da loja pertencem a um
-// programa do sistema que só desenha a moldura: o dono é o da janela de dentro.
+// windowProcess is the program that owns the window. The windows of store apps belong to a system program that
+// only draws the frame: the owner is the one of the window inside.
 func windowProcess(h windows.HWND) int {
 	var pid uint32
 	_, _ = windows.GetWindowThreadProcessId(h, &pid)
@@ -184,8 +184,8 @@ func (d *desktop) resizes() bool    { return false }
 func (d *desktop) close()           {}
 func (d *desktop) replaces(origin)  {}
 
-// safePreview: na tela inteira, o aplicativo pede ao Windows para a janela dele não aparecer em
-// capturas (setContentProtection), então a prévia não vira espelho dentro de espelho.
+// safePreview: with the whole screen, the app asks Windows not to show its window in captures
+// (setContentProtection), so the preview does not become a mirror inside a mirror.
 func (d *desktop) safePreview() bool { return true }
 
 func (d *desktop) slower() bool {
@@ -244,7 +244,7 @@ func (d *desktop) sound(self int) (audio.Rules, bool) {
 	return r, true
 }
 
-// soundSource entrega o som ao GStreamer em pedaços de 10 ms: no Windows ele não lê do cano do Go.
+// soundSource hands the sound to GStreamer in 10 ms pieces: on Windows it cannot read from Go's pipe.
 func soundSource(c *audio.Capture) (string, func(gst.Pipeline)) {
 	desc := fmt.Sprintf("appsrc name=pcm is-live=true format=time do-timestamp=true block=false max-bytes=%d "+
 		"caps=audio/x-raw,format=S16LE,layout=interleaved,rate=%d,channels=%d", audio.SampleRate/5*audio.Channels*2, audio.SampleRate, audio.Channels)

@@ -1,5 +1,5 @@
-// Procura segredos e dados pessoais antes de cada commit e de cada envio.
-// Os termos que são pessoais (nomes, por exemplo) ficam em docs/privado/termos.txt, fora do Git.
+// Looks for secrets and personal data before each commit and each push.
+// The terms that are personal (names, for example) are in docs/privado/termos.txt, outside Git.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -15,7 +15,7 @@ const REGRAS = [
   ['pasta pessoal', /(?:\/home\/|\/Users\/|C:\\Users\\)(?!usuario\b|user\b|runner\b)[A-Za-z0-9._-]+/],
 ];
 
-// Endereços IPv4 públicos ou de rede de casa. Livres: exemplo, documentação e este computador.
+// Public or home network IPv4 addresses. Allowed: example, documentation and this computer.
 const IP = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g;
 const IP_LIVRE = /^(?:0\.0\.0\.0|127\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|255\.|100\.64\.0\.0$)/;
 
@@ -38,7 +38,7 @@ function olhar(nome, texto) {
 
 const problemas = [];
 if (process.argv.includes('--historico')) {
-  // Tudo o que já foi gravado: apagar depois não tira do histórico público.
+  // Everything ever recorded: deleting later does not take it out of the public history.
   const vistos = new Set();
   for (const linha of git('rev-list', '--objects', '--all').split('\n')) {
     const [id, ...resto] = linha.split(' ');

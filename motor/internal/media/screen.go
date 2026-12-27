@@ -10,7 +10,7 @@ import (
 	"github.com/wycktor-dev/ghostseat/motor/internal/audio"
 )
 
-// SourceKind é o que a pessoa escolheu transmitir.
+// SourceKind is what the person chose to share.
 type SourceKind string
 
 const (
@@ -18,32 +18,32 @@ const (
 	SourceWindow SourceKind = "window"
 )
 
-// ScreenOptions configuram uma captura.
+// ScreenOptions set up a capture.
 type ScreenOptions struct {
 	Kind    SourceKind
 	Quality Layer
 	Audio   bool
-	// Self é o processo do aplicativo: o som dele nunca entra.
+	// Self is the app's process: its sound never goes in.
 	Self int
-	// Software força o codificador do processador.
+	// Software forces the CPU encoder.
 	Software bool
-	// Window e Monitor vêm da lista do aplicativo no Windows. No Linux quem pergunta é o sistema.
+	// Window and Monitor come from the app's list on Windows. On Linux the system asks.
 	Window  uint64
 	Monitor Rect
-	// Title é o nome do que foi escolhido nessa lista.
+	// Title is the name of what was picked in that list.
 	Title string
-	// Pattern troca a tela por uma imagem de teste (testes e medições).
+	// Pattern replaces the screen with a test picture (tests and measurements).
 	Pattern string
-	// Tone troca o som dos programas por um bipe por segundo (testes com uma pessoa de verdade no mesmo PC).
+	// Tone replaces the sound of the programs with one beep per second (tests with a real person on the same PC).
 	Tone bool
 	Log  *slog.Logger
-	// OnSound recebe o que entra e o que fica de fora do som.
+	// OnSound gets what goes into the sound and what stays out.
 	OnSound func(audio.Sound)
-	// OnHidden avisa quando a janela transmitida é minimizada e quando volta.
+	// OnHidden says when the shared window is minimised and when it comes back.
 	OnHidden func(bool)
 }
 
-// Choice é uma escolha nova no meio da transmissão.
+// Choice is a new pick in the middle of the stream.
 type Choice struct {
 	Kind    SourceKind
 	Audio   bool
@@ -52,35 +52,35 @@ type Choice struct {
 	Title   string
 }
 
-// Screen é uma captura de tela ou janela.
+// Screen is a capture of a screen or window.
 type Screen interface {
 	Stream
-	// Label é o nome do que está sendo transmitido.
+	// Label is the name of what is being shared.
 	Label() string
-	// SetQuality muda a qualidade no meio da transmissão, sem reconectar ninguém.
+	// SetQuality changes the quality in the middle of the stream, without reconnecting anyone.
 	SetQuality(Layer) error
-	// SetSource troca a tela ou janela sem reconectar ninguém. A atual segue no ar enquanto a pessoa
-	// escolhe, e continua se ela desistir (ErrCancelled).
+	// SetSource swaps the screen or window without reconnecting anyone. The current one stays on air while the person
+	// picks, and goes on if they give up (ErrCancelled).
 	SetSource(context.Context, Choice) error
-	// SafePreview diz se quem transmite pode ver a prévia sem o efeito de espelho dentro de espelho:
-	// é uma janela, ou a janela do aplicativo não aparece na captura.
+	// SafePreview says if whoever streams can see the preview without a mirror inside a mirror: it is a window, or
+	// the app's window does not show in the capture.
 	SafePreview() bool
-	// Captured conta os quadros que chegaram da tela.
+	// Captured counts the frames that arrived from the screen.
 	Captured() uint64
 }
 
 var (
-	// ErrCancelled: a pessoa fechou a janela de escolha.
+	// ErrCancelled: the person closed the picker.
 	ErrCancelled = errors.New("cancelado")
-	// ErrEnded: a janela transmitida fechou, ou a pessoa parou pelo sistema.
+	// ErrEnded: the shared window closed, or the person stopped it in the system.
 	ErrEnded = errors.New("a janela transmitida fechou")
-	// ErrStalled: a tela parou de mandar imagem, mesmo depois de recomeçar.
+	// ErrStalled: the screen stopped sending pictures, even after starting over.
 	ErrStalled = errors.New("a captura parou de responder")
-	// ErrUnavailable: este motor não captura a tela neste sistema.
+	// ErrUnavailable: this engine does not capture the screen on this system.
 	ErrUnavailable = errors.New("captura indisponível neste sistema")
 )
 
-// StartScreen abre a escolha de tela ou janela do sistema e começa a capturar.
+// StartScreen opens the system's picker of screens and windows and starts capturing.
 func StartScreen(ctx context.Context, o ScreenOptions) (Screen, error) {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)

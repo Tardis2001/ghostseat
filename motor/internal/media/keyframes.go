@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Do Openlive, helper/internal/media/keyframes.go (https://github.com/henriquefps/openlive).
+// From Openlive, helper/internal/media/keyframes.go (https://github.com/henriquefps/openlive).
 
 package media
 

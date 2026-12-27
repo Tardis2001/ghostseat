@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Do Openlive, helper/internal/portal/portal.go (https://github.com/henriquefps/openlive).
+// From Openlive, helper/internal/portal/portal.go (https://github.com/henriquefps/openlive).
 
 // Package portal opens xdg-desktop-portal ScreenCast sessions (PLANO.md §8.5, §9.3) and
 // keeps the portal's restore token, which rotates on every Start, together with what the

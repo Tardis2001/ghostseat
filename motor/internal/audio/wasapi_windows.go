@@ -14,9 +14,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Este arquivo fala com o som do Windows (WASAPI) direto, sem biblioteca. São duas coisas: listar os
-// programas que tocam ou gravam, e capturar o som de um programa com os filhos dele. O segundo
-// existe desde o Windows 10 build 19041.
+// This file talks to the Windows sound (WASAPI) directly, without a library. It does two things: lists the
+// programs that play or record, and captures the sound of a program with its children. The second exists since
+// Windows 10 build 19041.
 
 var (
 	ole32    = windows.NewLazySystemDLL("ole32.dll")
@@ -46,7 +46,7 @@ var (
 	iidCompletionHandler  = guid("{41D949AB-9862-444A-80F6-C261334DA5EB}")
 )
 
-// Posição de cada função na tabela da interface COM.
+// Position of each function in the table of the COM interface.
 const (
 	vQueryInterface = 0
 	vRelease        = 2
@@ -89,7 +89,7 @@ const (
 	processLoopbackPath = `VAD\Process_Loopback`
 )
 
-// com é qualquer interface COM: um ponteiro para a tabela de funções dela.
+// com is any COM interface: a pointer to its table of functions.
 type com struct{ vtbl *[32]uintptr }
 
 func (c *com) call(i int, args ...uintptr) error {
@@ -112,7 +112,7 @@ func (c *com) query(iid *windows.GUID) (*com, error) {
 	return out, err
 }
 
-// withCOM roda f numa thread com o COM ligado.
+// withCOM runs f in a thread with COM on.
 func withCOM(f func() error) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -123,13 +123,13 @@ func withCOM(f func() error) error {
 	return f()
 }
 
-// session é um programa usando uma placa de som.
+// session is a program using a sound card.
 type session struct {
 	pid    int
 	active bool
 }
 
-// sessions lista os programas que tocam (render) ou gravam (capture) em qualquer dispositivo ligado.
+// sessions lists the programs that play (render) or record (capture) on any connected device.
 func sessions(flow uintptr) ([]session, error) {
 	var out []session
 	err := withCOM(func() error {
@@ -183,7 +183,7 @@ func deviceSessions(dev *com) []session {
 		if full, err := ctl.query(iidSessionControl2); err == nil {
 			var state int32
 			var pid uint32
-			// Com mais de um processo a chamada devolve sucesso com aviso, e um pid serve.
+			// With more than one process the call returns success with a warning, and one pid will do.
 			if full.call(vSessionState, uintptr(unsafe.Pointer(&state))) == nil && full.call(vSessionProcess, uintptr(unsafe.Pointer(&pid))) == nil && pid != 0 {
 				out = append(out, session{pid: int(pid), active: state == sessionStateActive})
 			}
@@ -194,7 +194,7 @@ func deviceSessions(dev *com) []session {
 	return out
 }
 
-// waveFormat é o WAVEFORMATEX.
+// waveFormat is WAVEFORMATEX.
 type waveFormat struct {
 	tag, channels     uint16
 	rate, bytesPerSec uint32
@@ -209,7 +209,7 @@ type loopbackParams struct {
 	mode   int32
 }
 
-// propVariant é um PROPVARIANT com um bloco de bytes dentro.
+// propVariant is a PROPVARIANT with a block of bytes inside.
 type propVariant struct {
 	vt   uint16
 	_    [3]uint16
@@ -218,7 +218,7 @@ type propVariant struct {
 	data unsafe.Pointer
 }
 
-// completion é o objeto COM que o Windows chama quando a captura fica pronta.
+// completion is the COM object Windows calls when the capture is ready.
 type completion struct {
 	vtbl  *[4]uintptr
 	refs  atomic.Int32
@@ -228,7 +228,7 @@ type completion struct {
 var (
 	completionOnce sync.Once
 	completionVtbl [4]uintptr
-	// alive segura os objetos enquanto o Windows pode chamar: o recolhedor do Go não os vê.
+	// alive holds the objects while Windows may call them: Go's collector does not see them.
 	alive sync.Map
 )
 
@@ -272,7 +272,7 @@ func newCompletion() (*completion, error) {
 	return c, nil
 }
 
-// activateLoopback pede ao Windows o som de um processo e dos filhos dele. Precisa do COM ligado.
+// activateLoopback asks Windows for the sound of a process and its children. It needs COM on.
 func activateLoopback(pid int) (*com, error) {
 	if err := procActivateAsync.Find(); err != nil {
 		return nil, fmt.Errorf("este Windows não captura o som por programa: %w", err)
@@ -301,7 +301,7 @@ func activateLoopback(pid int) (*com, error) {
 	}
 	defer op.release()
 	if ev, err := windows.WaitForSingleObject(done.ready, 5000); err != nil || ev != windows.WAIT_OBJECT_0 {
-		// O aviso ainda pode chegar: o evento fica aberto de propósito.
+		// The notice may still arrive: the event stays open on purpose.
 		return nil, errors.New("o Windows não entregou o som do processo")
 	}
 	_ = windows.CloseHandle(done.ready)
@@ -318,7 +318,7 @@ func activateLoopback(pid int) (*com, error) {
 	return audio, err
 }
 
-// captureProcess entrega o som de um processo e dos filhos dele a push, até stop fechar.
+// captureProcess delivers the sound of a process and its children to push, until stop closes.
 func captureProcess(pid int, stop <-chan struct{}, started func(), push func([]int16)) error {
 	return withCOM(func() error {
 		client, err := activateLoopback(pid)
@@ -327,7 +327,7 @@ func captureProcess(pid int, stop <-chan struct{}, started func(), push func([]i
 		}
 		defer client.release()
 		format := &waveFormat{tag: 1, channels: Channels, rate: SampleRate, bytesPerSec: SampleRate * Channels * 2, blockAlign: Channels * 2, bits: 16}
-		const buffer = 200 * 10_000 // 200 ms, em centenas de nanossegundos
+		const buffer = 200 * 10_000 // 200 ms, in hundreds of nanoseconds
 		if err := client.call(vClientInitialize, shareModeShared, flagLoopback|flagEventCallback|flagAutoConvert|flagDefaultQuality, buffer, 0, uintptr(unsafe.Pointer(format)), 0); err != nil {
 			return fmt.Errorf("abrir o som do processo: %w", err)
 		}

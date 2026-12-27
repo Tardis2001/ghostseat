@@ -33,12 +33,12 @@ func TestMistura(t *testing.T) {
 	if out[0] != 32767 {
 		t.Fatalf("estourou: %d", out[0])
 	}
-	// Quem adianta demais perde o começo, e não atrasa os outros.
+	// Whoever gets too far ahead loses the start, and does not delay the others.
 	a.push(filled(maxBuffer, 7))
 	if len(a.buf) != prebuffer || a.buf[0] != 7 {
 		t.Fatalf("guardou %d", len(a.buf))
 	}
-	// Quem falha volta a juntar antes de tocar.
+	// Whoever runs dry gathers again before playing.
 	clear(mix)
 	for range 3 {
 		a.addTo(mix)

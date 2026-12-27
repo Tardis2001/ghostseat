@@ -1,5 +1,5 @@
-// Transmitir a tela: liga a sala ao motor, que roda ao lado do aplicativo (app/engine.mjs).
-// No navegador não existe motor, e `available` é falso.
+// Sharing the screen: connects the room to the engine, which runs next to the app (app/engine.mjs).
+// In the browser there is no engine, and `available` is false.
 
 import { log } from './log.mjs';
 import { capQuality, load } from './settings.mjs';
@@ -7,7 +7,7 @@ import { store } from './ui/dom.mjs';
 import { Watcher } from './watcher.mjs';
 
 const bridge = globalThis.ghostseat;
-/** O nome da prévia no motor (motor/internal/send/hub.go). */
+/** The name of the preview in the engine (motor/internal/send/hub.go). */
 const ME = 'eu';
 
 /** Eventos: `status` (idle, starting, live, error) e `stats`. */
@@ -26,31 +26,31 @@ export class ScreenPublisher extends EventTarget {
     this.info = null;
     this.source = '';
     this.label = '';
-    /** O que entra no som e o que ficou de fora. */
+    /** What goes into the sound and what stayed out. */
     this.sound = null;
     this.hidden = false;
-    /** A pessoa está escolhendo outra tela ou janela, com a atual no ar. */
+    /** The person is picking another screen or window, with the current one on air. */
     this.changing = false;
     this.kbps = 0;
     this.preview = null;
     this.previewSafe = false;
-    /** A escolhida pela pessoa. A que está no ar pode ser menor (`info`), se faltar recurso. */
+    /** The one the person chose. The one on air may be lower (`info`), if resources run short. */
     this.quality = '';
     this.fps = -1;
     this.usage = null;
     this.settling = false;
-    /** Quem está assistindo agora: id -> números do envio. */
+    /** Who is watching now: id -> numbers of the sending. */
     this.viewers = new Map();
   }
 
-  /** A lista de janelas do sistema está aberta. */
+  /** The system's list of windows is open. */
   get picking() {
     return this.source !== 'test' && !bridge.ownPicker;
   }
 
   #asking = 0;
 
-  /** Uma pergunta ao motor fora de uma transmissão. Ele abre se preciso e fecha depois da última. */
+  /** A question to the engine outside a stream. It opens if needed and closes after the last one. */
   async #ask(op, ms, extra) {
     this.#asking++;
     try {
@@ -67,8 +67,8 @@ export class ScreenPublisher extends EventTarget {
   }
 
   /**
-   * O teste rápido deste computador: a maior qualidade que ele sustenta. Roda uma vez por versão, sem
-   * mostrar nada, e o resultado fica guardado.
+   * The quick test of this computer: the highest quality it can sustain. It runs once per version, without showing
+   * anything, and the result is kept.
    */
   async best() {
     const saved = store.get('teste');
@@ -79,7 +79,7 @@ export class ScreenPublisher extends EventTarget {
     return result.best ?? null;
   }
 
-  /** Pede ao sistema para pôr a janela por cima das outras, perto do Discord (motor/internal/floating). */
+  /** Asks the system to put the window on top of the others, near Discord (motor/internal/floating). */
   async float(want) {
     return (await this.#ask('float', 8000, { float: want }).catch(() => ({}))).float ?? { done: false };
   }
@@ -107,7 +107,7 @@ export class ScreenPublisher extends EventTarget {
     }
   }
 
-  /** Troca a tela ou janela sem reconectar ninguém. A atual segue no ar até a nova estar pronta. */
+  /** Swaps the screen or window without reconnecting anyone. The current one stays on air until the new one is ready. */
   change({ source, quality, audio, window, monitor, title }) {
     if (this.status !== 'live' || this.changing || this.source === 'test') return;
     this.changing = { source, quality };
@@ -124,7 +124,7 @@ export class ScreenPublisher extends EventTarget {
       bridge.protect(this.source === 'screen');
       log('transmitir', `não trocou: ${m.error}`);
       this.dispatchEvent(new CustomEvent('stats'));
-      // Fechar a lista de janelas é desistir, não é um erro.
+      // Closing the list of windows is giving up, not an error.
       if (m.error !== 'cancelado') this.dispatchEvent(new CustomEvent('kept', { detail: m.error }));
       return;
     }
@@ -146,21 +146,21 @@ export class ScreenPublisher extends EventTarget {
     }
   }
 
-  /** Muda a qualidade, a taxa de bits ou o limite de envio sem reconectar ninguém. */
+  /** Changes the quality, the bitrate or the upload limit without reconnecting anyone. */
   tune({ quality, upload, bitrate, reduced }) {
     if (this.status !== 'live' || this.source === 'test') return;
     this.#settle();
     bridge.engine.send({ op: 'tune', quality, upload, bitrate, reduced });
   }
 
-  /** Logo depois de começar ou de trocar, os quadros por segundo ainda não dizem nada. */
+  /** Right after starting or swapping, the frames per second do not say anything yet. */
   #settle() {
     this.settling = true;
     clearTimeout(this.settleTimer);
     this.settleTimer = setTimeout(() => (this.settling = false), 5000);
   }
 
-  /** Mostra a própria transmissão, sem som. É o mesmo vídeo que os outros recebem, sem sair do PC. */
+  /** Shows the person's own stream, without sound. It is the same video the others get, without leaving the PC. */
   openPreview() {
     if (this.status !== 'live' || !this.previewSafe) return null;
     this.closePreview();
@@ -187,7 +187,7 @@ export class ScreenPublisher extends EventTarget {
     this.#finish('');
   }
 
-  /** Recado de alguém que quer assistir. */
+  /** A message from someone who wants to watch. */
   receive(msg) {
     if (msg.media !== 'screen') return;
     if (msg.type === 'watch') {
@@ -200,7 +200,7 @@ export class ScreenPublisher extends EventTarget {
     }
   }
 
-  /** Quem saiu da sala deixa de receber. */
+  /** Whoever left the room stops receiving. */
   keepOnly(ids) {
     for (const id of this.viewers.keys()) if (!ids.has(id)) bridge.engine.send({ op: 'drop', peer: id });
   }
@@ -224,7 +224,7 @@ export class ScreenPublisher extends EventTarget {
     } else if (m.ev === 'source') {
       this.#changed(m);
     } else if (m.ev === 'sound') {
-      // Sem som, o motor não manda as listas.
+      // Without sound, the engine does not send the lists.
       this.sound = { ok: m.sound.ok, in: m.sound.in ?? [], out: m.sound.out ?? [] };
       log('som', this.sound.ok ? `dentro: ${this.sound.in.map((a) => a.name).join(', ') || 'nada'}; fora: ${this.sound.out.map((a) => `${a.name} (${a.reason})`).join(', ') || 'nada'}` : 'sem som');
       this.dispatchEvent(new CustomEvent('stats'));
@@ -249,7 +249,7 @@ export class ScreenPublisher extends EventTarget {
     } else if (m.ev === 'stopped') {
       this.#finish(m.error ?? '');
     } else if (m.ev === 'error' && m.state === 'start') {
-      // Fechar a lista de janelas é desistir, não é um erro.
+      // Closing the list of windows is giving up, not an error.
       this.#finish(m.error === 'cancelado' ? '' : m.error);
     } else if (m.ev === 'exit') {
       this.#finish('motor');
@@ -261,7 +261,7 @@ export class ScreenPublisher extends EventTarget {
     this.#session.setState({ screen: { w, h, fps, audio, kind: this.source } });
   }
 
-  /** Junta os endereços que saem quase juntos num recado só. */
+  /** Gathers the addresses that come out almost together into a single message. */
   #later(m) {
     const key = `${m.peer} ${m.call}`;
     const list = this.#candidates.get(key);

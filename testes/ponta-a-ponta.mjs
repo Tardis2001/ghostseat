@@ -1,5 +1,5 @@
-// Teste de ponta a ponta, sem abrir janela nem fazer som: dois aplicativos e um navegador na
-// mesma sala, com o motor de verdade. Uso: node testes/ponta-a-ponta.mjs [endereço do servidor]
+// End-to-end test, without opening a window or making a sound: two apps and a browser in the same room, with the
+// real engine. Usage: node testes/ponta-a-ponta.mjs [address of the server]
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { answer, button, createRoom, openApp, openBrowser, playing, run, Server, share, shots, step } from './apoio.mjs';
@@ -18,7 +18,7 @@ await run(async () => {
   await jonas.getByLabel('Seu nome').fill('Ana');
   await button(jonas, 'Entrar em uma sala').click();
   assert.match(room, /\/s\/[a-z2-9-]{14}$/);
-  // Pelo teclado, como uma pessoa faz.
+  // By keyboard, like a person does.
   await jonas.keyboard.type(room);
   await jonas.keyboard.press('Enter');
   await jonas.getByLabel('Senha da sala').click();
@@ -41,7 +41,7 @@ await run(async () => {
   assert.equal(await web.locator('.quadro.foco.tela').count(), 1, 'uma transmissão só já deveria abrir grande');
   await web.screenshot({ path: join(shots, 'navegador-1.png') });
   if (process.platform === 'linux') {
-    // As barras de teste têm as sete cores. Uma troca de canais já passou despercebida uma vez.
+    // The test bars have the seven colours. Swapped channels once went unnoticed.
     const seen = await web.evaluate(() => {
       const v = document.querySelector('.quadro.tela video');
       const c = new OffscreenCanvas(v.videoWidth, v.videoHeight).getContext('2d');
@@ -67,7 +67,7 @@ await run(async () => {
   await web.screenshot({ path: join(shots, 'navegador-2.png') });
   await ana.screenshot({ path: join(shots, 'aplicativo.png') });
 
-  // Clicar em quem só assiste também amplia, e as transmissões viram miniaturas.
+  // Clicking someone who is only watching also enlarges them, and the streams become thumbnails.
   await web.locator('.quadro.pessoa', { hasText: 'Bia' }).click();
   await web.waitForTimeout(500);
   assert.equal(await web.locator('.quadro.pessoa.foco').count(), 1);
@@ -124,7 +124,7 @@ await run(async () => {
     const caio = await openBrowser('caio');
     await caio.goto(room);
     await caio.getByLabel('Seu nome').fill('Caio');
-    // A sala volta com quem já estava nela.
+    // The room comes back with whoever was already in it.
     for (let ok = false; !ok && Date.now() - t0 < 15_000; ) {
       await caio.getByLabel('Senha da sala').fill('gato', { timeout: 1000 }).catch(() => {});
       await button(caio, 'Entrar').click({ timeout: 1000 }).catch(() => {});

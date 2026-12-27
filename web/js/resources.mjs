@@ -1,5 +1,5 @@
-// Junta as medidas do aplicativo inteiro, decide se é preciso reduzir (governor.mjs) e aplica. Só no
-// aplicativo: numa página do navegador não há como medir.
+// Gathers the measurements of the whole app, decides if it has to reduce (governor.mjs) and applies it. Only in the
+// app: a browser page has no way to measure.
 import { Governor } from './governor.mjs';
 import { log } from './log.mjs';
 import { capQuality, load } from './settings.mjs';
@@ -31,7 +31,7 @@ export class Resources extends EventTarget {
     return this.#governor.level > 0 ? this.#governor.cause : null;
   }
 
-  /** Quem assiste pede a versão leve: por escolha nas configurações ou por aperto. */
+  /** Whoever watches asks for the light version: by choice in the settings or for lack of resources. */
   get light() {
     return this.limits.maxWatch === 'leve' || !this.plan.watching;
   }
@@ -61,7 +61,7 @@ export class Resources extends EventTarget {
     return Governor.steps({ camera: this.#camera.on, watching: this.#watching(), quality: live ? this.#wanted() : null });
   }
 
-  /** A qualidade que a pessoa escolheu, dentro do máximo das configurações. */
+  /** The quality the person chose, within the maximum of the settings. */
   #wanted() {
     return capQuality(this.#publisher.quality, this.limits.maxSend);
   }
@@ -77,7 +77,7 @@ export class Resources extends EventTarget {
     this.#publisher.tune(next);
   }
 
-  /** Uma transmissão nova começa na qualidade que cabe agora. */
+  /** A new stream starts at the quality that fits now. */
   starting() {
     this.plan = this.#governor.plan(this.#steps(), this.#wanted());
     this.#applied = '';

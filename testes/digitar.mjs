@@ -1,5 +1,5 @@
-// Digita e cola de verdade, tecla por tecla, nos campos do aplicativo. Preencher por programa
-// (o "fill" dos outros testes) não passa pelo teclado e já escondeu um erro.
+// Really types and pastes, key by key, in the app's fields. Filling in by program (the "fill" of the other tests) does
+// not go through the keyboard, and once hid a bug.
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';

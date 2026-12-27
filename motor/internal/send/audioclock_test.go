@@ -14,7 +14,7 @@ func TestSomVelhoNaoSegueDepoisDeUmEngasgo(t *testing.T) {
 	var tr audioTrack
 	t0 := time.Now()
 	sent, skipped := 0, time.Duration(0)
-	// chega diz ao relógio que o pedaço n, capturado em n*20 ms, chegou em `when`.
+	// arrive tells the clock that piece n, captured at n*20 ms, arrived at `when`.
 	arrive := func(n int, when time.Duration) bool {
 		at, ok := c.stamp(t0.Add(when), time.Duration(n+1)*piece)
 		if !ok {
@@ -33,7 +33,7 @@ func TestSomVelhoNaoSegueDepoisDeUmEngasgo(t *testing.T) {
 			t.Fatalf("o pedaço normal %d não seguiu", n)
 		}
 	}
-	// Engasgo de 700 ms: 35 pedaços chegam juntos.
+	// A 700 ms stutter: 35 pieces arrive together.
 	back := time.Duration(n+35) * piece
 	old := 0
 	for i := range 35 {
@@ -50,7 +50,7 @@ func TestSomVelhoNaoSegueDepoisDeUmEngasgo(t *testing.T) {
 			t.Fatalf("o pedaço %d, depois do engasgo, não seguiu", n)
 		}
 	}
-	// O relógio da conexão andou o mesmo que o de verdade.
+	// The clock of the connection moved as much as the real one.
 	if total := time.Duration(sent)*piece + skipped; (total - time.Duration(n)*piece).Abs() > 2*audioDrift {
 		t.Fatalf("o relógio da conexão andou %v em %v", total, time.Duration(n)*piece)
 	}
@@ -62,7 +62,7 @@ func TestAtrasoNovoVoltaATerSom(t *testing.T) {
 	for n := range 50 {
 		c.stamp(t0.Add(time.Duration(n+1)*piece), time.Duration(n+1)*piece)
 	}
-	// A captura recomeçou com 300 ms a mais, no ritmo normal.
+	// The capture started over 300 ms later, at the normal pace.
 	quiet := 0
 	for n := 50; n < 150; n++ {
 		if _, ok := c.stamp(t0.Add(time.Duration(n+1)*piece+300*time.Millisecond), time.Duration(n+1)*piece); ok {
@@ -85,7 +85,7 @@ func TestSilencioESomNoMesmoRelogio(t *testing.T) {
 			t.Fatalf("silêncio %d: pulou %v, seguiu %v", n, skip, ok)
 		}
 	}
-	// Dois pedaços perdidos no caminho: o relógio pula o tempo deles.
+	// Two pieces lost on the way: the clock skips their time.
 	if skip, ok := tr.gap(12*piece, piece); !ok || skip != 2*piece {
 		t.Fatalf("pulou %v, seguiu %v", skip, ok)
 	}

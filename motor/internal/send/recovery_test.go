@@ -7,17 +7,17 @@ import (
 	"time"
 )
 
-// link imita a internet e o GCC da pion (gcc/rate_controller.go), a cada 100 ms.
+// link imitates the network and pion's GCC (gcc/rate_controller.go), every 100 ms.
 type link struct {
-	est, received float64 // bits por segundo
+	est, received float64 // bits per second
 	average       float64
-	queue         float64 // bits parados na fila
+	queue         float64 // bits waiting in the queue
 	overuses      int
 }
 
 func newLink(kbps int) *link { return &link{est: float64(kbps) * 1000 * 100 / 85} }
 
-// step envia `send` kbps numa rede de `capacity` kbps e devolve a perda.
+// step sends `send` kbps over a network of `capacity` kbps and returns the loss.
 func (l *link) step(send, capacity float64) (loss float64) {
 	const dt = 0.1
 	before := l.queue
@@ -43,7 +43,7 @@ func (l *link) step(send, capacity float64) (loss float64) {
 	return min(loss, 1)
 }
 
-// drive roda a conversa inteira. demand é o que a imagem pede, capacity o que a rede aguenta.
+// drive runs the whole conversation. demand is what the picture asks for, capacity what the network can take.
 func drive(t *testing.T, seconds int, demand, capacity func(s float64) float64, with bool) (rates []int, l *link) {
 	t.Helper()
 	const top = 4000
@@ -69,7 +69,7 @@ func drive(t *testing.T, seconds int, demand, capacity func(s float64) float64, 
 
 func steady(v float64) func(float64) float64 { return func(float64) float64 { return v } }
 
-// since conta quantos segundos, a partir de `from`, até o peso chegar a want.
+// since counts how many seconds, starting at `from`, until the weight reaches want.
 func since(rates []int, from, want int) float64 {
 	for i := from * 10; i < len(rates); i++ {
 		if rates[i] >= want {
@@ -102,7 +102,7 @@ func TestVoltaDepressaDepoisDeUmEngasgo(t *testing.T) {
 }
 
 func TestTelaParadaNaoPrendeAQualidade(t *testing.T) {
-	// Pouca coisa se mexendo, um soluço, e aos 40 s começa um jogo.
+	// Little moving, a hiccup, and at 40 s a game starts.
 	demand := func(s float64) float64 {
 		if s < 40 {
 			return 200

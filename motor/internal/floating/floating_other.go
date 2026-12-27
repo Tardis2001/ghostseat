@@ -6,5 +6,5 @@ package floating
 
 import "context"
 
-// Apply não faz nada aqui.
+// Apply does nothing here.
 func Apply(context.Context, int, Request) (Result, error) { return Result{}, ErrUnsupported }

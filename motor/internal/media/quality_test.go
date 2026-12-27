@@ -17,7 +17,7 @@ func TestFit(t *testing.T) {
 		{3440, 1440, 2576, 1080}, // ultralargo
 		{1280, 720, 1280, 720},   // nunca aumenta
 		{801, 603, 784, 592},     // janela pequena
-		{1080, 1920, 608, 1080},  // em pé
+		{1080, 1920, 608, 1080},  // portrait
 		{0, 0, 1920, 1080},
 	} {
 		if l := q.Fit(c.srcW, c.srcH); l.Width != c.w || l.Height != c.h {

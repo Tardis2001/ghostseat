@@ -8,31 +8,31 @@ import (
 )
 
 const (
-	// staleAudio é quanto um pedaço de som pode atrasar em relação aos outros antes de ser jogado fora.
+	// staleAudio is how late a piece of sound may be, compared with the others, before it is thrown away.
 	staleAudio = 80 * time.Millisecond
-	// audioDrift é a diferença de tempo que não vale corrigir: o ritmo normal varia menos que isto.
+	// audioDrift is the time difference not worth correcting: the normal pace varies less than this.
 	audioDrift = 10 * time.Millisecond
-	// steadyAudio é quantos pedaços atrasados, chegando no ritmo normal, fazem do atraso o novo normal.
+	// steadyAudio is how many late pieces, arriving at the normal pace, make the delay the new normal.
 	steadyAudio = 25
-	// audioWindow é quantos pedaços contam para saber qual é o atraso normal: 10 segundos.
+	// audioWindow is how many pieces count to know the normal delay: 10 seconds.
 	audioWindow = 500
 )
 
-// audioClock diz a hora de cada pedaço de som e quais já estão velhos.
+// audioClock tells the time of each piece of sound and which ones are already old.
 //
-// Quando o computador engasga, o som que ficou parado sai todo de uma vez. Mandar isso faz o programa
-// de quem assiste achar que a rede é ruim e segurar som e imagem por quase um minuto (medido em
-// testes/sincronia.mjs). Som velho não serve para nada: só o atual segue, com a hora certa.
+// When the computer stutters, the sound that was held comes out all at once. Sending that makes the viewer's program
+// think the network is bad and hold back sound and picture for almost a minute (measured in
+// testes/sincronia.mjs). Old sound is good for nothing: only the current one goes on, with the right time.
 type audioClock struct {
 	start time.Time
-	// lags são os últimos atrasos entre a captura e a chegada aqui. O menor é o normal.
+	// lags are the latest delays between the capture and the arrival here. The smallest is the normal one.
 	lags   []time.Duration
 	at     int
 	steady int
 	last   time.Time
 }
 
-// stamp devolve a hora de captura do pedaço, contada do começo. ok falso: está velho.
+// stamp returns the capture time of the piece, counted from the start. ok false: it is old.
 func (c *audioClock) stamp(now time.Time, pts time.Duration) (at time.Duration, ok bool) {
 	if c.start.IsZero() {
 		c.start, c.last = now, now
@@ -41,7 +41,7 @@ func (c *audioClock) stamp(now time.Time, pts time.Duration) (at time.Duration, 
 	apart := now.Sub(c.last)
 	c.last = now
 	if pts <= 0 {
-		return elapsed, true // Silêncio feito aqui: é de agora.
+		return elapsed, true // Silence made here: it is from now.
 	}
 	lag := elapsed - pts
 	if len(c.lags) < audioWindow {
@@ -55,7 +55,7 @@ func (c *audioClock) stamp(now time.Time, pts time.Duration) (at time.Duration, 
 		c.steady = 0
 		return pts + usual, true
 	}
-	// Atrasado. Os pedaços de um engasgo chegam colados; no ritmo normal, foi a captura que mudou.
+	// Late. The pieces of a stutter arrive glued together. At the normal pace, it was the capture that changed.
 	if apart < audioDrift {
 		c.steady = 0
 		return 0, false
@@ -67,13 +67,13 @@ func (c *audioClock) stamp(now time.Time, pts time.Duration) (at time.Duration, 
 	return elapsed, true
 }
 
-// audioTrack leva as horas dos pedaços para o relógio da conexão, que só sabe somar durações.
+// audioTrack carries the times of the pieces to the clock of the connection, which can only add durations.
 type audioTrack struct {
 	started bool
 	next    time.Duration
 }
 
-// gap é quanto pular antes do pedaço de hora at e duração d. send falso: ele cobre um tempo que já foi.
+// gap is how much to skip before the piece of time at and duration d. send false: it covers a time already gone.
 func (t *audioTrack) gap(at, d time.Duration) (skip time.Duration, send bool) {
 	if !t.started {
 		t.started, t.next = true, at+d

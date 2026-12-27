@@ -1,5 +1,5 @@
-// Limite de tentativas por minuto. As chaves são embaralhadas com um valor que muda a cada
-// início do processo e somem em minutos: servem só para contar, não para identificar ninguém.
+// Limit of tries per minute. The keys are scrambled with a value that changes every time the process starts, and
+// vanish in minutes: they only serve to count, not to identify anyone.
 import { createHash, randomBytes } from 'node:crypto';
 
 export class RateLimiter {
@@ -16,7 +16,7 @@ export class RateLimiter {
     return createHash('sha256').update(this.#salt).update(`${scope}|${who}`).digest('base64url').slice(0, 22);
   }
 
-  /** Conta uma tentativa. Falso quando passou de `max` dentro de `windowMs`. */
+  /** Counts one try. False when it went over `max` within `windowMs`. */
   take(scope, who, max, windowMs = 60_000) {
     const key = this.#key(scope, who);
     const now = this.#now();
@@ -31,7 +31,7 @@ export class RateLimiter {
     return b.n <= max;
   }
 
-  /** Se a próxima tentativa ainda cabe, sem contar. */
+  /** If the next try still fits, without counting it. */
   allows(scope, who, max) {
     const b = this.#buckets.get(this.#key(scope, who));
     return !b || this.#now() >= b.until || b.n < max;

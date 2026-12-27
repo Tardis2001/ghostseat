@@ -12,7 +12,7 @@ import (
 func TestInternetLentaRecebeAVersaoLeve(t *testing.T) {
 	var c chooser
 	now := time.Now()
-	// run avança o relógio com a internet num valor e diz quando a versão mudou.
+	// run moves the clock with the connection at a value and says when the version changed.
 	run := func(d time.Duration, want int, loss float64) (changed time.Duration) {
 		start, before := now, c.tier
 		for now.Sub(start) < d {
@@ -39,7 +39,7 @@ func TestInternetLentaRecebeAVersaoLeve(t *testing.T) {
 	if d := run(time.Minute, 1200, 0); d == 0 || c.tier != media.Main {
 		t.Fatal("não tentou voltar")
 	}
-	// Falhou logo: a próxima tentativa demora mais.
+	// It failed soon: the next try takes longer.
 	run(5*time.Second, 1000, 0)
 	if c.tier != media.Low || c.retry <= retryFirst*2 {
 		t.Fatalf("versão %v, espera %v", c.tier, c.retry)

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// O modelo do grafo vem do Openlive, helper/internal/audio/graph.go
-// (https://github.com/henriquefps/openlive). A leitura contínua e as regras são daqui.
+// The graph model comes from Openlive, helper/internal/audio/graph.go
+// (https://github.com/henriquefps/openlive). The continuous reading and the rules are ours.
 
-// Package audio captura o som dos programas no Linux. O nó de captura nunca é ligado sozinho
-// pelo sistema: só entram nele os sons que as regras (rules.go) aprovam, um por um. A saída geral
-// do sistema nunca é usada, porque ela traz a chamada do Discord junto.
+// Package audio captures the sound of programs on Linux. The system never links the capture node by itself:
+// only the sounds approved by the rules (rules.go) go in, one by one. The general output of the system is never
+// used, because it carries the Discord call.
 package audio
 
 import (
@@ -15,7 +15,7 @@ import (
 	"sync"
 )
 
-// Node é um nó do PipeWire: um som tocando, um microfone em uso, uma placa.
+// Node is a PipeWire node: a sound playing, a microphone in use, a sound card.
 type Node struct {
 	ID         uint32
 	Serial     uint64
@@ -24,16 +24,16 @@ type Node struct {
 	Binary     string
 	MediaClass string
 	Running    bool
-	// PID é o que o programa informou. Dentro de um Flatpak ele não vale para o resto do sistema.
+	// PID is what the program reported. Inside a Flatpak it means nothing to the rest of the system.
 	PID int
-	// SandboxID é o nome do Flatpak, quando o PipeWire informa.
+	// SandboxID is the name of the Flatpak, when PipeWire reports it.
 	SandboxID string
-	// Group marca os dois lados de um filtro ou de um repasse (loopback).
+	// Group marks the two sides of a filter or loopback.
 	Group    string
 	ClientID uint32
 }
 
-// Port é uma entrada ou saída de um nó.
+// Port is an input or output of a node.
 type Port struct {
 	ID      uint32
 	NodeID  uint32
@@ -43,7 +43,7 @@ type Port struct {
 	Monitor bool
 }
 
-// Link liga uma saída a uma entrada.
+// Link joins an output to an input.
 type Link struct {
 	ID  uint32
 	Out uint32
@@ -55,7 +55,7 @@ const (
 	classRecord   = "Stream/Input/Audio"
 )
 
-// Graph é o estado atual do som do sistema, mantido por Apply.
+// Graph is the current state of the system's sound, kept by Apply.
 type Graph struct {
 	nodes   map[uint32]Node
 	ports   map[uint32]Port
@@ -68,7 +68,7 @@ type client struct {
 	sandbox string
 }
 
-// NewGraph devolve um grafo vazio.
+// NewGraph returns an empty graph.
 func NewGraph() *Graph {
 	return &Graph{nodes: map[uint32]Node{}, ports: map[uint32]Port{}, links: map[uint32]Link{}, clients: map[uint32]client{}}
 }
@@ -85,8 +85,8 @@ type object struct {
 	} `json:"info"`
 }
 
-// Read aplica cada lista que o `pw-dump --monitor` escreve, com mu preso, e chama changed depois de
-// cada uma. Volta quando a saída acaba.
+// Read applies every list that `pw-dump --monitor` writes, holding mu, and calls changed after each one. It
+// returns when the output ends.
 func (g *Graph) Read(r io.Reader, mu *sync.Mutex, changed func()) error {
 	d := json.NewDecoder(r)
 	for {
@@ -104,7 +104,7 @@ func (g *Graph) Read(r io.Reader, mu *sync.Mutex, changed func()) error {
 func (g *Graph) apply(objs []object) {
 	for _, o := range objs {
 		if o.Info == nil {
-			// Sumiu. Um identificador só pertence a um objeto por vez.
+			// Gone. An identifier belongs to only one object at a time.
 			delete(g.nodes, o.ID)
 			delete(g.ports, o.ID)
 			delete(g.links, o.ID)
@@ -148,7 +148,7 @@ func (g *Graph) apply(objs []object) {
 	}
 }
 
-// ofClass lista os nós de uma classe, com o processo e o Flatpak que só o cliente informa.
+// ofClass lists the nodes of a class, with the process and Flatpak that only the client reports.
 func (g *Graph) ofClass(class string) []Node {
 	var out []Node
 	for _, n := range g.nodes {
@@ -181,7 +181,7 @@ func str(v any) string {
 	return s
 }
 
-// num lê um número, ou um número que o pw-dump escreveu como texto.
+// num reads a number, or a number that pw-dump wrote as text.
 func num(v any) float64 {
 	switch v := v.(type) {
 	case float64:
@@ -194,14 +194,14 @@ func num(v any) float64 {
 	return 0
 }
 
-// plan é a mudança que deixa a captura ouvindo exatamente os sons aprovados.
+// plan is the change that leaves the capture listening to exactly the approved sounds.
 type plan struct {
 	create []Link
-	// remove são ligações na captura que não deveriam existir.
+	// remove are links in the capture that should not exist.
 	remove []Link
 }
 
-// planCapture compara o grafo com o que ele deveria ser.
+// planCapture compares the graph with what it should be.
 func (g *Graph) planCapture(capture uint32, allowed []Node) plan {
 	ins := g.PortsOf(capture, false)
 	inSet := map[uint32]bool{}

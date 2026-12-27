@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Adaptado do Openlive, helper/internal/media/gststream_gst.go (https://github.com/henriquefps/openlive).
+// Adapted from Openlive, helper/internal/media/gststream_gst.go (https://github.com/henriquefps/openlive).
 
 //go:build cgo && (linux || windows)
 
@@ -14,7 +14,7 @@ import (
 	"github.com/go-gst/go-gst/pkg/gst"
 )
 
-// ScreenAvailable diz se este motor captura a tela.
+// ScreenAvailable says if this engine captures the screen.
 const ScreenAvailable = true
 
 var initOnce sync.Once
@@ -34,8 +34,8 @@ func hasElement(name string) bool {
 	return name != elements[EncoderMF] || mfOnGPU()
 }
 
-// mfOnGPU diz se o Media Foundation codifica na placa. Sem placa que sirva, o Windows oferece um
-// codificador do processador com o mesmo nome, e para isso o x264 é melhor.
+// mfOnGPU says if Media Foundation encodes on the card. Without a card that serves, Windows offers a CPU encoder
+// under the same name, and x264 is better for that.
 var mfOnGPU = sync.OnceValue(func() bool {
 	e := gst.ElementFactoryMake(elements[EncoderMF], "")
 	if e == nil {
@@ -45,7 +45,7 @@ var mfOnGPU = sync.OnceValue(func() bool {
 	return aware
 })
 
-// Missing lista as peças do GStreamer que faltam para capturar e codificar neste computador.
+// Missing lists the GStreamer parts that are missing to capture and encode on this computer.
 func Missing() []string {
 	var out []string
 	for _, n := range append(required, "appsink", "queue", "tee", "valve", "videorate", "h264parse", "proxysrc", "proxysink", "opusenc", "audioconvert", "audioresample", "audiomixer", "audiotestsrc", "compositor", "videoscale", "videoconvert") {
@@ -59,7 +59,7 @@ func Missing() []string {
 	return out
 }
 
-// AvailableEncoders lista os codificadores deste computador, na ordem de escolha.
+// AvailableEncoders lists the encoders of this computer, in the order of choice.
 func AvailableEncoders() []Encoder { return Encoders(hasElement) }
 
 func parse(desc string) (gst.Pipeline, error) {
@@ -86,7 +86,7 @@ func play(p gst.Pipeline) error {
 	return nil
 }
 
-// watchBus chama fail no primeiro erro, ou no fim inesperado, até done fechar.
+// watchBus calls fail on the first error, or on an unexpected end, until done closes.
 func watchBus(p gst.Pipeline, done <-chan struct{}, fail func(error)) {
 	bus := p.GetBus()
 	for {

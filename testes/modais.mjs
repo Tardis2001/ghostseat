@@ -1,4 +1,4 @@
-// Nenhuma janela muda de tamanho ou de lugar sozinha: o que demora a carregar já tem o espaço guardado.
+// No dialog changes size or place by itself: whatever takes time to load already has its space reserved.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { button, createRoom, openApp, openBrowser, run, Server, shots, step } from './apoio.mjs';
@@ -6,7 +6,7 @@ import { button, createRoom, openApp, openBrowser, run, Server, shots, step } fr
 const SLOW = 1500;
 const server = await new Server(7827).start();
 
-/** Guarda cada tamanho e posição da janela, quadro a quadro, depois que a animação de abrir acaba. */
+/** Keeps every size and position of the dialog, frame by frame, after the opening animation ends. */
 const watch = (page) => page.evaluate(() => {
   const d = document.querySelector('dialog[open]') ?? document.querySelector('.cartao');
   window.sizes = [];
@@ -26,7 +26,7 @@ const still = async (page, name) => {
 
 await run(async () => {
   const ana = await openApp('ana', { server: server.url, size: [1100, 860] });
-  // Configurações: o uso só chega depois da primeira medição.
+  // Settings: the usage only arrives after the first measurement.
   await button(ana, 'Configurações').click();
   await ana.getByRole('dialog').getByText('Avançado', { exact: true }).click();
   await ana.waitForTimeout(400);
@@ -34,7 +34,7 @@ await run(async () => {
   await ana.getByRole('dialog').getByText(/^Em uso: [\d.,]+ MB$/).waitFor({ timeout: 8000 });
   await ana.waitForTimeout(600);
   await still(ana, 'Configurações');
-  // Abrir e fechar o Avançado muda a altura, porque a pessoa pediu: com movimento, e não de uma vez.
+  // Opening and closing Advanced changes the height, because the person asked: smoothly, not at once.
   await ana.evaluate(() => (window.sizes = []));
   await ana.getByRole('dialog').getByText('Avançado', { exact: true }).click();
   await ana.waitForTimeout(500);
@@ -44,7 +44,7 @@ await run(async () => {
   await ana.waitForTimeout(350);
   step('as configurações não mudam de tamanho com a medição, e o Avançado abre e fecha com movimento');
 
-  // Escolher o que transmitir, com a lista de janelas e o teste do computador lentos.
+  // Picking what to share, with a slow list of windows and a slow test of the computer.
   for (const [name, found, best] of [['cheia', 12, '480p30'], ['vazia', 0, null]]) {
     await ana.evaluate(async ([ms, found, best]) => {
       const { askShare } = await import('/js/ui/share.mjs');
@@ -71,7 +71,7 @@ await run(async () => {
   }
   step('transmitir não muda de tamanho enquanto a lista e o teste carregam');
 
-  // A câmera, com a permissão e a lista lentas, dando certo e dando errado.
+  // The camera, with slow permission and list, working and failing.
   const link = await createRoom(ana, 'Ana', 'segredo');
   await ana.evaluate((ms) => {
     const [get, list] = ['getUserMedia', 'enumerateDevices'].map((k) => navigator.mediaDevices[k].bind(navigator.mediaDevices));
@@ -89,7 +89,7 @@ await run(async () => {
   }
   step('a câmera não muda de tamanho, abrindo ou dando erro');
 
-  // Quem abre o link: a senha não aparece depois.
+  // Whoever opens the link: the password does not show up later.
   const bia = await openBrowser('bia');
   await bia.route('**/api/look', async (r) => (await new Promise((ok) => setTimeout(ok, SLOW)), r.continue()));
   await bia.goto(link);

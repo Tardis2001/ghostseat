@@ -1,5 +1,5 @@
-// O ponto de encontro: cria salas, confere senha e repassa os dados de conexão.
-// O vídeo nunca passa por aqui.
+// The signaling server: creates rooms, checks passwords and relays the connection data.
+// The video never goes through here.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { loadStatic, sendStatic } from './static.mjs';
 import { Tokens } from './token.mjs';
 import { attachWake } from './wake.mjs';
 
-/** Origem das telas dentro do aplicativo (app/main.mjs). */
+/** Origin of the interface inside the app (app/main.mjs). */
 export const APP_ORIGIN = 'app://ghostseat';
 
 const MAX_BODY = 256 * 1024;
@@ -28,7 +28,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   const token = (room, m) =>
     tokens.seal({ r: room.code, s: room.short, a: room.createdAt, p: room.password, o: room.ownerId, m: m.id, b: m.base, n: m.n, c: m.color, k: m.client, t: now() });
 
-  /** Quem é, pelo comprovante. Refaz a sala quando o processo reiniciou no meio. */
+  /** Who it is, by the seat token. Rebuilds the room when the process restarted in the middle. */
   function seat(raw) {
     const t = tokens.open(raw);
     if (!t) throw new RoomError('comprovante_invalido', 401);
@@ -55,14 +55,14 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   }
 
   /**
-   * A sala pelo código do link ou pelo curto. O curto é fácil de ditar e, por isso, mais fácil de adivinhar:
-   * errar tem limite por pessoa e no servidor todo. Quem entra pelo link nunca é barrado por isso.
+   * The room by the code in the link or by the short one. The short one is easy to dictate and, for that, easier to
+   * guess: mistakes are limited per person and for the whole server. Whoever comes by the link is never blocked by it.
    */
   function findRoom(req, raw) {
     if (isRoomCode(raw)) return rooms.get(raw);
     const short = readShortCode(raw);
     if (!short) {
-      // Seis caracteres com uma letra que não usamos: é um código, só que errado.
+      // Six characters with a letter we do not use: it is a code, just a wrong one.
       if (/^[a-z0-9]{6}$/i.test(String(raw ?? '').replace(/[\s.-]/g, ''))) throw new RoomError('codigo_nao_existe', 404);
       return undefined;
     }
@@ -103,14 +103,14 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       const room = findRoom(req, body.room);
       if (!room) throw new RoomError('sala_nao_existe', 404);
       if (room.password) {
-        // Por pessoa e pela sala inteira: trocar de rede não dá tentativas sem fim.
+        // Per person and for the whole room: changing networks does not give endless tries.
         if (!limiter.allows('senha', `${room.code}|${req.who}`, 8) || !limiter.allows('senha-sala', room.code, 60)) throw new RoomError('devagar', 429);
         if (!(await checkPassword(String(body.password ?? '').slice(0, MAX_PASSWORD), room.password))) {
           limiter.take('senha', `${room.code}|${req.who}`, 8);
           limiter.take('senha-sala', room.code, 60);
           throw new RoomError(body.password ? 'senha_errada' : 'precisa_senha', 403);
         }
-        // Conferir a senha leva um instante: a sala pode ter acabado nesse meio-tempo.
+        // Checking the password takes a moment: the room may have ended meanwhile.
         if (rooms.get(room.code) !== room) throw new RoomError('sala_nao_existe', 404);
       }
       return welcome(room, rooms.enter(room, { name, client: clientOf(req, body) }));
@@ -128,7 +128,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       const messages = rooms.collect(member, known ? body.ack : null);
       const out = { boot, messages, rev: room.rev };
       if (!known || body.rev !== room.rev) out.members = rooms.list(room);
-      // O comprovante novo leva o que mudou (nome, cor) e renova o prazo.
+      // The new token carries what changed (name, colour) and renews the deadline.
       if (!known) {
         out.token = token(room, member);
         out.short = room.short;
@@ -151,7 +151,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       return { ok: true };
     },
 
-    /** Só para o dono do servidor: dois números, sem nomes, salas nem endereços. */
+    /** Only for the owner of the server: two numbers, without names, rooms or addresses. */
     async 'POST /api/usage'(req, body) {
       if (!/^[0-9a-f]{64}$/.test(config.usageKey ?? '')) throw new RoomError('nao_existe', 404);
       limit('uso', req.who, 30);
@@ -173,7 +173,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     const path = url.pathname;
     if (path.startsWith('/api/')) return handleApi(req, res, path);
     if (req.method !== 'GET' && req.method !== 'HEAD') return void res.writeHead(405).end();
-    // A sala e o início são a mesma página: o JavaScript dela lê o endereço.
+    // The room and the home are the same page: its JavaScript reads the address.
     const page = path === '/' || /^\/s\/[^/]*$/.test(path);
     const file = files.get(page ? '/index.html' : path === '/painel' ? '/painel.html' : path);
     if (!file) return void res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Não encontrado');
@@ -215,7 +215,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     const t = tokens.open(raw);
     return t && rooms.get(t.r)?.members.has(t.m) ? t.m : null;
   }, { onGone: (id) => rooms.hungUp(id) });
-  // Um pouco acima do que os proxies costumam usar, para não cortar uma conexão em uso.
+  // A little above what proxies usually use, so a connection in use is not cut.
   server.keepAliveTimeout = 65_000;
   const timer = setInterval(() => {
     rooms.sweep();
@@ -226,13 +226,13 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   return { server, rooms, boot };
 }
 
-/** Uma página comum sempre manda a origem dela, e não consegue fingir que é o aplicativo. */
+/** An ordinary page always sends its origin, and cannot pretend to be the app. */
 function clientOf(req, body) {
   const origin = req.headers.origin ?? '';
   return body.client === 'app' && (origin === '' || origin === APP_ORIGIN) ? 'app' : 'web';
 }
 
-/** De onde vem o pedido, só para contar tentativas. Atrás de um proxy, é ele quem informa. */
+/** Where the request comes from, only to count tries. Behind a proxy, the proxy says it. */
 function remoteOf(req) {
   const direct = req.socket.remoteAddress ?? '';
   const viaProxy = direct === '' || /^(::1$|::ffff:127\.|127\.|10\.|::ffff:10\.|192\.168\.|::ffff:192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(direct);
@@ -252,7 +252,7 @@ async function readJson(req) {
     const v = JSON.parse(Buffer.concat(parts).toString('utf8'));
     if (v && typeof v === 'object' && !Array.isArray(v)) return v;
   } catch {
-    // Cai no erro abaixo.
+    // Falls into the error below.
   }
   throw new RoomError('pedido_invalido');
 }

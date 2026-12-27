@@ -25,8 +25,8 @@ const (
 	opusLen = 20 * time.Millisecond
 )
 
-// Clip repete um vídeo de teste já codificado (720p60, 4 Mbps). Não captura nem codifica: serve
-// para provar a rede em qualquer computador, sem depender de placa de vídeo.
+// Clip repeats a test video that is already encoded (720p60, 4 Mbps). It does not capture or encode: it is there
+// to prove the network on any computer, without depending on the graphics card.
 type Clip struct {
 	video, audio chan EncodedFrame
 	errs         chan error
@@ -35,7 +35,7 @@ type Clip struct {
 	wg           sync.WaitGroup
 }
 
-// NewClip começa a tocar o vídeo de teste.
+// NewClip starts playing the test video.
 func NewClip() (*Clip, error) {
 	frames := SplitAccessUnits(clipVideo)
 	if len(frames) == 0 || !IsKeyframe(frames[0]) {
@@ -57,7 +57,7 @@ func NewClip() (*Clip, error) {
 	return c, nil
 }
 
-// play entrega as partes no ritmo do relógio. Se atrasar, pula o tempo perdido em vez de acumular.
+// play delivers the parts at the pace of the clock. If it falls behind, it skips the lost time instead of piling up.
 func (c *Clip) play(parts [][]byte, every time.Duration, out chan<- EncodedFrame, video bool) {
 	defer c.wg.Done()
 	defer close(out)
@@ -91,7 +91,7 @@ func (c *Clip) Info() Info {
 func (c *Clip) Video() <-chan EncodedFrame { return c.video }
 func (c *Clip) Audio() <-chan EncodedFrame { return c.audio }
 
-// Layer: o vídeo de teste só tem a versão principal.
+// Layer: the test video only has the main version.
 func (c *Clip) Layer(t Tier) Layer {
 	if t != Main {
 		return Layer{}
@@ -99,13 +99,13 @@ func (c *Clip) Layer(t Tier) Layer {
 	return Layer{Width: 1280, Height: 720, FPS: clipFPS, Kbps: 4000, MinKbps: 4000}
 }
 
-// SetActive não faz nada: o vídeo de teste toca sempre.
+// SetActive does nothing: the test video always plays.
 func (c *Clip) SetActive(Tier, bool) {}
 
-// SetBitrate não faz nada: o vídeo de teste já está pronto.
+// SetBitrate does nothing: the test video is already made.
 func (c *Clip) SetBitrate(Tier, int) error { return nil }
 
-// RequestKeyframe não faz nada: o vídeo de teste tem um quadro completo a cada segundo.
+// RequestKeyframe does nothing: the test video has a full frame every second.
 func (c *Clip) RequestKeyframe(Tier) error { return nil }
 func (c *Clip) Err() <-chan error          { return c.errs }
 
@@ -115,8 +115,8 @@ func (c *Clip) Stop() error {
 	return nil
 }
 
-// nalAt acha o próximo código de início (00 00 01 ou 00 00 00 01) a partir de from: onde ele
-// começa e onde começa o conteúdo. -1 quando não há mais.
+// nalAt finds the next start code (00 00 01 or 00 00 00 01) from from on: where it starts and where the content
+// starts. -1 when there are no more.
 func nalAt(b []byte, from int) (start, payload int) {
 	i := bytes.Index(b[from:], []byte{0, 0, 1})
 	if i < 0 {
@@ -130,7 +130,7 @@ func nalAt(b []byte, from int) (start, payload int) {
 	return start, payload
 }
 
-// SplitAccessUnits separa um H.264 Annex B em quadros, pelo marcador de início de quadro (AUD).
+// SplitAccessUnits splits an Annex B H.264 into frames, by the access unit delimiter (AUD).
 func SplitAccessUnits(b []byte) [][]byte {
 	var out [][]byte
 	begin := -1
@@ -153,7 +153,7 @@ func SplitAccessUnits(b []byte) [][]byte {
 	return out
 }
 
-// IsKeyframe diz se o quadro pode ser visto sem os anteriores (tem um IDR).
+// IsKeyframe says if the frame can be seen without the previous ones (it has an IDR).
 func IsKeyframe(au []byte) bool {
 	for pos := 0; ; {
 		start, payload := nalAt(au, pos)

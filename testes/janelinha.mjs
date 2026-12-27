@@ -1,6 +1,6 @@
-// A janelinha por cima das outras: abre no canto superior direito do Discord, a pessoa arrasta e redimensiona, e
-// ela lembra. No Linux, roda num KDE à parte e sem tela: nada aparece no computador. O Discord é um programa
-// vazio com o nome dele. Uso: node testes/janelinha.mjs
+// The floating window: it opens at the top right corner of Discord, the person drags and resizes it, and it
+// remembers. On Linux, it runs in a separate KDE with no screen: nothing shows on the computer. Discord is an empty
+// program with its name. Usage: node testes/janelinha.mjs
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,14 +24,14 @@ if (linux && !process.env.GHOSTSEAT_KDE_DE_TESTE) {
 for i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/ghostseat-0" ] && break; sleep 0.25; done
 "$0" "$1"; r=$?; kill $k; fusermount3 -uz "$XDG_RUNTIME_DIR/doc" 2>/dev/null; exit $r`;
   const r = spawnSync('dbus-run-session', ['--', 'bash', '-c', script, process.execPath, fileURLToPath(import.meta.url)], { env, stdio: ['ignore', 'inherit', process.env.GHOSTSEAT_DEPURAR ? 'inherit' : 'ignore'], timeout: 120_000 });
-  await new Promise((r) => setTimeout(r, 1000)); // Os serviços da sessão ainda estão fechando.
+  await new Promise((r) => setTimeout(r, 1000)); // The session services are still closing.
   rmSync(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   process.exit(r.status ?? 1);
 }
 
 const { button, createRoom, joinRoom, openApp, openBrowser, playing, root, run, Server, share, step, wholeButtons } = await import('./apoio.mjs');
 
-/** As janelas como o sistema as vê. */
+/** The windows as the system sees them. */
 function windows() {
   const call = (path, method, ...args) => execFileSync('gdbus', ['call', '--session', '--dest', 'org.kde.KWin', '--object-path', path, '--method', method, ...args]).toString();
   const ids = [...new Set(call('/WindowsRunner', 'org.kde.krunner1.Match', '').match(/\{[0-9a-f-]{36}\}/g) ?? [])];
@@ -43,7 +43,7 @@ function windows() {
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'ghostseat-discord-'));
-/** Uma janela vazia que o sistema reconhece como sendo do Discord. */
+/** An empty window that the system takes for Discord's. */
 function fakeDiscord() {
   if (linux) {
     writeFileSync(join(dir, 'package.json'), '{"name":"discord","main":"m.js"}');
@@ -52,7 +52,7 @@ app.setName('discord'); app.setDesktopName?.('discord.desktop');
 app.whenReady().then(() => new BrowserWindow({ width: 1100, height: 700, title: 'Discord' }).loadURL('data:text/html,<title>Discord</title>'));`);
     return spawn(createRequire(join(root, 'app/package.json'))('electron'), [dir, `--ozone-platform=${process.env.OZONE}`, '--no-sandbox', '--mute-audio', `--user-data-dir=${join(dir, 'perfil')}`], { stdio: 'ignore' });
   }
-  // No Windows o que conta é o nome do programa.
+  // On Windows what counts is the name of the program.
   const exe = join(dir, 'Discord.exe');
   copyFileSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), exe);
   return spawn(exe, ['-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = 'Discord'; $f.StartPosition = 'Manual'; $f.Location = '60,40'; $f.Size = '900,600'; [Windows.Forms.Application]::Run($f)"], { stdio: 'ignore' });
@@ -73,11 +73,11 @@ try {
     await share(caio);
     await playing(ana);
     await ana.waitForTimeout(1500);
-    // No Linux quem sabe o lugar das janelas é o sistema. No Windows, cada programa sabe o seu.
+    // On Linux the system knows where the windows are. On Windows, each program knows its own.
     const mine = async () => (linux ? windows().find((w) => /ghostseat/i.test(w.name ?? '')) : { bare: true, ...(await ana.bounds()) });
     const chat = async () => {
       if (linux) return windows().find((w) => /discord/i.test(w.name ?? ''));
-      await ana.waitForTimeout(5000); // O PowerShell demora a abrir a janela.
+      await ana.waitForTimeout(5000); // PowerShell takes a while to open the window.
       const a = await ana.evaluate(() => new Promise((r) => {
         const off = window.ghostseat.engine.listen((m) => m.ev === 'float' && (off(), r(m.float)));
         window.ghostseat.engine.start().then(() => window.ghostseat.engine.send({ op: 'float', float: { on: true } }));
@@ -85,7 +85,7 @@ try {
       assert.ok(a.found, 'não achou a janela do Discord');
       return a.anchor;
     };
-    // O Windows conta uma borda invisível em volta de cada janela, e a janelinha lá mantém a barra de título.
+    // Windows counts an invisible border around each window, and there the floating one keeps the title bar.
     const slack = linux ? 2 : 48;
     const before = await mine();
     const d = await chat();
@@ -105,7 +105,7 @@ try {
     near(m.y, d.y + 58, linux ? 2 : 12, 'altura do topo');
     step('a janelinha abre por cima, no canto superior direito do Discord');
 
-    // É a sala inteira, em tamanho pequeno: já na transmissão de alguém, com os mesmos quadros e a mesma barra.
+    // It is the whole room, small: already on someone's stream, with the same tiles and the same bar.
     assert.equal(await ana.locator('.quadro.foco').getAttribute('aria-label'), 'Transmissão de Caio');
     const t0 = await ana.evaluate(() => document.querySelector('.quadro.tela video').currentTime);
     for (const name of ['Ligar câmera', 'Transmitir', 'Configurações', 'Sair da sala', 'Ver em grade', 'Silenciar']) assert.equal(await button(ana, name).isVisible(), true, `falta ${name}`);
@@ -150,7 +150,7 @@ try {
     assert.equal(await ana.locator('.sala.janelinha').count(), 1, 'fechar a pergunta não pode fechar a janelinha');
     step('a sala inteira cabe na janelinha, com os mesmos quadros e botões');
 
-    // Aumentar e diminuir pelo canto: em qualquer tamanho, nada sai para fora nem se sobrepõe.
+    // Growing and shrinking by the corner: at any size, nothing sticks out or overlaps.
     const drag = async (dw, dh) => {
       const g = await ana.locator('.puxador').boundingBox();
       await ana.mouse.move(g.x + 9, g.y + 9);
@@ -191,7 +191,7 @@ try {
     near(again.x, m.x, linux ? 3 : 12, 'lembra o lugar');
     await ana.keyboard.press('Escape');
     await ana.locator('.sala:not(.janelinha)').waitFor();
-    // Sem o Discord, vale o canto da tela.
+    // Without Discord, the corner of the screen counts.
     discord.kill();
     await ana.waitForTimeout(1500);
     await ana.evaluate(() => localStorage.removeItem('ghostseat.janelinha-sala'));

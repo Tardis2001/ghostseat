@@ -9,18 +9,18 @@ import (
 	"time"
 )
 
-// Layer é o tamanho, o ritmo e o peso do vídeo codificado.
+// Layer is the size, pace and weight of the encoded video.
 type Layer struct {
 	Width, Height, FPS int
-	// Kbps é o alvo; MinKbps, o menor que o controle de banda pode pedir.
+	// Kbps is the target. MinKbps is the lowest the bandwidth control may ask for.
 	Kbps, MinKbps int
 }
 
-// vbv é a folga do codificador, em tempo. Limita o tamanho de um quadro completo, para ele não
-// entupir a internet de quem recebe.
+// vbv is the slack of the encoder, in time. It limits the size of a full frame, so it does not clog the
+// connection of whoever receives it.
 const vbv = 250 * time.Millisecond
 
-// Qualities são as qualidades que a pessoa escolhe. As menores servem para quando falta recurso.
+// Qualities are the ones the person picks. The smaller ones are for when resources run short.
 var Qualities = map[string]Layer{
 	"1080p60": {1920, 1080, 60, 8000, 2000},
 	"1080p30": {1920, 1080, 30, 6000, 1500},
@@ -30,10 +30,10 @@ var Qualities = map[string]Layer{
 	"480p30":  {854, 480, 30, 1200, 300},
 }
 
-// DefaultQuality já vem marcada na tela.
+// DefaultQuality comes already selected on screen.
 const DefaultQuality = "720p60"
 
-// FindQuality acha uma qualidade pelo nome; vazio é a padrão.
+// FindQuality finds a quality by name. Empty is the default.
 func FindQuality(name string) (Layer, error) {
 	l, ok := Qualities[cmp.Or(name, DefaultQuality)]
 	if !ok {
@@ -42,15 +42,15 @@ func FindQuality(name string) (Layer, error) {
 	return l, nil
 }
 
-// Os limites da taxa de bits escolhida à mão, em kbps.
+// The limits of the bitrate chosen by hand, in kbps.
 const (
 	minBitrate = 1000
 	maxBitrate = 20000
 )
 
-// WithBitrate troca a taxa de bits da qualidade pela que a pessoa escolheu. Zero: fica a da qualidade.
-// ceiling diz que a imagem já está reduzida por falta de recurso: a escolha só vale se for menor. Nos dois
-// casos ela é um teto, e o controle de banda ainda pode baixar.
+// WithBitrate replaces the bitrate of the quality with the one the person chose. Zero: the one of the quality
+// stays. ceiling says the picture is already reduced for lack of resources: the choice only counts if it is lower.
+// In both cases it is a ceiling, and the bandwidth control can still go below it.
 func (l Layer) WithBitrate(kbps int, ceiling bool) Layer {
 	if kbps <= 0 {
 		return l
@@ -63,7 +63,7 @@ func (l Layer) WithBitrate(kbps int, ceiling bool) Layer {
 	return l
 }
 
-// Limit devolve a menor das duas qualidades.
+// Limit returns the lower of the two qualities.
 func (l Layer) Limit(other Layer) Layer {
 	if l.Height > other.Height || l.FPS > other.FPS {
 		return other
@@ -72,15 +72,15 @@ func (l Layer) Limit(other Layer) Layer {
 }
 
 const (
-	// maxWidth é o limite de H.264 nas placas NVIDIA.
+	// maxWidth is the H.264 limit on NVIDIA cards.
 	maxWidth = 4096
-	// mbAlign é o bloco do H.264. Larguras múltiplas dele não precisam de corte.
+	// mbAlign is the H.264 block. Widths that are multiples of it need no cropping.
 	mbAlign = 16
 )
 
-// Fit dá ao vídeo a proporção da tela ou janela transmitida. Mantém a altura escolhida, nunca
-// aumenta a imagem e respeita o limite das placas. O tamanho fica fixo durante a transmissão: uma
-// janela que muda de tamanho é encaixada nele. Vem do Openlive, FitLayers em
+// Fit gives the video the proportion of the shared screen or window. It keeps the chosen height, never enlarges
+// the picture and respects the limit of the cards. The size stays fixed during the stream: a window that changes
+// size is fitted into it. It comes from Openlive, FitLayers in
 // helper/internal/media/linux.go (https://github.com/henriquefps/openlive).
 func (l Layer) Fit(srcW, srcH int) Layer {
 	if srcW <= 0 || srcH <= 0 {
@@ -104,10 +104,10 @@ func (l Layer) Fit(srcW, srcH int) Layer {
 	return l
 }
 
-// Rect é um lugar dentro do quadro.
+// Rect is a place inside the frame.
 type Rect struct{ X, Y, W, H int }
 
-// FitRect encaixa uma imagem no quadro sem esticar, com barras pretas no que sobra. Vem do
+// FitRect fits a picture into the frame without stretching, with black bars where there is room left. It comes from
 // Openlive, helper/internal/media/linux.go.
 func FitRect(srcW, srcH, outW, outH int) Rect {
 	if srcW <= 0 || srcH <= 0 {

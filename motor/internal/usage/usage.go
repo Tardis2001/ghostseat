@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package usage mede e limita o que o próprio motor gasta.
+// Package usage measures and limits what the engine itself spends.
 package usage
 
 import (
@@ -8,21 +8,21 @@ import (
 	"time"
 )
 
-// Now é o gasto do motor neste instante.
+// Now is what the engine is spending at this moment.
 type Now struct {
-	// CPU é a parte usada do processador inteiro, em %.
+	// CPU is the share of the whole processor, in %.
 	CPU float64 `json:"cpu"`
-	// MemMB é a memória só dele, sem contar o que divide com outros programas.
+	// MemMB is the memory that is only its own, without what it shares with other programs.
 	MemMB int `json:"memMB"`
 }
 
-// Meter compara duas leituras para saber o uso do processador.
+// Meter compares two readings to know the CPU use.
 type Meter struct {
 	at   time.Time
 	busy time.Duration
 }
 
-// Read devolve o gasto desde a leitura anterior. A primeira leitura só marca o começo.
+// Read returns the use since the previous reading. The first one only marks the start.
 func (m *Meter) Read() Now {
 	busy, mem := read()
 	now := time.Now()
@@ -36,7 +36,7 @@ func (m *Meter) Read() Now {
 	return out
 }
 
-// Limit prende o motor aos primeiros n núcleos. Vale para tudo o que ele abrir depois. Zero: todos.
+// Limit ties the engine to the first n cores. Also valid for whatever it opens later. Zero: all of them.
 func Limit(n int) error {
 	if n <= 0 || n >= runtime.NumCPU() {
 		return nil

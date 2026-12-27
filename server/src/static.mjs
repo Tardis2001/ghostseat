@@ -1,4 +1,4 @@
-// Entrega a página de assistir. Os arquivos ficam na memória: são poucos e pequenos.
+// Serves the page. The files stay in memory: they are few and small.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -22,7 +22,7 @@ export const PAGE_HEADERS = {
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; " +
     "media-src 'self' blob: mediastream:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
-  // O link da sala é o convite: ele não pode vazar para outros sites.
+  // The room link is the invite: it cannot leak to other sites.
   'referrer-policy': 'no-referrer',
   'permissions-policy': 'camera=(self), microphone=(), geolocation=(), display-capture=()',
 };

@@ -1,4 +1,4 @@
-// Mostra como a página fica num celular. Uso: node testes/celular.mjs [endereço]
+// Shows how the page looks on a phone. Usage: node testes/celular.mjs [address]
 import { mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';

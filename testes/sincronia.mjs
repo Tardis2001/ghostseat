@@ -1,6 +1,6 @@
-// Som e imagem chegam juntos? Um clarão de hora conhecida passa pelo vídeo, e um bipe de hora conhecida
-// passa pela captura de som de verdade (PipeWire). Mede quanto cada um demora até quem assiste.
-// Só no Linux e sem barulho: o bipe toca numa saída de som falsa. Uso: node testes/sincronia.mjs [segundos]
+// Do sound and picture arrive together? A flash at a known time goes through the video, and a beep at a known time goes
+// through the real sound capture (PipeWire). It measures how long each one takes to reach the viewer.
+// Only on Linux, and silent: the beep plays on a fake output. Usage: node testes/sincronia.mjs [seconds]
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -18,10 +18,10 @@ const start = (cmd, args) => {
 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
-/** Atraso entre duas listas de horas: para cada chegada, a saída mais próxima antes dela. */
+/** Delay between two lists of times: for each arrival, the closest departure before it. */
 const delays = (sent, got) => got.map((t) => t - Math.max(...sent.filter((s) => s <= t + 5))).filter((d) => d < EVERY);
 
-/** Horas em que o som começa, num som cru de 48 kHz, 16 bits, dois canais. */
+/** Times when the sound starts, in raw 48 kHz, 16-bit, two-channel sound. */
 function onsets(stream, out) {
   let quiet = 0;
   stream.on('data', (b) => {
@@ -37,7 +37,7 @@ function onsets(stream, out) {
   });
 }
 
-/** Um bipe de 100 ms a cada dois segundos. */
+/** A 100 ms beep every two seconds. */
 function beeps(path, seconds) {
   const pcm = Buffer.alloc(seconds * 48_000 * 4);
   for (let s = 0; s < seconds; s += EVERY / 1000) for (let i = 0; i < 4800; i++) for (const ch of [0, 2]) pcm.writeInt16LE(Math.round(9000 * Math.sin((2 * Math.PI * 1000 * i) / 48_000)), (s * 48_000 + i) * 4 + ch);
@@ -95,7 +95,7 @@ try {
     const wav = join(tmpdir(), `${sink}.wav`);
     beeps(wav, 120);
     const PATTERN = 'ball flip=true animation-mode=wall-time';
-    // A hora do clarão na origem, medida com a mesma imagem.
+    // The time of the flash at the source, measured with the same picture.
     const lit = [];
     let was = null;
     start('gst-launch-1.0', ['-q', ...`videotestsrc is-live=true pattern=${PATTERN} ! video/x-raw,format=GRAY8,width=64,height=64,framerate=120/1 ! fdsink sync=false`.split(' ')]).stdout.on('data', (b) => {
@@ -110,7 +110,7 @@ try {
     start('pw-play', ['--target', sink, wav]);
     await share(ana);
     await playing(bia);
-    // A hora do bipe na origem, ouvindo o mesmo programa.
+    // The time of the beep at the source, listening to the same program.
     const beep = [];
     const rec = start('pw-record', ['--target', 'pw-play', '--raw', '--rate', '48000', '--channels', '2', '--format', 's16', '--latency', '10ms', '-']);
     onsets(rec.stdout, beep);
@@ -124,7 +124,7 @@ try {
       assert.ok(Math.abs(sound - image) < 120, `${when}: som e imagem separados por ${Math.round(sound - image)} ms`);
     };
     await check('normal');
-    // O computador engasga: o motor para por um instante e volta. O atraso não pode ficar.
+    // The computer stutters: the engine stops for an instant and comes back. The delay cannot stay.
     const motor = execFileSync('pgrep', ['-P', String(ana.pid), 'ghostseat-motor']).toString().trim().split('\n')[0];
     for (let i = 0; i < 3; i++) {
       process.kill(Number(motor), 'SIGSTOP');

@@ -15,12 +15,12 @@ import (
 	"time"
 )
 
-// lookEvery é o intervalo entre duas leituras dos programas. Um Discord aberto como filho de um
-// programa capturado leva segundos até fazer som: a leitura seguinte já o tira.
+// lookEvery is the time between two readings of the programs. A Discord opened as a child of a captured
+// program takes seconds to make a sound: the next reading already takes it out.
 const lookEvery = 400 * time.Millisecond
 
-// Capture ouve cada programa aprovado em separado e mistura. O Windows só sabe excluir um programa
-// por captura, e aqui é preciso excluir pelo menos dois: o Discord e o próprio Ghostseat.
+// Capture listens to each approved program on its own and mixes them. Windows can only leave out one program
+// per capture, and at least two have to stay out here: Discord and Ghostseat itself.
 type Capture struct {
 	log      *slog.Logger
 	onChange func(Sound)
@@ -37,17 +37,17 @@ type Capture struct {
 	poke   chan struct{}
 }
 
-// source é a captura de um programa.
+// source is the capture of one program.
 type source struct {
 	voice
 	stop chan struct{}
 	name string
-	// failed é quando a captura falhou. Tenta de novo depois de um tempo.
+	// failed is when the capture failed. It tries again after a while.
 	failed time.Time
 	ended  bool
 }
 
-// StartCapture começa a ouvir os sons que rules aprova. onChange recebe cada mudança na lista.
+// StartCapture starts listening to the sounds rules approves. onChange gets every change in the list.
 func StartCapture(rules Rules, log *slog.Logger, onChange func(Sound)) (*Capture, error) {
 	if err := procActivateAsync.Find(); err != nil {
 		return nil, fmt.Errorf("este Windows não captura o som por programa: %w", err)
@@ -67,10 +67,10 @@ func StartCapture(rules Rules, log *slog.Logger, onChange func(Sound)) (*Capture
 	return c, nil
 }
 
-// PCM é de onde sai o som.
+// PCM is where the sound comes out.
 func (c *Capture) PCM() *os.File { return c.pcm }
 
-// Stop encerra a captura.
+// Stop ends the capture.
 func (c *Capture) Stop() {
 	c.cancel()
 	_ = c.pcm.Close()
@@ -78,7 +78,7 @@ func (c *Capture) Stop() {
 	_ = c.feed.Close()
 }
 
-// watch acompanha os programas que abrem e fecham.
+// watch follows the programs that open and close.
 func (c *Capture) watch(ctx context.Context) {
 	defer c.wg.Done()
 	tick := time.NewTicker(lookEvery)
@@ -86,7 +86,7 @@ func (c *Capture) watch(ctx context.Context) {
 	for {
 		wanted, sound, err := c.look()
 		if err != nil {
-			// Sem ver os programas, não dá para garantir nada: cala tudo.
+			// Without seeing the programs nothing is certain: mute everything.
 			c.log.Warn("som: não deu para ler os programas; seguindo sem som", "err", err)
 			wanted, sound = nil, Sound{}
 		}
@@ -102,7 +102,7 @@ func (c *Capture) watch(ctx context.Context) {
 	}
 }
 
-// look julga os programas com som agora. Devolve os que devem ser capturados, por processo.
+// look judges the programs with sound right now. It returns the ones to capture, by process.
 func (c *Capture) look() (map[int]string, Sound, error) {
 	procs, err := NewSnapshot()
 	if err != nil {
@@ -112,7 +112,7 @@ func (c *Capture) look() (map[int]string, Sound, error) {
 	if err != nil {
 		return nil, Sound{}, err
 	}
-	// Sem microfone nenhum no computador, a lista de quem grava é vazia, não um erro.
+	// With no microphone on the computer, the list of who is recording is empty, not an error.
 	wanted, sound := decide(c.currentRules(procs), nodes(procs, playing, classPlayback))
 	return wanted, sound, nil
 }
@@ -148,8 +148,8 @@ func nodes(ps *Snapshot, list []session, class string) []Node {
 	return flat
 }
 
-// decide escolhe os processos a capturar. Como a captura de um processo já traz os filhos, um filho de
-// outro escolhido não entra de novo: o som dele sairia dobrado.
+// decide picks the processes to capture. The capture of a process already brings its children, so the child of
+// another chosen one does not go in again: its sound would come out doubled.
 func decide(r Rules, playing []Node) (map[int]string, Sound) {
 	s := Sound{OK: true, In: []App{}, Out: []App{}}
 	var allowed []Node
@@ -158,7 +158,7 @@ func decide(r Rules, playing []Node) (map[int]string, Sound) {
 		if reason == Allowed {
 			allowed = append(allowed, n)
 		}
-		// Programas com a sessão aberta e em silêncio não aparecem na lista para a pessoa.
+		// Programs with an open, silent session do not show in the list for the person.
 		if !n.Running {
 			continue
 		}
@@ -182,7 +182,7 @@ func decide(r Rules, playing []Node) (map[int]string, Sound) {
 	return wanted, s
 }
 
-// retryAfter é quanto esperar para tentar de novo um programa cuja captura falhou.
+// retryAfter is how long to wait before trying again a program whose capture failed.
 const retryAfter = 5 * time.Second
 
 func (c *Capture) apply(ctx context.Context, wanted map[int]string) {
@@ -223,7 +223,7 @@ func (c *Capture) apply(ctx context.Context, wanted map[int]string) {
 	}
 }
 
-// mix junta os programas a cada 10 ms, no relógio do computador. Sem ninguém tocando, sai silêncio.
+// mix joins the programs every 10 ms, on the computer's clock. With nobody playing, silence comes out.
 func (c *Capture) mix(ctx context.Context) {
 	defer c.wg.Done()
 	sum := make([]int32, frameLen)
@@ -233,7 +233,7 @@ func (c *Capture) mix(ctx context.Context) {
 	for n := 0; ; n++ {
 		at := time.Duration(n) * 10 * time.Millisecond
 		if late := time.Since(start) - at; late > time.Second {
-			// O computador dormiu ou travou: segue do agora, sem correr atrás.
+			// The computer slept or froze: go on from now, without chasing the past.
 			start = start.Add(late)
 		}
 		if d := time.Until(start.Add(at)); d > 0 {

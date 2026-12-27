@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// TestKWinDeVerdade só roda dentro de uma sessão do KDE.
+// TestRealKWin only runs inside a KDE session.
 func TestKWinDeVerdade(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()

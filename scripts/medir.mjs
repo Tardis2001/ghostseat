@@ -1,5 +1,5 @@
-// Soma a memória e o processador de um aplicativo inteiro, com todos os processos dele (Linux).
-// Uso: node scripts/medir.mjs <pid ou nome do processo principal> [segundos]
+// Adds up the memory and CPU of a whole app, with all its processes (Linux).
+// Usage: node scripts/measure.mjs <pid or name of the main process> [seconds]
 import { readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -36,7 +36,7 @@ export function tree(root) {
   return new Map([...pids].filter((p) => all.has(p)).map((p) => [p, all.get(p)]));
 }
 
-/** Memória em MB (a parte dividida entre processos conta uma vez só) e % do processador inteiro. */
+/** Memory in MB (what is shared between processes counts only once) and % of the whole CPU. */
 export async function measure(root, seconds = 10) {
   const a = tree(root);
   const t0 = performance.now();

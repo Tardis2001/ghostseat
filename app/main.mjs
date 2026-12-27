@@ -18,7 +18,7 @@ const { BRAND } = await import(new URL(`file://${join(web, 'js', 'brand.mjs')}`)
 const ORIGIN = 'app://ghostseat';
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.mjs': 'text/javascript', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
 
-/** Endereço do ponto de encontro: do ambiente, ou do arquivo posto pelo gerador do instalador. */
+/** Address of the signaling server: from the environment, or from the file placed by the installer build. */
 function serverAddress() {
   const file = packed ? join(process.resourcesPath, 'servidor.json') : join(here, 'servidor.json');
   const from = process.env.GHOSTSEAT_SERVIDOR || (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).url : '');
@@ -36,9 +36,9 @@ if (sandbox) {
 }
 if (process.env.GHOSTSEAT_PERFIL) app.setPath('userData', resolve(process.env.GHOSTSEAT_PERFIL));
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
-// Na mesma casa, os dois computadores se acham pelo endereço local, sem depender de mDNS.
-// No Linux com AMD há relato de vídeo preto quando o Chromium codifica pela placa: a câmera, que é
-// leve, usa o processador.
+// In the same home, the two computers find each other by the local address, without depending on mDNS.
+// On Linux with AMD there are reports of black video when Chromium encodes on the card: the camera, which is
+// light, uses the CPU.
 app.commandLine.appendSwitch('disable-features', ['WebRtcHideLocalIpsWithMdns', ...(process.platform === 'linux' ? ['VaapiVideoEncoder', 'AcceleratedVideoEncoder'] : [])].join(','));
 
 let win = null;
@@ -48,7 +48,7 @@ let live = false;
 let asked = false;
 const engine = new Engine((m) => win?.webContents.send('engine', m), (line) => win?.webContents.send('log', line), packed ? [join(process.resourcesPath, 'motor')] : [join(here, '..', 'motor', 'bin')], app.getPath('userData'));
 
-/** ghostseat://entrar?sala=<link>&nome=<nome> */
+/** ghostseat://entrar?sala=<link>&nome=<name> */
 function openLink(raw) {
   try {
     const u = new URL(raw);
@@ -70,7 +70,7 @@ function deliverLink() {
 
 const linkIn = (argv) => argv.find((a) => a.startsWith(`${BRAND.scheme}://`));
 
-// Uma janela só: abrir de novo, ou por um link, usa a que já está aberta.
+// A single window: opening again, or through a link, uses the one that is already open.
 if (!process.env.GHOSTSEAT_PERFIL && !app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', (_e, argv) => {
   const l = linkIn(argv);
@@ -80,8 +80,8 @@ app.on('second-instance', (_e, argv) => {
 app.on('open-url', (_e, url) => openLink(url));
 
 /**
- * O AppImage é um arquivo solto: sem isto ele não aparece no menu nem atende ao atalho do navegador.
- * Só mexe na pasta de atalhos da pessoa, e se atualiza se o arquivo mudar de lugar.
+ * The AppImage is a loose file: without this it does not show in the menu or answer to the browser link.
+ * It only touches the person's own menu folder, and updates itself if the file moves.
  */
 function registerAppImage() {
   const file = process.env.APPIMAGE;
@@ -184,14 +184,14 @@ function createWindow() {
   });
   win.removeMenu();
   win.on('close', (e) => {
-    // Transmitindo, pergunta antes. Se a tela não responder, a segunda tentativa fecha.
+    // While streaming, ask first. If the interface does not answer, the second try closes.
     if (!live || asked) return;
     e.preventDefault();
     asked = true;
     win.webContents.send('closing');
     setTimeout(() => (asked = false), 4000);
   });
-  // O Windows está desligando ou trocando de usuário: perguntar só atrasaria.
+  // Windows is shutting down or switching users: asking would only delay it.
   for (const e of ['query-session-end', 'session-end']) win.on(e, () => (asked = shutdown = true));
   win.on('closed', () => {
     updates.setBusy(false);
@@ -201,14 +201,14 @@ function createWindow() {
     watchUsage(false);
     linkReady = false;
   });
-  // As telas nunca saem do aplicativo. Um link para fora abre no navegador.
+  // The interface never leaves the app. An outside link opens in the browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.on('did-start-navigation', (d) => d.isMainFrame && !d.isSameDocument && ((linkReady = false), (live = false), engine.stop()));
-  // Botão direito nos campos: o Electron não traz esse menu pronto.
+  // Right click in the fields: Electron does not bring this menu.
   win.webContents.on('context-menu', (_e, p) => {
     if (!p.isEditable && !p.selectionText) return;
     const items = [{ role: 'copy', label: 'Copiar', enabled: p.editFlags.canCopy }];
@@ -222,7 +222,7 @@ function createWindow() {
   win.loadURL(`${ORIGIN}/`);
 }
 
-/** As janelas e telas para escolher, no Windows. No Linux quem mostra a lista é o sistema. */
+/** The windows and screens to pick from, on Windows. On Linux the system shows the list. */
 async function listSources() {
   const mine = win?.getMediaSourceId();
   const found = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: true });
@@ -245,7 +245,7 @@ async function listSources() {
     });
 }
 
-/** Mede o gasto do aplicativo a cada 2 segundos, só enquanto alguém está numa sala ou olhando. */
+/** Measures what the app spends every 2 seconds, only while someone is in a room or looking. */
 let meter = 0;
 function watchUsage(on) {
   clearInterval(meter);
@@ -260,20 +260,20 @@ ipcMain.on('engine:send', (e, m) => ours(e) && engine.send(m));
 ipcMain.on('engine:stop', (e) => ours(e) && engine.stop());
 ipcMain.handle('sources', (e) => (ours(e) && process.platform === 'win32' ? listSources() : []));
 ipcMain.on('usage', (e, on) => ours(e) && watchUsage(on === true));
-// Transmitindo a tela inteira no Windows, a janela do aplicativo sai da captura: a prévia não vira um
-// espelho dentro do outro. No Linux o motor pede isso ao KDE.
+// Sharing the whole screen on Windows, the app's window leaves the capture: the preview does not become a mirror
+// inside another. On Linux the engine asks KDE for that.
 ipcMain.on('protect', (e, on) => ours(e) && process.platform === 'win32' && win?.setContentProtection(on === true));
 ipcMain.handle('repo', (e) => ours(e) && shell.openExternal(BRAND.repo));
-// --- a janelinha por cima das outras ---
+// --- the floating window ---
 
 const MINI_MIN = [300, 200];
-/** Como a janela estava antes de virar janelinha. */
+/** How the window was before it started floating. */
 let normal = null;
 const whole = (v, min, max) => Math.round(Math.min(max, Math.max(min, Number.isFinite(v) ? v : min)));
 
 /**
- * No Linux, quem põe a janela no lugar é o KWin, a pedido do motor (motor/internal/floating); aqui só muda o
- * tamanho. No Windows, `anchor` é a janela do Discord em pontos reais, e quem move é este programa.
+ * On Linux, KWin puts the window in place, at the request of the engine (motor/internal/floating): only the size
+ * changes here. On Windows, `anchor` is the Discord window in real pixels, and this program does the moving.
  */
 ipcMain.handle('mini', (e, want) => {
   if (!ours(e) || !win) return null;
@@ -286,7 +286,7 @@ ipcMain.handle('mini', (e, want) => {
     if (win.isMaximized()) win.unmaximize();
     win.setMinimumSize(...MINI_MIN);
     win.setAlwaysOnTop(true, 'floating');
-    win.setMaximizable(false); // Um clique duplo no vídeo não vira tela cheia sem querer.
+    win.setMaximizable(false); // A double click on the video does not become full screen by accident.
   }
   win.setContentSize(w, h);
   if (!want.place) return null;
@@ -298,7 +298,7 @@ ipcMain.handle('mini', (e, want) => {
   return null;
 });
 
-/** O Discord, ou a área livre da tela se ele não estiver aberto. */
+/** Discord, or the free area of the screen if it is not open. */
 function miniAnchor(a) {
   normal.anchor = a ?? normal.anchor ?? null;
   if (!normal.anchor) return screen.getDisplayMatching(normal.bounds).workArea;
@@ -346,7 +346,7 @@ ipcMain.on('link:ready', (e) => {
 
 app.whenReady().then(() => {
   protocol.handle('app', serve);
-  // Nada de microfone, notificações ou localização. Da câmera, só o vídeo.
+  // No microphone, notifications or location. From the camera, only the video.
   const allowed = new Set(['fullscreen', 'clipboard-sanitized-write']);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, done, details) => done(allowed.has(permission) || (permission === 'media' && details.mediaTypes?.length > 0 && details.mediaTypes.every((t) => t === 'video'))));
   session.defaultSession.setPermissionCheckHandler((_wc, permission, _origin, details) => allowed.has(permission) || (permission === 'media' && details.mediaType !== 'audio'));
@@ -358,7 +358,7 @@ app.whenReady().then(() => {
   updates.start();
 });
 
-// O sistema está desligando, ou alguém mandou fechar por fora: vai direto. A pergunta é só para o X.
+// The system is shutting down, or someone closed it from outside: go straight away. The question is only for the X.
 app.on('before-quit', () => (asked = true));
 app.whenReady().then(() => powerMonitor.on('shutdown', () => ((shutdown = true), app.quit())));
 

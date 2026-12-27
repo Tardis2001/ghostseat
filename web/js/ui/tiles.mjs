@@ -1,4 +1,4 @@
-// Os quadros da sala: uma pessoa, a transmissão de alguém, ou a minha.
+// The tiles of the room: a person, someone's stream, or mine.
 import { log } from '../log.mjs';
 import { Watcher } from '../watcher.mjs';
 import { copyLogButton } from './copylog.mjs';
@@ -41,8 +41,8 @@ class Tile {
     this.el = h(`section.quadro.${kind}`, {
       tabIndex: 0,
       role: 'button',
-      // O caminho do clique, e não o alvo: o botão clicado pode já ter mudado quando chega aqui.
-      // O segundo clique de um duplo não desfaz o primeiro.
+      // The path of the click, not the target: the clicked button may already have changed when it gets here.
+      // The second click of a double one does not undo the first.
       onclick: (e) => e.detail < 2 && !onControl(e, this.el) && onPick(this),
       ondblclick: (e) => !onControl(e, this.el) && onFull?.(this),
       onkeydown: (e) => {
@@ -66,7 +66,7 @@ class Tile {
   close() {}
 }
 
-/** Uma pessoa: a inicial dela num círculo, ou a câmera quando está ligada. */
+/** A person: their initial in a circle, or the camera when it is on. */
 export class PersonTile extends Tile {
   constructor(key, session, { onPick, onFull, onRemove }) {
     super(key, 'pessoa', { onPick, onFull });
@@ -77,7 +77,7 @@ export class PersonTile extends Tile {
     this.el.append(this.ball, this.video, this.label, this.marks);
   }
 
-  /** Liga ou desliga a imagem conforme a câmera da pessoa. A própria vem direto, sem dar a volta. */
+  /** Turns the picture on or off with the person's camera. Their own comes directly, without a round trip. */
   camera(mine) {
     if (mine) {
       if (this.video.srcObject !== mine.stream) this.video.srcObject = mine.stream;
@@ -114,7 +114,7 @@ export class PersonTile extends Tile {
   }
 }
 
-/** A minha transmissão, para quem está transmitindo, com a prévia do que os outros veem. */
+/** My stream, for whoever is streaming, with the preview of what the others see. */
 export class MineTile extends Tile {
   constructor(key, on) {
     super(key, 'minha', on);
@@ -126,7 +126,7 @@ export class MineTile extends Tile {
       this.refresh();
     } });
     this.el.append(this.video, this.middle, this.label, this.marks);
-    // Com a janela escondida ou minimizada, a prévia não gasta nada.
+    // With the window hidden or minimised, the preview costs nothing.
     this.onVisible = () => this.refresh();
     document.addEventListener('visibilitychange', this.onVisible);
   }
@@ -181,7 +181,7 @@ export class MineTile extends Tile {
   }
 }
 
-/** A transmissão de outra pessoa. A conexão com ela só existe enquanto o quadro está aberto. */
+/** Someone else's stream. The connection with them only exists while the tile is open. */
 export class StreamTile extends Tile {
   constructor(key, session, member, on) {
     super(key, 'tela', on);
@@ -195,7 +195,7 @@ export class StreamTile extends Tile {
     this.mute = h('button.redondo', { type: 'button', onclick: () => this.setVolume(this.level, !this.muted) });
     this.slider = h('input', { type: 'range', min: 0, max: 100, 'aria-label': 'Volume', oninput: () => this.setVolume(this.slider.value / 100, false) });
     this.volume = h('div.volume', {}, this.slider, this.mute);
-    /** A pessoa quer ver esta transmissão? Começa que sim, e vale só para esta e só para quem parou. */
+    /** Does the person want to see this stream? It starts as yes, and only counts for this one and for who stopped it. */
     this.wanted = true;
     this.eye = h('button.redondo', { type: 'button', title: 'Parar de assistir', 'aria-label': 'Parar de assistir', onclick: () => this.halt() }, icon('eye', 18));
     this.still = h('canvas.parada', { width: 480, height: 270, hidden: true });
@@ -223,7 +223,7 @@ export class StreamTile extends Tile {
     this.gone();
   }
 
-  /** Apagado quando a pessoa caiu. Com o vídeo ainda chegando, só o ponto de encontro a perdeu de vista. */
+  /** Dimmed when the person dropped. With the video still arriving, only the signaling server lost sight of them. */
   gone() {
     this.el.classList.toggle('ausente', !!this.member.away && this.watcher?.status !== 'live');
   }
@@ -241,7 +241,7 @@ export class StreamTile extends Tile {
     this.mute.title = this.mute.getAttribute('aria-label');
   }
 
-  /** Para de receber vídeo e som desta transmissão. O último quadro fica apagado, com o botão para voltar. */
+  /** Stops receiving the video and sound of this stream. The last frame stays dimmed, with the button to come back. */
   halt() {
     const { videoWidth: w, videoHeight: hgt } = this.video;
     if (w) {
@@ -274,7 +274,7 @@ export class StreamTile extends Tile {
     this.watcher.addEventListener('status', () => this.render());
     this.video.play().catch((e) => {
       if (e.name !== 'NotAllowedError') return;
-      // Sem um clique antes, o navegador só deixa tocar sem som.
+      // Without a click first, the browser only lets it play without sound.
       this.blocked = true;
       this.video.muted = true;
       this.video.play().catch(() => {});
@@ -303,7 +303,7 @@ export class StreamTile extends Tile {
     fill(this.middle, [w.status, w.reason, this.blocked, this.member.name], content);
   }
 
-  /** Números para o resultado do teste. */
+  /** Numbers for the test results. */
   async measure() {
     const s = await this.watcher?.stats();
     if (!s?.video || !this.last?.video) return void (this.last = s);

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// O motor captura, codifica e envia. Ele não fala com a internet para se organizar: quem
-// controla é o aplicativo, com uma mensagem JSON por linha na entrada e na saída padrão.
-// Quando a entrada fecha (o aplicativo fechou ou caiu), o motor termina.
+// The engine captures, encodes and sends. It does not talk to the network to organise itself: the app
+// controls it, with one JSON message per line on standard input and output.
+// When the input closes (the app closed or crashed), the engine ends.
 package main
 
 import (
@@ -27,10 +27,10 @@ import (
 	"github.com/wycktor-dev/ghostseat/motor/internal/usage"
 )
 
-// version é trocada na hora de gerar o instalador.
+// version is set when the installer is built.
 var version = "dev"
 
-// in é um pedido do aplicativo.
+// in is a request from the app.
 type in struct {
 	Op string `json:"op"`
 	// start
@@ -38,15 +38,15 @@ type in struct {
 	Quality  string `json:"quality"`
 	Audio    bool   `json:"audio"`
 	Software bool   `json:"software"`
-	// Upload é o limite de envio, em kbps, somando todos. Vale também em "tune".
+	// Upload is the upload limit, in kbps, all viewers added up. Also valid in "tune".
 	Upload int `json:"upload"`
-	// Bitrate é o teto da taxa de bits, em kbps. Zero: a da qualidade. Reduced: a qualidade pedida já é menor
-	// que a escolhida, por falta de recurso.
+	// Bitrate is the bitrate ceiling, in kbps. Zero: the one of the quality. Reduced: the quality asked for is
+	// already lower than the chosen one, for lack of resources.
 	Bitrate int  `json:"bitrate"`
 	Reduced bool `json:"reduced"`
-	// Cores prende o motor a alguns núcleos do processador.
+	// Cores ties the engine to some CPU cores.
 	Cores int `json:"cores"`
-	// A escolha na lista do aplicativo (Windows).
+	// What was picked in the app's own list (Windows).
 	Window  uint64             `json:"window"`
 	Monitor media.Rect         `json:"monitor"`
 	Title   string             `json:"title"`
@@ -62,13 +62,13 @@ type in struct {
 	Float floating.Request `json:"float"`
 }
 
-// out é um aviso para o aplicativo.
+// out is a notice to the app.
 type out struct {
 	Ev      string      `json:"ev"`
 	Version string      `json:"version,omitempty"`
 	Info    *media.Info `json:"info,omitempty"`
 	Label   string      `json:"label,omitempty"`
-	// Preview: dá para mostrar a prévia sem espelho dentro de espelho.
+	// Preview: it can be shown without a mirror inside a mirror.
 	Preview   bool                     `json:"preview,omitempty"`
 	Sound     *audio.Sound             `json:"sound,omitempty"`
 	Hidden    *bool                    `json:"hidden,omitempty"`
@@ -100,10 +100,10 @@ type engine struct {
 	stream media.Stream
 	hub    *send.Hub
 	stop   context.CancelFunc
-	// opening cancela a janela de escolha do sistema que ainda está aberta.
+	// opening cancels the system picker that is still open.
 	opening context.CancelFunc
 	turn    int
-	// ctx é o da transmissão no ar, e changing diz que a pessoa está escolhendo outra fonte para ela.
+	// ctx is the one of the stream on air, and changing says the person is picking another source for it.
 	ctx      context.Context
 	changing bool
 }
@@ -112,7 +112,7 @@ func (e *engine) emit(o out) {
 	e.outMu.Lock()
 	defer e.outMu.Unlock()
 	if err := e.enc.Encode(o); err != nil {
-		// Ninguém mais escuta: o aplicativo se foi.
+		// Nobody is listening: the app is gone.
 		os.Exit(0)
 	}
 }
@@ -161,7 +161,7 @@ func (e *engine) handle(m in) error {
 	hub := e.hub
 	e.mu.Unlock()
 	if hub == nil {
-		return nil // A transmissão acabou enquanto o pedido vinha.
+		return nil // The stream ended while the request was on its way.
 	}
 	switch m.Op {
 	case "offer":
@@ -178,8 +178,8 @@ func (e *engine) handle(m in) error {
 	return fmt.Errorf("pedido desconhecido: %q", m.Op)
 }
 
-// open começa uma transmissão sem prender a leitura dos pedidos: a pessoa pode levar minutos na
-// janela de escolha, ou desistir pelo aplicativo.
+// open starts a stream without holding up the reading of requests: the person may take minutes in the
+// picker, or give up in the app.
 func (e *engine) open(m in) {
 	e.halt("")
 	if err := usage.Limit(m.Cores); err != nil {
@@ -216,7 +216,7 @@ func (e *engine) open(m in) {
 	}()
 }
 
-// tune muda a qualidade ou o limite de envio no meio da transmissão.
+// tune changes the quality or the upload limit in the middle of a stream.
 func (e *engine) tune(m in) error {
 	e.mu.Lock()
 	hub := e.hub
@@ -246,7 +246,7 @@ func (e *engine) tune(m in) error {
 	return nil
 }
 
-// change troca o que está sendo transmitido. A fonte atual segue no ar enquanto a pessoa escolhe.
+// change swaps what is being shared. The current source stays on air while the person picks.
 func (e *engine) change(m in) {
 	e.mu.Lock()
 	screen, ok := e.stream.(media.Screen)
@@ -301,7 +301,7 @@ func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error)
 	return nil, "", fmt.Errorf("fonte desconhecida: %q", m.Source)
 }
 
-// code resume o erro para o aplicativo escolher o texto.
+// code sums up the error, for the app to choose the text.
 func code(err error) string {
 	for e, c := range map[error]string{
 		media.ErrCancelled: "cancelado", media.ErrEnded: "janela_fechou", media.ErrStalled: "captura_parou",
@@ -370,8 +370,8 @@ func (e *engine) halt(why string) {
 	e.emit(out{Ev: "stopped", Error: why})
 }
 
-// check diz se o motor tem tudo de que precisa para transmitir aqui. O aplicativo pergunta antes de
-// escolher entre o GStreamer do sistema e o que veio no instalador.
+// check says if the engine has everything it needs to stream here. The app asks before choosing between the
+// system's GStreamer and the one that came in the installer.
 func check() int {
 	missing := media.Missing()
 	_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"falta": missing, "codificadores": media.AvailableEncoders(), "versao": version})

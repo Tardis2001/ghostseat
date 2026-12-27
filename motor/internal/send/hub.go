@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package send manda uma transmissão para várias pessoas, direto do computador de quem
-// transmite para o de cada uma. O vídeo é codificado uma vez por versão em uso (a principal e, se
-// alguém precisar, uma leve): aqui ele é copiado.
+// Package send sends a stream to many people, straight from the computer of whoever streams to each of theirs. The
+// video is encoded once per version in use (the main one and, if someone needs it, a light one): here it is
+// copied.
 package send
 
 import (
@@ -16,59 +16,59 @@ import (
 	"github.com/wycktor-dev/ghostseat/motor/internal/media"
 )
 
-// Config é o que o envio precisa saber.
+// Config is what sending needs to know.
 type Config struct {
 	ICEServers []webrtc.ICEServer
-	// OnEvent recebe o que quem controla o motor precisa repassar ou mostrar.
+	// OnEvent gets what whoever controls the engine has to pass on or show.
 	OnEvent func(Event)
 	Log     *slog.Logger
-	// Setting ajusta a rede nos testes.
+	// Setting adjusts the network in tests.
 	Setting func(*webrtc.SettingEngine)
-	// GiveUp é quanto esperar por uma conexão antes de desistir dela.
+	// GiveUp is how long to wait for a connection before giving up on it.
 	GiveUp time.Duration
-	// UploadKbps é o limite de envio escolhido pela pessoa, somando todos. Zero: sem limite.
+	// UploadKbps is the upload limit chosen by the person, everyone added up. Zero: no limit.
 	UploadKbps int
 }
 
-// Event é um aviso sobre uma pessoa que assiste.
+// Event is a notice about a person who is watching.
 type Event struct {
 	Kind string
 	Peer string
 	Call string
-	// SDP da resposta.
+	// The SDP of the answer.
 	SDP       string
 	Candidate *webrtc.ICECandidateInit
 	// State: "connected", "lost" (pode voltar sozinha), "failed" ou "closed".
 	State string
-	// After é o tempo entre o pedido e a conexão.
+	// After is the time between the request and the connection.
 	After time.Duration
 	Path  *Path
 }
 
-// Tipos de Event.
+// Kinds of Event.
 const (
 	KindAnswer    = "answer"
 	KindCandidate = "candidate"
 	KindState     = "state"
 )
 
-// keyframeGap é o menor intervalo entre dois quadros completos forçados: várias pessoas entrando
-// juntas custam um só.
+// keyframeGap is the shortest time between two forced full frames: many people joining at once cost
+// only one.
 const keyframeGap = 250 * time.Millisecond
 
-// silenceAfter é quanto o som pode faltar antes de o silêncio entrar no lugar.
+// silenceAfter is how long the sound may be missing before silence takes its place.
 const silenceAfter = 60 * time.Millisecond
 
-// opusSilence é um pacote Opus de 20 ms de silêncio.
+// opusSilence is an Opus packet with 20 ms of silence.
 var opusSilence = []byte{0xf8, 0xff, 0xfe}
 
-// Preview é quem transmite vendo a própria tela. Recebe o mesmo vídeo, dentro do computador: não
-// conta como pessoa assistindo nem decide o peso do vídeo.
+// Preview is whoever streams seeing their own screen. It gets the same video, inside the computer: it does not count
+// as a viewer or decide the weight of the video.
 const Preview = "eu"
 
 var allTiers = [...]media.Tier{media.Main, media.Low}
 
-// Hub distribui uma transmissão.
+// Hub distributes a stream.
 type Hub struct {
 	cfg       Config
 	stream    media.Stream
@@ -87,7 +87,7 @@ type Hub struct {
 	wg     sync.WaitGroup
 }
 
-// NewHub começa a distribuir stream. Quem chama continua dono dela, e a para depois de Close.
+// NewHub starts distributing stream. The caller still owns it, and stops it after Close.
 func NewHub(cfg Config, stream media.Stream) *Hub {
 	if cfg.Log == nil {
 		cfg.Log = slog.New(slog.DiscardHandler)
@@ -141,8 +141,8 @@ func (h *Hub) pumpVideo(ctx context.Context) {
 	}
 }
 
-// pumpAudio manda o som, e silêncio enquanto não há som: assim a conexão nunca precisa mudar
-// quando um programa começa ou para de tocar.
+// pumpAudio sends the sound, and silence while there is none: that way the connection never has to change when a
+// program starts or stops playing.
 func (h *Hub) pumpAudio(ctx context.Context) {
 	defer h.wg.Done()
 	in := h.stream.Audio()
@@ -179,7 +179,7 @@ func (h *Hub) pumpAudio(ctx context.Context) {
 	}
 }
 
-// controlRate decide, dez vezes por segundo, quem recebe qual versão e quanto cada uma pesa.
+// controlRate decides, ten times per second, who gets which version and how much each one weighs.
 func (h *Hub) controlRate(ctx context.Context) {
 	defer h.wg.Done()
 	tick := time.NewTicker(100 * time.Millisecond)
@@ -200,7 +200,7 @@ func (h *Hub) balance(now time.Time) {
 		full[t] = h.stream.Layer(t)
 	}
 	if full[media.Main].Kbps == 0 {
-		return // Trocando de qualidade.
+		return // Changing quality.
 	}
 	want := [len(allTiers)]int{full[media.Main].Kbps, full[media.Low].Kbps}
 	used := [len(allTiers)]bool{}
@@ -216,7 +216,7 @@ func (h *Hub) balance(now time.Time) {
 		}
 		people[tier]++
 		if kbps > 0 {
-			// Um vídeo por versão: vale a pessoa com menos folga entre as que recebem aquela versão.
+			// One video per version: the person with the least room among those who get that version decides.
 			want[tier] = min(want[tier], max(kbps, full[tier].MinKbps))
 		}
 	}
@@ -224,13 +224,13 @@ func (h *Hub) balance(now time.Time) {
 	limit := h.upload
 	h.mu.Unlock()
 	if n := people[media.Main]*want[media.Main] + people[media.Low]*want[media.Low]; limit > 0 && n > limit {
-		// O limite de envio é da pessoa: encolhe a principal primeiro.
+		// The upload limit is the person's: it shrinks the main one first.
 		left := limit - people[media.Low]*want[media.Low]
 		if people[media.Main] > 0 {
 			want[media.Main] = max(full[media.Main].MinKbps/2, left/people[media.Main])
 		}
 	}
-	// Sem ninguém, a principal continua pronta: quem entra vê a imagem na hora.
+	// With nobody, the main one stays ready: whoever joins sees the picture at once.
 	if !used[media.Low] {
 		used[media.Main] = true
 	}
@@ -258,7 +258,7 @@ func (h *Hub) balance(now time.Time) {
 	}
 }
 
-// Reset recomeça as contas depois de uma troca de qualidade.
+// Reset starts the sums over after a change of quality.
 func (h *Hub) Reset() {
 	h.mu.Lock()
 	for _, t := range allTiers {
@@ -270,15 +270,15 @@ func (h *Hub) Reset() {
 	}
 }
 
-// SetUpload muda o limite de envio, em kbps. Zero: sem limite.
+// SetUpload changes the upload limit, in kbps. Zero: no limit.
 func (h *Hub) SetUpload(kbps int) {
 	h.mu.Lock()
 	h.upload = kbps
 	h.mu.Unlock()
 }
 
-// FPS é quantos quadros por segundo a versão principal entregou desde a última pergunta. Negativo: ela
-// está desligada, porque ninguém precisa dela.
+// FPS is how many frames per second the main version delivered since the last question. Negative: it is off, because
+// nobody needs it.
 func (h *Hub) FPS() float64 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -292,7 +292,7 @@ func (h *Hub) FPS() float64 {
 	return n / passed
 }
 
-// Kbps é o peso atual da versão principal.
+// Kbps is the current weight of the main version.
 func (h *Hub) Kbps() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -309,8 +309,8 @@ func (h *Hub) list() []*Peer {
 	return out
 }
 
-// Offer atende o pedido de alguém para assistir. Um pedido novo da mesma pessoa substitui o
-// anterior. A resposta e os endereços saem por OnEvent.
+// Offer answers someone's request to watch. A new request from the same person replaces the previous one. The answer
+// and the addresses come out through OnEvent.
 func (h *Hub) Offer(peer, call, sdp string) error {
 	p, err := newPeer(h, peer, call)
 	if err != nil {
@@ -335,7 +335,7 @@ func (h *Hub) Offer(peer, call, sdp string) error {
 	return nil
 }
 
-// Candidate acrescenta um endereço que chegou depois do pedido.
+// Candidate adds an address that arrived after the request.
 func (h *Hub) Candidate(peer, call string, c webrtc.ICECandidateInit) error {
 	if p := h.find(peer, call); p != nil {
 		return p.pc.AddICECandidate(c)
@@ -343,7 +343,7 @@ func (h *Hub) Candidate(peer, call string, c webrtc.ICECandidateInit) error {
 	return nil
 }
 
-// Drop encerra o envio para uma pessoa.
+// Drop ends the sending to one person.
 func (h *Hub) Drop(peer, call string) {
 	if p := h.find(peer, call); p != nil {
 		h.drop(p, "closed")
@@ -368,7 +368,7 @@ func (h *Hub) drop(p *Peer, state string) {
 	p.close(state)
 }
 
-// Stats é um retrato de cada pessoa conectada.
+// Stats is a snapshot of each connected person.
 func (h *Hub) Stats() []PeerStats {
 	var out []PeerStats
 	for _, p := range h.list() {
@@ -379,7 +379,7 @@ func (h *Hub) Stats() []PeerStats {
 	return out
 }
 
-// Close encerra todas as conexões.
+// Close ends every connection.
 func (h *Hub) Close() {
 	h.mu.Lock()
 	h.closed = true

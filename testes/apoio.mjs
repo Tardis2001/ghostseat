@@ -1,4 +1,4 @@
-// O que os testes de tela têm em comum: servidor, aplicativos sem janela nem som, e navegador.
+// What the screen tests share: server, apps without a window or sound, and a browser.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { _electron, chromium } from 'playwright-core';
 
 export const root = fileURLToPath(new URL('..', import.meta.url));
-// APLICATIVO=caminho testa o aplicativo já empacotado.
+// APLICATIVO=path tests the app already packaged.
 const packed = process.env.APLICATIVO;
 const localElectron = existsSync(join(root, 'app/node_modules')) ? createRequire(join(root, 'app/package.json'))('electron') : packed;
 export const shots = join(root, 'testes/registros');
@@ -17,7 +17,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'ghostseat-teste-'));
 const quiet = ['--mute-audio', ...(process.platform === 'linux' ? [`--ozone-platform=${process.env.OZONE ?? 'headless'}`, '--no-sandbox'] : [])];
 const closers = [];
 
-/** Um ponto de encontro só para o teste. */
+/** A signaling server only for the test. */
 export class Server {
   constructor(port) {
     this.port = port;
@@ -47,14 +47,14 @@ function listen(page, name) {
 /** `plain`: always the app from this folder. `installed`: the path of another one. `loud`: plays sound for real. Give it an output nobody hears (PULSE_SINK). */
 export async function openApp(name, { server, args = [], size, env = {}, loud = false, plain = false, installed = !plain && packed }) {
   const a = await _electron.launch({ executablePath: installed || localElectron, args: [...(installed ? [] : [join(root, 'app')]), ...quiet.filter((q) => !loud || q !== '--mute-audio'), ...args], env: { ...process.env, GHOSTSEAT_SERVIDOR: server, GHOSTSEAT_PERFIL: join(tmp, name), GHOSTSEAT_IMAGEM_DE_TESTE: 'smpte', ...env } });
-  // Fecha direto: transmitindo, o aplicativo perguntaria antes.
+  // Close directly: while streaming, the app would ask first.
   closers.push(() => a.evaluate(({ app }) => app.exit(0)).catch(() => {}));
   const page = listen(await a.firstWindow(), name);
   if (size) await a.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), size);
-  // No Windows, a.process() é um intermediário: o número certo é o que o próprio aplicativo diz.
+  // On Windows, a.process() is a middleman: the right number is the one the app itself tells.
   page.pid = await a.evaluate(() => process.pid);
   page.resize = (w, h) => a.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), [w, h]);
-  /** Onde a janela está, segundo o próprio aplicativo. No Wayland ele não sabe. */
+  /** Where the window is, according to the app itself. On Wayland it does not know. */
   page.bounds = () => a.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
     const b = w.getBounds();
@@ -89,7 +89,7 @@ export async function openBrowser(name) {
 }
 
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
-/** Confirma na pergunta que aparece antes de algo sem volta. */
+/** Confirms the question that appears before something that cannot be undone. */
 export const answer = (page, yes) => page.getByRole('dialog').getByRole('button', { name: yes, exact: true }).click();
 export const playing = (page, n = 1) => page.waitForFunction((want) => [...document.querySelectorAll('.quadro.tela video')].filter((v) => v.videoWidth > 0 && v.currentTime > 0.5 && getComputedStyle(v).opacity > 0.9).length >= want, n, { timeout: 20_000 });
 
@@ -111,8 +111,8 @@ export async function joinRoom(page, name, link) {
 }
 
 /**
- * Cada botão visível faz uma coisa só, em qualquer ponto dele: passa o mouse pela área inteira, esperando o que
- * aparece com o mouse em cima, e confere que o clique cairia sempre nele. Devolve onde não cairia.
+ * Each visible button does one thing, anywhere on it: moves the mouse over the whole area, waiting for whatever shows
+ * on hover, and checks that the click would always land on it. Returns where it would not.
  */
 export async function wholeButtons(page, where = '.barra button, .quadro button, .convite button, .alca button') {
   const bad = [];
@@ -123,7 +123,7 @@ export async function wholeButtons(page, where = '.barra button, .quadro button,
     const box = await b.boundingBox();
     if (!box) continue;
     for (const fx of [0.05, 0.3, 0.5, 0.7, 0.95]) for (const fy of [0.05, 0.3, 0.5, 0.7, 0.95]) {
-      // Os cantos são arredondados: ali não há botão.
+      // The corners are rounded: there is no button there.
       if (Math.abs(fx - 0.5) > 0.4 && Math.abs(fy - 0.5) > 0.4) continue;
       const [x, y] = [box.x + box.width * fx, box.y + box.height * fy];
       await page.mouse.move(x, y);
@@ -138,7 +138,7 @@ export async function wholeButtons(page, where = '.barra button, .quadro button,
   return bad;
 }
 
-/** Transmite do jeito que uma pessoa faz. */
+/** Streams the way a person does. */
 export async function share(page, { source = 'Tela inteira', quality = '720p' } = {}) {
   await button(page, 'Transmitir').click();
   const box = page.getByRole('dialog');
@@ -148,7 +148,7 @@ export async function share(page, { source = 'Tela inteira', quality = '720p' } 
   await button(page, 'Parar transmissão').waitFor({ timeout: 20_000 });
 }
 
-/** Roda o teste e limpa tudo no fim, dando certo ou não. */
+/** Runs the test and cleans everything at the end, pass or fail. */
 export async function run(test, ...servers) {
   try {
     await test();
@@ -157,12 +157,12 @@ export async function run(test, ...servers) {
     console.log('\nFalhou:', e.message);
     process.exitCode = 1;
   }
-  // Um aplicativo que já fechou não responde: não espera para sempre.
+  // An app that already closed does not answer: do not wait forever.
   for (const c of closers.reverse()) await Promise.race([c().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
   for (const s of servers) s.child?.kill();
   try {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   } catch {
-    // No Windows, um processo que ainda está fechando segura a pasta. Ela é temporária.
+    // On Windows, a process that is still closing holds the folder. It is temporary.
   }
 }

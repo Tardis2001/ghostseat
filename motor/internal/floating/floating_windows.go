@@ -22,11 +22,11 @@ var (
 )
 
 const (
-	frameBounds = 9  // DWMWA_EXTENDED_FRAME_BOUNDS: o que se vê, sem a sombra.
-	cloaked     = 14 // DWMWA_CLOAKED: em outra área de trabalho, por exemplo.
+	frameBounds = 9  // DWMWA_EXTENDED_FRAME_BOUNDS: what is seen, without the shadow.
+	cloaked     = 14 // DWMWA_CLOAKED: on another virtual desktop, for example.
 )
 
-// Apply só acha a janela do Discord, em pontos reais: no Windows o aplicativo move a si mesmo.
+// Apply only finds the Discord window, in real pixels: on Windows the app moves itself.
 func Apply(_ context.Context, _ int, r Request) (Result, error) {
 	if !r.On {
 		return Result{}, nil
@@ -37,7 +37,7 @@ func Apply(_ context.Context, _ int, r Request) (Result, error) {
 		return Result{}, err
 	}
 	var out Result
-	// EnumWindows vai de cima para baixo: vale o Discord que a pessoa está vendo.
+	// EnumWindows goes from top to bottom: the Discord the person is seeing counts.
 	cb := syscall.NewCallback(func(h windows.HWND, _ uintptr) uintptr {
 		if v, _, _ := isVisible.Call(uintptr(h)); v == 0 {
 			return 1
@@ -61,7 +61,7 @@ func Apply(_ context.Context, _ int, r Request) (Result, error) {
 			return 1
 		}
 		w, hgt := int(b.Right-b.Left), int(b.Bottom-b.Top)
-		// O Discord tem janelas auxiliares pequenas.
+		// Discord has small helper windows.
 		if w < 400 || hgt < 300 {
 			return 1
 		}

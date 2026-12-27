@@ -1,5 +1,5 @@
-// Comprovante de lugar na sala: cifrado e autenticado, só o servidor lê e só ele cria.
-// Permite que a pessoa retome o mesmo lugar depois de cair a internet ou reiniciar o servidor.
+// Seat token: encrypted and authenticated, only the server reads it and only the server makes it.
+// It lets the person take the same place back after a network drop or a server restart.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 
 export class Tokens {
@@ -15,7 +15,7 @@ export class Tokens {
     return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url');
   }
 
-  /** O conteúdo, ou null quando o comprovante não é nosso. */
+  /** The content, or null when the token is not ours. */
   open(token) {
     if (typeof token !== 'string' || token.length < 40 || token.length > 2048) return null;
     try {

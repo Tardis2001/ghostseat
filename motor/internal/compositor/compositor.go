@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Do Openlive, helper/internal/compositor/compositor.go (https://github.com/henriquefps/openlive).
+// From Openlive, helper/internal/compositor/compositor.go (https://github.com/henriquefps/openlive).
 
 // Package compositor asks the desktop compositor what the portal does not say: the name of
 // a captured output, which window a window stream shows, and whether that window is

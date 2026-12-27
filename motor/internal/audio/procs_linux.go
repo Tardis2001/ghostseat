@@ -10,10 +10,10 @@ import (
 	"strings"
 )
 
-// System lê /proc.
+// System reads /proc.
 type System struct{}
 
-// Get lê um processo.
+// Get reads one process.
 func (System) Get(pid int) (Proc, bool) {
 	dir := "/proc/" + strconv.Itoa(pid)
 	stat, err := os.ReadFile(dir + "/stat")
@@ -30,7 +30,7 @@ func (System) Get(pid int) (Proc, bool) {
 		p.Parent, _ = strconv.Atoi(f[1])
 	}
 	if exe, err := os.Readlink(dir + "/exe"); err == nil {
-		// Um programa atualizado enquanto está aberto ganha este final.
+		// A program updated while it is open gets this ending.
 		p.Exe = filepath.Base(strings.TrimSuffix(exe, " (deleted)"))
 	}
 	if raw, err := os.ReadFile(dir + "/cmdline"); err == nil {
@@ -44,7 +44,7 @@ func (System) Get(pid int) (Proc, bool) {
 	return p, true
 }
 
-// All lista todos os processos.
+// All lists every process.
 func (s System) All() []Proc {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {

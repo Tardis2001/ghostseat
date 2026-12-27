@@ -1,4 +1,4 @@
-// Os textos de erro, num lugar só. As regras de escrita estão em docs/ui-writing.md.
+// The error texts, in a single place. The writing rules are in docs/ui-writing.md.
 const ERRORS = {
   falta_nome: 'Digite seu nome.',
   sala_nao_existe: 'Sala não encontrada. Peça um novo link.',
@@ -25,10 +25,10 @@ const OFFLINE = 'Sem conexão com o servidor. Verifique sua internet e tente nov
 /** 1 espectador, 3 espectadores. */
 export const audience = (n) => (n === 1 ? '1 espectador' : `${n} espectadores`);
 
-/** O código curto em dois grupos, mais fácil de ditar: K7M 2QX. */
+/** The short code in two groups, easier to dictate: K7M 2QX. */
 export const spell = (short) => (short ?? '').toUpperCase().replace(/^(...)(...)$/, '$1 $2');
 
-/** Duração como num relógio de chamada: 0:07, 12:34, 1:02:03. */
+/** Duration as on a call timer: 0:07, 12:34, 1:02:03. */
 export function duration(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   const two = (n) => String(n).padStart(2, '0');

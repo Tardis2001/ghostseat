@@ -13,10 +13,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// tick é a unidade do tempo de processador em /proc: 100 por segundo no Linux.
+// tick is the unit of CPU time in /proc: 100 per second on Linux.
 const tick = time.Second / 100
 
-// read soma o motor e as ferramentas de som que ele abre.
+// read adds up the engine and the sound tools it opens.
 func read() (busy time.Duration, mem uint64) {
 	pids := []string{"self"}
 	lists, _ := filepath.Glob("/proc/self/task/*/children")
@@ -57,7 +57,7 @@ func pin(n int) error {
 			}
 		}
 	}
-	// As threads que já existem não herdam a mudança: passa uma por uma.
+	// Threads that already exist do not inherit the change: go through them one by one.
 	tasks, err := os.ReadDir("/proc/self/task")
 	if err != nil {
 		return err

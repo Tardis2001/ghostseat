@@ -8,11 +8,11 @@ import (
 	"time"
 )
 
-// benchOrder são as qualidades testadas, da mais pesada para a mais leve.
+// benchOrder are the qualities tested, from the heaviest to the lightest.
 var benchOrder = []string{"1080p60", "720p60", "720p30", "480p30"}
 
-// Benchmark codifica uma imagem em movimento por pouco mais de um segundo em cada qualidade, até achar
-// a maior que este computador sustenta. Não mostra nem captura nada.
+// Benchmark encodes a moving picture for a little over a second in each quality, until it finds the highest one
+// this computer can sustain. It does not show or capture anything.
 func Benchmark(ctx context.Context, log *slog.Logger) (best string, info Info) {
 	for _, name := range benchOrder {
 		q := Qualities[name]
@@ -22,7 +22,7 @@ func Benchmark(ctx context.Context, log *slog.Logger) (best string, info Info) {
 			return "", Info{}
 		}
 		info = s.Info()
-		// O começo não conta: a placa ainda está acordando.
+		// The start does not count: the graphics card is still waking up.
 		warm := time.After(400 * time.Millisecond)
 		for run := true; run; {
 			select {
@@ -43,7 +43,7 @@ func Benchmark(ctx context.Context, log *slog.Logger) (best string, info Info) {
 			}
 		}
 		_ = s.Stop()
-		// Sem placa, a captura já veio limitada: o que conta é a qualidade que saiu de verdade.
+		// Without a card the capture already came limited: what counts is the quality that really came out.
 		if info.Height < q.Height || info.FPS < q.FPS {
 			continue
 		}

@@ -1,4 +1,4 @@
-// Ícones do Lucide (https://lucide.dev), licença ISC. Veja CREDITS.md.
+// Icons from Lucide (https://lucide.dev), ISC license. See CREDITS.md.
 const PATHS = {
   'monitor-up': '<path d="m9 10 3-3 3 3" /><path d="M12 13V7" /><rect width="20" height="14" x="2" y="3" rx="2" /><path d="M12 17v4" /><path d="M8 21h8" />',
   'monitor': '<rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" />',
@@ -44,16 +44,16 @@ const PATHS = {
 
 const NS = 'http://www.w3.org/2000/svg';
 
-/** Um ícone. Decorativo por padrão: o texto fica no botão. */
+/** An icon. Decorative by default: the text is on the button. */
 export function icon(name, size = 20) {
   const svg = document.createElementNS(NS, 'svg');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'icone' })) svg.setAttribute(k, v);
-  // Só entram aqui os desenhos fixos da lista acima, nunca texto de alguém.
+  // Only the fixed drawings of the list above get in here, never someone's text.
   svg.innerHTML = PATHS[name] ?? '';
   return svg;
 }
 
-/** Ícone e nome de um botão. Só mexe no que mudou. */
+/** Icon and name of a button. It only touches what changed. */
 export function setIcon(button, name, label, size = 22) {
   if (button.dataset.icone !== name) {
     button.dataset.icone = name;

@@ -1,5 +1,5 @@
-// Deixa o aplicativo transmitindo e assistindo por muito tempo, para ver se a memória só cresce.
-// Uso: node testes/uma-hora.mjs [minutos]
+// Leaves the app streaming and watching for a long time, to see if the memory only grows.
+// Usage: node testes/uma-hora.mjs [minutes]
 import { measure } from '../scripts/medir.mjs';
 import { createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share } from './apoio.mjs';
 

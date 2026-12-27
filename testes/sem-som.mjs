@@ -1,5 +1,5 @@
-// Quando o som não pode começar, o vídeo segue e a pessoa é avisada. Só no Linux, onde dá para
-// esconder as ferramentas de som do motor. Uso: node testes/sem-som.mjs
+// When the sound cannot start, the video goes on and the person is told. Only on Linux, where the sound tools can be
+// hidden from the engine. Usage: node testes/sem-som.mjs
 import assert from 'node:assert/strict';
 import { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, step } from './apoio.mjs';
 
