@@ -70,7 +70,7 @@ func isVoice(p Proc) bool {
 }
 
 // replayPrefixes são os do Windows, onde o nome muda com a versão ("voicemeeter8x64"). A lista vem do
-// estudo do Backseat (docs/referencias.md).
+// estudo do Backseat (docs/references.md).
 var replayPrefixes = regexp.MustCompile(`(?i)^(?:steelseries|voicemeeter|vbvmaux|vbcable|nahimic|sonicstudio|fxsound|equalizerapo|goxlr|wavelink|elgato|streamlabs|obs(?:32|64)$|rtx ?voice|nvidia broadcast|krisp|audiorelay|audiodg$)`)
 
 func isReplay(names ...string) bool {

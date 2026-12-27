@@ -10,7 +10,7 @@ It is made to sit next to a Discord call. The voice stays on Discord, and Ghosts
 of the sound it captures, so nobody hears themselves back.
 
 > **Beta.** A personal project, used by friends. The interface is in Brazilian Portuguese.
-> What has and has not been tested for real is in [docs/verificacoes.md](docs/verificacoes.md).
+> What has and has not been tested for real is in [docs/testing.md](docs/testing.md).
 
 ## Install
 
@@ -171,4 +171,4 @@ than 1% of a core and 90 MB. The limits that matter are the host's own.
 
 ## License
 
-[AGPL-3.0](LICENSE). Credits in [CREDITOS.md](CREDITOS.md).
+[AGPL-3.0](LICENSE). Credits in [CREDITS.md](CREDITS.md).

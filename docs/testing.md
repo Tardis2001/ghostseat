@@ -1,0 +1,122 @@
+# What was tested
+
+Results and the decisions they led to. Details with addresses stay out of the repository.
+
+## Not tested for real
+
+Automated tests pass on Windows and Linux with the published installers. Real use is still missing for:
+
+- **Windows 10 or 11 with an NVIDIA, AMD or Intel card.** The installer, capture and sound only ran on a GitHub machine without a graphics card.
+- **Discord itself in a call on Windows.** The test used a sound program named `Discord.exe`.
+- **A real camera on Windows.** On Linux it worked.
+- **A game**, and how many frames it loses, on any system.
+- **A weak PC** (i3, 8 GB, integrated graphics).
+- **Four people for 30 minutes** and **an hour in a row**. The longest run was 20 minutes with three.
+- **CGNAT on both sides.** Two ordinary homes and a phone on 4G connected directly.
+- **The exact delay** between two screens.
+- **The Flatpak picking a screen in the KDE dialog.** The engine is the same one, running outside the sandbox, but a person has not done it yet.
+- **An automatic update between two published versions.** It was tested with versions built for that, on both systems.
+
+## Automatic updates and Flatpak, 2026-12-27
+
+| What | How it was tested |
+| --- | --- |
+| Install with one command, from a signed repository | `flatpak-update.mjs`, on Nobara, in an invisible KDE |
+| AppImage settings and menu entry carried over | Same test |
+| `ghostseat://` links reach the copy that is open | Same test |
+| Finds, downloads and opens the next version | Same test, and `file-update.mjs` for the AppImage and the Windows installer |
+| Nothing is downloaded inside a room | Unit test and `flatpak-update.mjs` |
+| Tampered list, wrong checksum, older version | `updates.test.mjs`: all refused |
+| Discord and the app itself stay out of the sound | `sound-split.mjs`, plain and Flatpak, in a private PipeWire |
+| Floating window from inside the sandbox | `janelinha.mjs` with the Flatpak |
+
+Lessons: `--filesystem=xdg-config/x` also mounts that folder over the app's own, read-only. An app started by Chromium
+cannot gain privileges, so an AppImage opened by `app.relaunch` hangs while mounting. A `flatpak-spawn` left running
+keeps the sandbox open.
+
+## First live test, version 0.3.1, 2026-12-27
+
+The owner used the app on Linux with test participants on the same PC. It says nothing about networks.
+
+- **Passed:** picking a screen and a window in KDE, 720p at 60 fps without stutter, a real camera next to the screen, the sound of the browser arriving and other programs staying out in window mode.
+- **Blocky picture.** Someone who hid a video and showed it again, while others watched the same layer, received frames that depended on others never sent. Fixed, and `esconder.mjs` reproduces it.
+- **Delay that never went away.** After a stutter of the PC, the engine sent all the waiting sound at once. Viewers took that for a bad network and held back sound and picture. Measured with `sincronia.mjs`:
+
+| | Picture | Sound |
+| --- | --- | --- |
+| Normal | 52 ms | 90 ms |
+| After three 0.7 s stutters, before | 588 ms | 769 ms |
+| After three 0.7 s stutters, now | 152 ms | 161 ms |
+
+- **Quality slow to come back.** WebRTC's bandwidth estimate drops at once and climbs slowly. In a simulation, the picture took 41 s to get back to 80% after a hiccup, and now takes 2.5 s. On a really slow network, the number of overshoots did not change. Not seen yet on a real connection.
+- **Changing the source** takes 50 ms in the engine, on the same connection.
+
+## Floating window and short code, 2026-12-27
+
+- **KDE:** tested on a real KWin, apart and with no screen, next to an empty window named "discord". On other Wayland desktops an app cannot place itself or stay on top: the window only shrinks, and a notice says how to pin it.
+- **Windows:** the same test passed on a GitHub machine with an empty program named `Discord.exe`. It keeps the title bar there.
+- **Short code:** 28 characters in 6 places, 480 million codes. Wrong guesses are limited to 8 a minute and 40 an hour per person, and 60 a minute for the whole server. With 40 rooms open and someone trying all day at the limit, the chance of hitting one is under 1%. Links are not affected.
+
+## Hosting (shared plan with Node.js), 2026-12-27
+
+Measured on the real server with `scripts/sondar.mjs`.
+
+| What | Result |
+| --- | --- |
+| HTTPS and deploys | Automatic. Each push goes live in about 20 seconds |
+| Processes | Only one. Twenty requests in a row and thirty at once hit the same one |
+| Answer time | About 200 ms. 400 requests, 8 at a time: none failed |
+| Longest request | **55 seconds**, then error 504 |
+| Requests at the same time | **Only 10.** The rest wait in line. With 80 waits of 8 seconds, 12 failed |
+| WebSocket | Works. Opens in 0.65 s and stayed up for 25 minutes, until the test ended |
+| WebSockets at the same time | 17 open, with the page answering normally. They do not count towards the 10 |
+| Address of the caller | The last item of `x-forwarded-for` can be trusted. The first ones can be made up |
+
+| Situation | Time between polls |
+| --- | --- |
+| With the bell | 10 s, and right away when it rings |
+| Without the bell, someone connecting | 0.5 s |
+| Without the bell, all quiet | 2 s |
+
+- **Restart in the middle of two streams:** the videos did not stop, the room came back with the same password and seats, and a new person joined within 4.5 s.
+- **Deploy with a room open, on the real host:** the new process took over in 14 s with no failed poll.
+
+## Networks and STUN, 2026-12-27
+
+- Google's and Cloudflare's STUN servers always answered, and are the defaults.
+- **An ordinary VPN makes the network "restricted"** (one port per destination) and turns IPv6 off, the worst case for a direct connection. Whoever streams should turn it off.
+
+Test video at 720p60, about 4 Mbps, room on the real host:
+
+| Streams | Watches | Connected | Time | Frames | Round trip | Loss |
+| --- | --- | --- | --- | --- | --- | --- |
+| App on Linux, ordinary home | Chrome on Windows, another home | Yes, direct IPv4 | 0.5 to 0.7 s | 59 fps | 22 ms | 0% |
+| App on Windows, another home, no IPv6 | App on Linux | Yes, direct IPv4 | 0.4 to 0.6 s | 59 fps | 18 to 23 ms | 0% |
+| App on Linux | App on Windows, another home | Yes, direct IPv4 | 0.4 to 1.6 s | 59 fps | 19 to 27 ms | 0% |
+| App on Linux | Phone browser on 4G | Yes | not noted | not noted | not noted | not noted |
+
+## Capture and sound on Linux, 2026-12-27
+
+Nobara, KDE Plasma 6.8, RX 9060 XT, Mesa 26.3, GStreamer 1.28.
+
+- **Hardware encoding (VA-API):** 720p60 and 1080p60 at 60 fps with a test picture. The first picture leaves in under 0.1 s, and a keyframe asked by someone who joins in 17 ms.
+- **Swapped colours.** RGBA given to `vapostproc` comes out with the channels out of order on this card. BGRA, RGBx and NV12 are fine. We feed NV12, and the end-to-end test checks the seven colours.
+- **DMA-BUF** between OpenGL and the encoder did not work here. Each frame goes through memory once, about 2 ms of CPU.
+- **Discord in a real call** stayed out, and a friend in another home heard the video playing in the browser and not their own voice.
+- **EasyEffects** is in use on this PC. We take each program's sound before it, so the voices it treats do not get in.
+
+## Windows, 2026-12-27
+
+GitHub machines with Windows Server 2025, no graphics card, virtual sound card.
+
+- **Sound per program** (WASAPI, one program at a time with its children, mixed by us). With two programs playing different tones, one of them named `Discord.exe`: the music arrived at -12 dB and the Discord one at -124 dB, which is silence.
+- **Discord as a child of another program.** A program that was already playing opened a `DiscordPTB.exe`: the whole program went silent before Discord was heard.
+- **Capture.** The screen and a Notepad window arrived at 30 fps, encoded by the CPU. Changing quality took 25 ms.
+- **Encoders.** The order is NVIDIA, AMD, Intel, the generic Windows one (only when it runs on the card) and the CPU. The first three could not be tested: if one refuses to open, the engine tries the next.
+- **Compiler trap.** The GStreamer package brings old MinGW libraries. Mixed with the compiler's own, the program does not even open ("pseudo relocation out of range").
+
+## Quality that adapts, 2026-12-27
+
+- **Two layers:** the chosen one and a light one, 480p at 30 fps and 1.2 Mbps, encoded only when someone needs it.
+- **With the CPU limit tight on purpose**, the stream went from 1080p to 720p without stopping.
+- **AMD on Linux** delivered 20% more bitrate than asked. Fixed: 8 Mbps asked, 7.96 measured.

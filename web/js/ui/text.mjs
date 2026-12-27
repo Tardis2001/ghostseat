@@ -1,4 +1,4 @@
-// Os textos de erro, num lugar só. As regras de escrita estão em docs/textos.md.
+// Os textos de erro, num lugar só. As regras de escrita estão em docs/ui-writing.md.
 const ERRORS = {
   falta_nome: 'Digite seu nome.',
   sala_nao_existe: 'Sala não encontrada. Peça um novo link.',

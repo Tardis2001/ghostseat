@@ -106,7 +106,7 @@ func lowOf(l Layer) Layer {
 //
 // Na AMD do Linux, a placa já entrega a imagem em NV12, o formato do codificador. Dois motivos: é
 // menos da metade dos dados, e o vapostproc troca as cores de uma imagem RGBA (medido com Mesa 26.3 e
-// GStreamer 1.28; docs/verificacoes.md).
+// GStreamer 1.28; docs/testing.md).
 func encodePipeline(a attempt, layers [tiers]Layer) (string, error) {
 	top := layers[Main]
 	bridge := fmt.Sprintf("proxysrc name=%s ! queue name=capq max-size-buffers=1 max-size-bytes=0 max-size-time=100000000 leaky=downstream", nameSource)

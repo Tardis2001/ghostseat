@@ -1,4 +1,4 @@
-// Ícones do Lucide (https://lucide.dev), licença ISC. Veja CREDITOS.md.
+// Ícones do Lucide (https://lucide.dev), licença ISC. Veja CREDITS.md.
 const PATHS = {
   'monitor-up': '<path d="m9 10 3-3 3 3" /><path d="M12 13V7" /><rect width="20" height="14" x="2" y="3" rx="2" /><path d="M12 17v4" /><path d="M8 21h8" />',
   'monitor': '<rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" />',

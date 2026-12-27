@@ -16,7 +16,7 @@ export const MODES = {
   qualidade: { name: 'Qualidade', text: 'Até 1080p 60 FPS. Limites de 60% de CPU e 2 GB de RAM.', limits: { memMB: 2000, cpuPct: 60, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, bitrateMbps: 0 } },
 };
 
-/** O mínimo seguro de cada limite, tirado das medições (docs/desempenho.md). */
+/** O mínimo seguro de cada limite, tirado das medições (docs/performance.md). */
 export const MINIMUM = { memMB: 450, cpuPct: 4, cores: 1, uploadMbps: 1.5, bitrateMbps: 1 };
 /** O maior valor da taxa de bits, o mesmo do motor (motor/internal/media/quality.go). */
 export const MAX_BITRATE = 20;

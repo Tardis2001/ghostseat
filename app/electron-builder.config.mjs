@@ -7,7 +7,7 @@ const extra = [
   { from: '../motor/pacote', to: 'motor' },
   { from: 'servidor.json', to: 'servidor.json' },
   { from: '../LICENSE', to: 'LICENSE' },
-  { from: '../CREDITOS.md', to: 'CREDITOS.md' },
+  { from: '../CREDITS.md', to: 'CREDITS.md' },
 ];
 
 export default {

@@ -1,32 +1,28 @@
-# Créditos
+# Credits
 
 ## Openlive
 
-<https://github.com/henriquefps/openlive>, licença AGPL-3.0.
+<https://github.com/henriquefps/openlive>, AGPL-3.0.
 
-O motor (`motor/`) usa e adapta partes do helper do Openlive: captura, som por programa,
-codificação e controle de envio. Cada arquivo que veio de lá diz isso no começo.
+The engine (`motor/`) uses and adapts parts of Openlive's helper: capture, sound per program, encoding and send
+control. Every file that came from there says so at the top.
 
 ## Backseat
 
-<https://github.com/ArtemNA/backseat>, licença MIT, Copyright (c) 2026 ArtemNA.
+<https://github.com/ArtemNA/backseat>, MIT, Copyright (c) 2026 ArtemNA.
 
-Serviu de estudo. As soluções que observamos estão em [docs/referencias.md](docs/referencias.md).
-Nenhum trecho de código foi copiado até agora. Se algum for, o aviso da licença MIT entra aqui e
-no arquivo.
+A reference we studied. The solutions we observed are in [docs/references.md](docs/references.md). No code has been
+copied. If any ever is, the MIT notice goes here and in the file.
 
-## GStreamer, pion e Electron
+## GStreamer, pion and Electron
 
-- [GStreamer](https://gstreamer.freedesktop.org) (LGPL-2.1 ou mais nova) captura e codifica. Os
-  instaladores levam só as peças usadas, com o x264 (GPL-2.0 ou mais nova), o OpenH264 (BSD) e o Opus
-  (BSD). A lista está em `LICENCAS-DO-GSTREAMER.txt`, dentro do aplicativo.
-- [pion](https://github.com/pion/webrtc) e [go-gst](https://github.com/go-gst/go-gst) (MIT), no motor.
-  As licenças de todas as bibliotecas dele estão em `LICENCAS-DO-MOTOR.txt`.
-- [Electron](https://www.electronjs.org) (MIT), na janela. As licenças acompanham o aplicativo.
+- [GStreamer](https://gstreamer.freedesktop.org) (LGPL-2.1 or later) captures and encodes. The installers carry only the parts in use, with x264 (GPL-2.0 or later), OpenH264 (BSD) and Opus (BSD). The list is in `LICENCAS-DO-GSTREAMER.txt`, inside the app.
+- [pion](https://github.com/pion/webrtc) and [go-gst](https://github.com/go-gst/go-gst) (MIT), in the engine. The licenses of all its libraries are in `LICENCAS-DO-MOTOR.txt`.
+- [Electron](https://www.electronjs.org) (MIT), the window. Its licenses come with the app.
 
 ## Lucide
 
-<https://lucide.dev>. Ícones das telas (`web/js/ui/icons.mjs`).
+<https://lucide.dev>. Icons of the interface (`web/js/ui/icons.mjs`).
 
 ```
 ISC License
@@ -76,7 +72,7 @@ SOFTWARE.
 
 ## Inter
 
-<https://rsms.me/inter/>. Fonte das telas (`web/fontes/inter.woff2`), sob a SIL Open Font License 1.1.
+<https://rsms.me/inter/>. Font of the interface (`web/fontes/inter.woff2`), under the SIL Open Font License 1.1.
 
 ```
 Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)

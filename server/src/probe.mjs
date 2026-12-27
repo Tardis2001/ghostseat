@@ -1,4 +1,4 @@
-// Sonda da hospedagem: mede o que o servidor real permite (docs/verificacoes.md).
+// Sonda da hospedagem: mede o que o servidor real permite (docs/testing.md).
 // Só existe quando GHOSTSEAT_SONDA tem uma chave, e só responde a quem sabe a chave.
 import { createHash, randomBytes } from 'node:crypto';
 
