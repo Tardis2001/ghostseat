@@ -56,6 +56,7 @@ node ponta-a-ponta.mjs    # criar, entrar, transmitir, assistir, servidor caindo
 node cliques.mjs          # cliques em qualquer ponto, segurando e em sequência
 node camera.mjs           # câmera, com prévia e confirmação
 node configuracoes.mjs    # limites e redução automática
+node sem-som.mjs          # o aviso quando o som não pode começar (só no Linux)
 ```
 
 ## Como gerar os instaladores

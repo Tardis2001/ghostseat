@@ -60,3 +60,5 @@ jobs:
       - run: node testes/cliques.mjs
       - run: node testes/camera.mjs
       - run: node testes/configuracoes.mjs
+      - run: node testes/sem-som.mjs
+        if: runner.os == 'Linux'

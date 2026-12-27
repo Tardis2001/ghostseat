@@ -2,7 +2,7 @@
 
 O que foi testado, o resultado e a decisão. Detalhes com endereços ficam fora do repositório.
 
-## O que não foi testado de verdade na 0.3.0
+## O que não foi testado de verdade na 0.3
 
 Os testes automáticos passam no Windows e no Linux, com os instaladores publicados. Faltou o uso real:
 

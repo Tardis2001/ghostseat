@@ -6,7 +6,7 @@ import { hide } from '../log.mjs';
 import { networkReport } from '../report.mjs';
 import { Resources } from '../resources.mjs';
 import { copyLog, copyLogButton, copyText, setSummary } from './copylog.mjs';
-import { confirm, dialog, fill, h, store, toast } from './dom.mjs';
+import { confirm, dialog, fill, h, keep, store, toast } from './dom.mjs';
 import { downloadLink } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
@@ -325,7 +325,7 @@ export function roomView(api, session, leave) {
         }
       }
     }
-    fill(panel, lines.map((l) => l.outerHTML), () => lines);
+    keep(panel, lines);
     const warnings = lines.filter((l) => l.classList.contains('aviso')).map((l) => l.textContent).join();
     if (s !== 'live') showPanel(false);
     else if (s !== onPublisher.last || (warnings && warnings !== warned)) showPanel(true, 10_000);

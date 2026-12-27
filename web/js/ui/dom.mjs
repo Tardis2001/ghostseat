@@ -26,6 +26,14 @@ export function fill(el, key, build) {
   el.replaceChildren(...[build()].flat(Infinity).filter((c) => c != null && c !== false));
 }
 
+/** Troca só as linhas que mudaram. As outras continuam no lugar, com o clique que estiverem recebendo. */
+export function keep(el, rows) {
+  const old = new Map([...el.children].map((c) => [c.outerHTML, c]));
+  const next = rows.map((r) => old.get(r.outerHTML) ?? r);
+  for (const c of [...el.children]) if (!next.includes(c)) c.remove();
+  next.forEach((r, i) => el.children[i] !== r && el.insertBefore(r, el.children[i] ?? null));
+}
+
 /** Aviso curto que some sozinho. */
 export function toast(text, action) {
   document.querySelector('.faixa.solta')?.remove();

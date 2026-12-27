@@ -42,13 +42,30 @@ await run(async () => {
   }
   step('o botão da prévia responde em qualquer ponto e não aciona o quadro');
 
-  // Nada na tela é refeito sem motivo: um botão trocado no meio do clique perderia o clique.
-  const kept = await ana.evaluate(async () => {
+  // Nada na tela é refeito sem motivo: um botão trocado no meio do clique perderia o clique. Um aviso
+  // pode sair ou mudar, mas o que continua igual tem de ser o mesmo elemento.
+  const redone = await ana.evaluate(async () => {
     const all = [...document.querySelectorAll('.quadro button, .quadro input, .barra button, .painel *')];
     await new Promise((r) => setTimeout(r, 3500));
-    return all.filter((e) => !e.isConnected).map((e) => e.outerHTML.slice(0, 90));
+    return all.filter((e) => !e.isConnected && [...document.querySelectorAll(e.localName)].some((o) => o.outerHTML === e.outerHTML)).map((e) => e.outerHTML.slice(0, 90));
   });
-  assert.deepEqual(kept, [], 'botões refeitos com a tela parada');
+  assert.deepEqual(redone, [], 'refeitos com a tela parada');
+  const moved = await ana.evaluate(async () => {
+    const { h, keep } = await import('/js/ui/dom.mjs');
+    const row = (t) => h('p', {}, t);
+    const el = h('div');
+    document.body.append(el);
+    keep(el, ['a', 'b', 'c'].map(row));
+    const [a, b, c] = el.children;
+    const seen = new MutationObserver(() => {});
+    seen.observe(el, { childList: true });
+    keep(el, ['novo', 'a', 'x', 'c'].map(row));
+    const touched = seen.takeRecords().flatMap((r) => [...r.addedNodes, ...r.removedNodes]);
+    const out = { text: [...el.children].map((e) => e.textContent).join(' '), still: !touched.includes(a) && !touched.includes(c), gone: !b.isConnected };
+    el.remove();
+    return out;
+  });
+  assert.deepEqual(moved, { text: 'novo a x c', still: true, gone: true }, 'um aviso novo mexeu nos outros');
   step('os botões não são refeitos enquanto a transmissão corre');
 
   const before = await focused(bia);
