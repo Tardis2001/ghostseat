@@ -52,6 +52,10 @@ button, input { font: inherit; color: inherit; }
 .quadro.tela { background: var(--video); }
 .quadro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity var(--suave); }
 .quadro.vivo video { opacity: 1; }
+.quadro.pessoa video { object-fit: cover; }
+.quadro.pessoa.foco video { object-fit: contain; background: var(--video); }
+.quadro.pessoa.eu video { transform: scaleX(-1); }
+.quadro.pessoa.vivo .bola { visibility: hidden; }
 .quadro.minha.vivo { background: var(--video); }
 .quadro .nome { position: absolute; left: var(--e-2); bottom: var(--e-2); max-width: calc(100% - 2 * var(--e-2)); display: flex; align-items: center; gap: 6px; padding: 3px var(--e-2); border-radius: var(--canto-1); background: var(--veu); font-size: var(--t-2); font-weight: 600; transition: opacity var(--rapido); }
 .quadro .nome > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -93,6 +97,8 @@ button, input { font: inherit; color: inherit; }
 .controle.principal:hover { background: var(--marca); }
 .controle.perigo { background: var(--perigo-forte); }
 .controle.perigo:hover { background: var(--perigo); }
+.controle.ligado { background: var(--texto); color: var(--fundo-0); }
+.controle.ligado:hover { background: #fff; }
 .controle.apagado { color: var(--texto-3); }
 .controle.menor { min-width: 40px; height: 40px; padding: 0 10px; background: none; }
 .controle.menor:hover { background: var(--fundo-3); }
@@ -115,6 +121,11 @@ button, input { font: inherit; color: inherit; }
 .janela::backdrop { background: rgb(0 0 0 / 0.65); animation: clarear var(--suave) both; }
 .janela > div { display: grid; gap: var(--e-4); }
 .janela .acoes { display: flex; justify-content: flex-end; gap: var(--e-2); }
+.espelho { position: relative; aspect-ratio: 16 / 9; border-radius: var(--canto-2); overflow: hidden; background: var(--video); display: grid; place-items: center; }
+.espelho video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.espelho p { padding: var(--e-4); text-align: center; color: var(--texto-2); font-size: var(--t-2); position: relative; }
+.duas { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--e-3); }
+select { min-height: 40px; padding: 0 var(--e-3); border: 1px solid var(--linha); border-radius: var(--canto-1); background: var(--fundo-0); color: var(--texto); font: inherit; font-size: var(--t-2); width: 100%; }
 .opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-3); }
 .opcoes.tres { grid-template-columns: repeat(3, 1fr); }
 .opcao { position: relative; display: grid; gap: var(--e-1); justify-items: start; padding: var(--e-4); border-radius: var(--canto-2); background: var(--fundo-2); box-shadow: inset 0 0 0 2px transparent; cursor: pointer; transition: background var(--rapido), box-shadow var(--rapido); }

@@ -62,10 +62,13 @@ export class Watcher extends EventTarget {
     this.#askedAt = performance.now();
     this.#set('connecting');
     const pc = (this.#pc = new RTCPeerConnection({ iceServers: this.#session.ice, bundlePolicy: 'max-bundle' }));
-    onlyH264(pc.addTransceiver('video', { direction: 'recvonly' }));
+    const video = pc.addTransceiver('video', { direction: 'recvonly' });
+    if (this.#media === 'screen') onlyH264(video);
     if (this.audio) pc.addTransceiver('audio', { direction: 'recvonly' });
-    // Os emotes passam por aqui. O canal aberto também evita que o navegador adormeça a página.
+    // Por aqui vai o que a pessoa está vendo (setView). O canal aberto também evita que o navegador
+    // adormeça a página.
     this.channel = pc.createDataChannel('ghostseat', { ordered: true });
+    this.channel.onopen = () => this.#tellView();
 
     const late = [];
     let sent = false;
@@ -121,6 +124,20 @@ export class Watcher extends EventTarget {
     } catch (e) {
       if (this.#pc === pc) console.warn('conexão:', e.message);
     }
+  }
+
+  /**
+   * Conta para quem transmite o que está sendo visto: `grande`, `mini` ou `nada`. Miniatura recebe um
+   * vídeo leve, e o que não aparece não recebe vídeo, só o som.
+   */
+  setView(view) {
+    if (this.view === view) return;
+    this.view = view;
+    this.#tellView();
+  }
+
+  #tellView() {
+    if (this.view && this.channel?.readyState === 'open') this.channel.send(this.view);
   }
 
   stop({ tell = true } = {}) {

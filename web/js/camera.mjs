@@ -1,0 +1,147 @@
+// A câmera. Só vídeo: o microfone nunca é pedido. Cada pessoa que assiste tem uma conexão direta,
+// feita pelo próprio navegador ou aplicativo, separada da transmissão da tela.
+
+export const CAMERA_QUALITIES = {
+  '480p': { width: 854, height: 480, frameRate: 30, kbps: 700 },
+  '720p': { width: 1280, height: 720, frameRate: 30, kbps: 1500 },
+};
+
+/** Mais leve quando falta internet ou processador. A câmera cede antes da tela. */
+const REDUCED = { scale: 2, kbps: 250, fps: 15 };
+
+export async function listCameras() {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  return all.filter((d) => d.kind === 'videoinput').map((d, i) => ({ id: d.deviceId, name: d.label || `Câmera ${i + 1}` }));
+}
+
+export function openCamera(id, quality) {
+  const q = CAMERA_QUALITIES[quality] ?? CAMERA_QUALITIES['480p'];
+  return navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { deviceId: id ? { exact: id } : undefined, width: { ideal: q.width }, height: { ideal: q.height }, frameRate: { ideal: q.frameRate, max: q.frameRate } },
+  });
+}
+
+/** Eventos: `change`. */
+export class CameraPublisher extends EventTarget {
+  #session;
+  #peers = new Map();
+
+  constructor(session) {
+    super();
+    this.#session = session;
+    this.stream = null;
+    this.quality = '480p';
+    this.reduced = false;
+  }
+
+  static get available() {
+    return !!navigator.mediaDevices?.getUserMedia;
+  }
+
+  get on() {
+    return !!this.stream;
+  }
+
+  /** Recebe a imagem que a pessoa já viu na prévia: ninguém é mostrado antes de confirmar. */
+  start(stream, quality) {
+    this.stop();
+    this.stream = stream;
+    this.quality = quality;
+    // Arrancaram o cabo, ou outro programa pegou a câmera.
+    stream.getVideoTracks()[0].addEventListener('ended', () => this.stream === stream && this.stop());
+    this.#session.setState({ camera: true });
+    this.dispatchEvent(new CustomEvent('change'));
+  }
+
+  stop() {
+    if (!this.stream) return;
+    for (const t of this.stream.getTracks()) t.stop();
+    this.stream = null;
+    for (const id of [...this.#peers.keys()]) this.#drop(id);
+    this.#session.setState({ camera: false });
+    this.dispatchEvent(new CustomEvent('change'));
+  }
+
+  /** Recado de alguém que quer ver a câmera. */
+  async receive(msg) {
+    if (msg.media !== 'camera') return;
+    const peer = this.#peers.get(msg.from);
+    try {
+      if (msg.type === 'watch') {
+        if (this.on) await this.#answer(msg);
+        else this.#session.send(msg.from, 'refuse', 'camera', msg.call);
+      } else if (peer?.call === msg.call && msg.type === 'candidates' && Array.isArray(msg.data)) {
+        for (const c of msg.data) await peer.pc.addIceCandidate(c);
+      } else if (peer?.call === msg.call && msg.type === 'unwatch') {
+        this.#drop(msg.from);
+      }
+    } catch (e) {
+      console.warn('câmera:', e.message);
+    }
+  }
+
+  /** Quem saiu da sala deixa de receber. */
+  keepOnly(ids) {
+    for (const id of [...this.#peers.keys()]) if (!ids.has(id)) this.#drop(id);
+  }
+
+  reduce(on) {
+    if (this.reduced === on) return;
+    this.reduced = on;
+    for (const { sender } of this.#peers.values()) this.#tune(sender);
+  }
+
+  async #answer(msg) {
+    this.#drop(msg.from);
+    const pc = new RTCPeerConnection({ iceServers: this.#session.ice, bundlePolicy: 'max-bundle' });
+    const peer = { pc, call: msg.call, sender: null };
+    this.#peers.set(msg.from, peer);
+    const late = [];
+    let timer = 0;
+    let sent = false;
+    pc.onicecandidate = ({ candidate }) => {
+      if (!candidate || !sent) return;
+      late.push(candidate.toJSON());
+      timer ||= setTimeout(() => {
+        timer = 0;
+        if (this.#peers.get(msg.from) === peer) this.#session.send(msg.from, 'candidates', 'camera', msg.call, late.splice(0));
+      }, 120);
+    };
+    pc.onconnectionstatechange = () => pc.connectionState === 'failed' && this.#peers.get(msg.from) === peer && this.#drop(msg.from);
+    await pc.setRemoteDescription({ type: 'offer', sdp: msg.data.sdp });
+    const tr = pc.getTransceivers().find((t) => t.receiver.track.kind === 'video');
+    const track = this.stream?.getVideoTracks()[0];
+    if (!tr || !track) return this.#drop(msg.from);
+    tr.direction = 'sendonly';
+    await tr.sender.replaceTrack(track);
+    peer.sender = tr.sender;
+    await pc.setLocalDescription(await pc.createAnswer());
+    await this.#tune(tr.sender);
+    await new Promise((r) => {
+      pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && r());
+      setTimeout(r, 200);
+    });
+    sent = true;
+    if (this.#peers.get(msg.from) === peer) this.#session.send(msg.from, 'answer', 'camera', msg.call, { sdp: pc.localDescription.sdp });
+  }
+
+  async #tune(sender) {
+    const p = sender.getParameters();
+    const e = p.encodings?.[0];
+    if (!e) return;
+    const q = CAMERA_QUALITIES[this.quality];
+    e.maxBitrate = (this.reduced ? REDUCED.kbps : q.kbps) * 1000;
+    e.maxFramerate = this.reduced ? REDUCED.fps : q.frameRate;
+    e.scaleResolutionDownBy = this.reduced ? REDUCED.scale : 1;
+    // Rosto: melhor perder detalhe que travar.
+    p.degradationPreference = 'maintain-framerate';
+    await sender.setParameters(p).catch(() => {});
+  }
+
+  #drop(id) {
+    const p = this.#peers.get(id);
+    this.#peers.delete(id);
+    p?.pc.close();
+  }
+}

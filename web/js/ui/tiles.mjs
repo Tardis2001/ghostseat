@@ -57,13 +57,38 @@ class Tile {
   close() {}
 }
 
-/** Uma pessoa: a inicial dela num círculo. */
+/** Uma pessoa: a inicial dela num círculo, ou a câmera quando está ligada. */
 export class PersonTile extends Tile {
-  constructor(key, { onPick, onRemove }) {
-    super(key, 'pessoa', { onPick });
+  constructor(key, session, { onPick, onFull, onRemove }) {
+    super(key, 'pessoa', { onPick, onFull });
+    this.session = session;
     this.ball = h('span.bola', { 'aria-hidden': 'true' });
+    this.video = h('video', { autoplay: true, playsInline: true, muted: true });
     this.remove = h('button.redondo', { type: 'button', onclick: () => onRemove(this.member) }, icon('user-x', 16));
-    this.el.append(this.ball, this.label, this.marks);
+    this.el.append(this.ball, this.video, this.label, this.marks);
+  }
+
+  /** Liga ou desliga a imagem conforme a câmera da pessoa. A própria vem direto, sem dar a volta. */
+  camera(mine) {
+    if (mine) {
+      if (this.video.srcObject !== mine.stream) this.video.srcObject = mine.stream;
+      this.el.classList.toggle('vivo', mine.on);
+      return;
+    }
+    if (!this.member.camera) return this.close();
+    if (this.watcher) return;
+    this.watcher = new Watcher(this.session, this.member.id, { media: 'camera', audio: false });
+    this.video.srcObject = this.watcher.stream;
+    this.watcher.addEventListener('status', () => this.watcher && this.el.classList.toggle('vivo', this.watcher.status === 'live'));
+    this.watcher.start().catch((e) => console.warn('câmera:', e));
+    this.video.play().catch(() => {});
+  }
+
+  close(tell = true) {
+    this.watcher?.stop({ tell });
+    this.watcher = null;
+    this.video.srcObject = null;
+    this.el.classList.remove('vivo');
   }
 
   update(member, { me, owner }) {
@@ -72,6 +97,7 @@ export class PersonTile extends Tile {
     this.ball.style.background = color(member);
     this.ball.textContent = initial(member.name);
     this.el.classList.toggle('ausente', member.away);
+    this.el.classList.toggle('eu', member.id === me);
     this.named(member.id === me ? `${member.name} (você)` : member.name, member.away && 'wifi-off', member.client === 'web' && 'globe');
     this.remove.title = `Tirar ${member.name} da sala`;
     this.remove.setAttribute('aria-label', this.remove.title);

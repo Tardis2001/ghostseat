@@ -1,0 +1,79 @@
+// Ligar a câmera: a pessoa se vê antes, escolhe qual câmera, e só então confirma.
+import { CAMERA_QUALITIES, listCameras, openCamera } from '../camera.mjs';
+import { dialog, h, store } from './dom.mjs';
+import { icon } from './icons.mjs';
+
+const REASONS = {
+  NotAllowedError: 'O acesso à câmera está bloqueado. Libere a câmera nas permissões e tente de novo.',
+  NotFoundError: 'Nenhuma câmera encontrada neste aparelho.',
+  NotReadableError: 'A câmera está em uso por outro programa.',
+  OverconstrainedError: 'Essa câmera não está mais disponível. Escolha outra.',
+};
+
+/** Resolve com { stream, quality } ou null. Sem confirmação, a câmera é desligada na hora. */
+export function askCamera() {
+  return new Promise((resolve) => {
+    const last = store.get('camera') ?? {};
+    let stream = null;
+    let answer = null;
+    let closed = false;
+    let turn = 0;
+    const video = h('video', { autoplay: true, playsInline: true, muted: true });
+    const note = h('p', { role: 'status' }, 'Abrindo a câmera…');
+    const frame = h('div.espelho', {}, video, note);
+    const which = h('select', { 'aria-label': 'Câmera', onchange: () => open() });
+    const quality = h('select', { 'aria-label': 'Qualidade', onchange: () => open() }, h('option', { value: '480p' }, '480p, mais leve'), h('option', { value: '720p' }, '720p, mais nítida'));
+    quality.value = CAMERA_QUALITIES[last.quality] ? last.quality : '480p';
+    const go = h('button.botao.principal', { type: 'button', disabled: true, onclick: () => {
+      answer = { stream, quality: quality.value };
+      store.set('camera', { id: which.value, quality: quality.value });
+      box.close();
+    } }, icon('video', 18), 'Ligar câmera');
+
+    const release = () => stream?.getTracks().forEach((t) => t.stop());
+    async function open() {
+      const mine = ++turn;
+      go.disabled = true;
+      release();
+      stream = null;
+      note.textContent = 'Abrindo a câmera…';
+      note.hidden = false;
+      try {
+        const s = await openCamera(which.value || last.id, quality.value).catch((e) => {
+          // A câmera da última vez pode não estar mais aqui.
+          if (e.name === 'OverconstrainedError' && !which.value) return openCamera('', quality.value);
+          throw e;
+        });
+        if (closed || mine !== turn) return s.getTracks().forEach((t) => t.stop());
+        stream = s;
+        video.srcObject = s;
+        note.hidden = true;
+        go.disabled = false;
+        // Os nomes das câmeras só aparecem depois da permissão.
+        const list = await listCameras();
+        const current = s.getVideoTracks()[0].getSettings().deviceId;
+        which.replaceChildren(...list.map((c) => h('option', { value: c.id }, c.name)));
+        which.value = current;
+        which.hidden = list.length < 2;
+      } catch (e) {
+        if (mine === turn) note.textContent = REASONS[e.name] ?? 'Não foi possível abrir a câmera.';
+      }
+    }
+
+    const box = dialog(
+      h('h2', {}, 'Ligar a câmera?'),
+      frame,
+      h('p.sub', {}, 'Por enquanto só você está vendo. O microfone não é usado.'),
+      h('div.duas', {}, which, quality),
+      h('div.acoes', {}, h('button.botao', { type: 'button', onclick: () => box.close() }, 'Cancelar'), go),
+    );
+    box.addEventListener('close', () => {
+      closed = true;
+      if (!answer) release();
+      video.srcObject = null;
+      resolve(answer);
+    });
+    which.hidden = true;
+    open();
+  });
+}

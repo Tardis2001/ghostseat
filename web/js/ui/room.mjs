@@ -1,5 +1,6 @@
 // A sala. Todos os quadros do mesmo tamanho, ou um grande no centro e os outros em miniatura.
 import { BRAND } from '../brand.mjs';
+import { CameraPublisher } from '../camera.mjs';
 import { ScreenPublisher } from '../engine.mjs';
 import { networkReport } from '../report.mjs';
 import { confirm, dialog, fill, h, store, toast } from './dom.mjs';
@@ -9,12 +10,16 @@ import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs'
 import { askShare } from './share.mjs';
 import { errorText } from './text.mjs';
 import { MineTile, PersonTile, StreamTile } from './tiles.mjs';
+import { askCamera } from './webcam.mjs';
 
 const IDLE_MS = 2600;
+/** Quadros mais baixos que isto recebem a versão leve do vídeo. */
+const SMALL = 300;
 const list = (apps) => apps.map((a) => a.name).join(', ');
 
 export function roomView(api, session, leave) {
   const publisher = ScreenPublisher.available ? new ScreenPublisher(session) : null;
+  const camera = new CameraPublisher(session);
   const tiles = new Map();
   let focus = null;
   /** A pessoa já escolheu como ver: não muda sozinho. */
@@ -29,6 +34,8 @@ export function roomView(api, session, leave) {
   const control = (name, label, onclick, kind = '') => h(`button.controle${kind}`, { type: 'button', 'aria-label': label, onclick }, icon(name, 22));
 
   const share = control('monitor-up', 'Transmitir', onShare, api.isApp ? '.principal' : '.apagado');
+  const cam = control('video', 'Ligar câmera', onCamera);
+  cam.hidden = !CameraPublisher.available;
   const copy = control('link', 'Copiar link', () => copyText(session.link, 'Link copiado. Mande para os seus amigos.'));
   copy.dataset.link = session.link;
   const exit = control('log-out', 'Sair', onLeave, '.perigo');
@@ -41,7 +48,7 @@ export function roomView(api, session, leave) {
   const full = control('maximize', 'Tela cheia', toggleFull, '.menor');
   const test = control('gauge', 'Copiar resultado do teste', onTest, '.menor');
   const status = h('button.botao.simples', { type: 'button', hidden: true, 'aria-label': 'Detalhes da sua transmissão', onclick: () => showPanel(panel.hidden) });
-  const bar = h('footer.barra', {}, h('div.lado', {}, status), share, copy, exit, h('div.lado.fim', {}, test, peopleButton, back, full));
+  const bar = h('footer.barra', {}, h('div.lado', {}, status), share, cam, copy, exit, h('div.lado.fim', {}, test, peopleButton, back, full));
   const panel = h('aside.painel', { hidden: true });
   const el = h('div.sala', {}, stage, empty, panel, bar, offline);
 
@@ -68,13 +75,16 @@ export function roomView(api, session, leave) {
     for (const [key, m] of wanted) {
       let tile = tiles.get(key);
       if (!tile) {
-        tile = key === 'minha' ? new MineTile(key, { onPick, onFull }) : key.endsWith(':tela') ? new StreamTile(key, session, m, { onPick, onFull }) : new PersonTile(key, { onPick, onRemove });
+        tile = key === 'minha' ? new MineTile(key, { onPick, onFull }) : key.endsWith(':tela') ? new StreamTile(key, session, m, { onPick, onFull }) : new PersonTile(key, session, { onPick, onFull, onRemove });
         tile.fresh = true;
         tiles.set(key, tile);
         stage.append(tile.el);
       }
       if (key === 'minha') tile.update(publisher);
-      else tile.update(m, { me: session.me, owner: session.self?.owner });
+      else {
+        tile.update(m, { me: session.me, owner: session.self?.owner });
+        if (tile instanceof PersonTile) tile.camera(m.id === session.me ? camera : null);
+      }
     }
     // A ordem de `wanted`: transmissões primeiro, pessoas depois.
     const order = wanted.map(([k]) => [k, tiles.get(k)]);
@@ -85,7 +95,9 @@ export function roomView(api, session, leave) {
     const streams = [...tiles.keys()].filter((k) => k.endsWith(':tela'));
     if (!chosen && !focus && streams.length === 1) focus = streams[0];
     if (!chosen && focus && streams.length > 1) focus = null;
-    publisher?.keepOnly(new Set(session.members.map((m) => m.id)));
+    const here = new Set(session.members.map((m) => m.id));
+    publisher?.keepOnly(here);
+    camera.keepOnly(here);
     arrange();
   }
 
@@ -134,6 +146,7 @@ export function roomView(api, session, leave) {
       tile.el.classList.toggle('mini', mini || box.w < 170);
       const hide = mini && !showStrip;
       tile.el.style.visibility = hide ? 'hidden' : '';
+      if (tile instanceof StreamTile) tile.watcher?.setView(hide || document.hidden ? 'nada' : box.h < SMALL || api.lightWatching?.() ? 'mini' : 'grande');
       tile.el.style.zIndex = tile === big ? 1 : 2;
       moveTo(tile.el, box, { animate });
       if (tile.fresh) enter(tile.el);
@@ -168,6 +181,8 @@ export function roomView(api, session, leave) {
     setIcon(full, on ? 'minimize' : 'maximize', on ? 'Sair da tela cheia' : 'Tela cheia');
   };
   document.addEventListener('fullscreenchange', onFullChange);
+  const onVisible = () => arrange({ animate: false });
+  document.addEventListener('visibilitychange', onVisible);
   const resize = new ResizeObserver(() => arrange({ animate: false }));
   resize.observe(el);
 
@@ -191,6 +206,13 @@ export function roomView(api, session, leave) {
   async function onRemove(member) {
     const ok = await confirm({ title: `Tirar ${member.name} da sala?`, text: 'A pessoa sai na hora. Com o link, ela consegue entrar de novo.', yes: 'Tirar da sala' });
     if (ok) session.remove(member.id).catch((e) => toast(errorText(e)));
+  }
+
+  async function onCamera() {
+    if (camera.on) return camera.stop();
+    if (document.querySelector('dialog[open]')) return;
+    const choice = await askCamera();
+    if (choice) camera.start(choice.stream, choice.quality);
   }
 
   const live = () => publisher && publisher.status !== 'idle' && publisher.status !== 'error';
@@ -270,7 +292,10 @@ export function roomView(api, session, leave) {
     const line = (name, warn, ...text) => lines.push(h(`div.linha${warn ? '.aviso' : ''}`, {}, icon(name, 16), h('span', {}, ...text)));
     if (s === 'live') {
       if (!info.hardware) line('gauge', true, 'O processador está fazendo o vídeo, porque a placa de vídeo não ajudou. Um jogo pode ficar mais lento.');
-      if (kbps && kbps < info.kbps * 0.7) line('wifi-off', true, 'A internet está apertada para tanta gente. A imagem ficou mais simples até folgar.');
+      const tight = kbps > 0 && kbps < info.kbps * 0.7;
+      // Se a internet aperta, a câmera cede antes da tela.
+      camera.reduce(tight);
+      if (tight) line('wifi-off', true, 'A internet está apertada para tanta gente. A imagem ficou mais simples até folgar.');
       if (info.audio && publisher.source !== 'test' && sound) {
         const calls = sound.out.filter((a) => a.reason === 'navegador-em-chamada');
         const voice = sound.out.some((a) => a.reason === 'discord');
@@ -300,16 +325,19 @@ export function roomView(api, session, leave) {
 
   // --- a sala ---
 
+  camera.addEventListener('change', () => {
+    setIcon(cam, camera.on ? 'video-off' : 'video', camera.on ? 'Desligar câmera' : 'Ligar câmera');
+    cam.classList.toggle('ligado', camera.on);
+    tiles.get(session.me)?.camera(camera);
+  });
+
   session.addEventListener('members', sync);
   session.addEventListener('message', ({ detail: m }) => {
-    if (m.type === 'watch' || m.type === 'unwatch') {
-      if (publisher) publisher.receive(m);
-      else session.send(m.from, 'refuse', m.media, m.call);
-      return;
-    }
-    const tile = tiles.get(`${m.from}:tela`);
+    const tile = tiles.get(m.media === 'camera' ? m.from : `${m.from}:tela`);
     if (tile?.watcher?.owns(m)) tile.watcher.receive(m).then(awake);
-    else publisher?.receive(m);
+    else if (m.media === 'camera') camera.receive(m);
+    else if (publisher) publisher.receive(m);
+    else if (m.type === 'watch') session.send(m.from, 'refuse', m.media, m.call);
   });
   session.addEventListener('online', ({ detail }) => (offline.hidden = detail));
   publisher?.addEventListener('status', onPublisher);
@@ -323,7 +351,9 @@ export function roomView(api, session, leave) {
       resize.disconnect();
       document.removeEventListener('fullscreenchange', onFullChange);
       if (document.fullscreenElement) document.exitFullscreen();
+      document.removeEventListener('visibilitychange', onVisible);
       publisher?.stop();
+      camera.stop();
       for (const t of tiles.values()) t.close();
       tiles.clear();
       api.setLive?.(false);

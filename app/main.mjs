@@ -27,7 +27,9 @@ app.setName(BRAND.name);
 if (process.env.GHOSTSEAT_PERFIL) app.setPath('userData', resolve(process.env.GHOSTSEAT_PERFIL));
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 // Na mesma casa, os dois computadores se acham pelo endereço local, sem depender de mDNS.
-app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+// No Linux com AMD há relato de vídeo preto quando o Chromium codifica pela placa: a câmera, que é
+// leve, usa o processador.
+app.commandLine.appendSwitch('disable-features', ['WebRtcHideLocalIpsWithMdns', ...(process.platform === 'linux' ? ['VaapiVideoEncoder', 'AcceleratedVideoEncoder'] : [])].join(','));
 
 let win = null;
 let link = null;
@@ -145,10 +147,10 @@ ipcMain.on('link:ready', (e) => {
 
 app.whenReady().then(() => {
   protocol.handle('app', serve);
-  // Nada de microfone, notificações ou localização. A câmera entra na etapa 4.
+  // Nada de microfone, notificações ou localização. Da câmera, só o vídeo.
   const allowed = new Set(['fullscreen', 'clipboard-sanitized-write']);
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)));
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, done, details) => done(allowed.has(permission) || (permission === 'media' && details.mediaTypes?.length > 0 && details.mediaTypes.every((t) => t === 'video'))));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, _origin, details) => allowed.has(permission) || (permission === 'media' && details.mediaType !== 'audio'));
   if (packed) app.setAsDefaultProtocolClient(BRAND.scheme);
   const first = linkIn(process.argv);
   if (first) openLink(first);
