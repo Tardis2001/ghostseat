@@ -153,7 +153,8 @@ jobs:
           node testes/sound-split.mjs
           node testes/janelinha.mjs
           unset APLICATIVO
-          node testes/file-update.mjs ready/Ghostseat-Linux.AppImage next/Ghostseat-Linux.AppImage
+          # A container cannot mount an AppImage: it runs from an extracted copy.
+          APPIMAGE_EXTRACT_AND_RUN=1 node testes/file-update.mjs ready/Ghostseat-Linux.AppImage next/Ghostseat-Linux.AppImage
           S
           chmod 755 /tmp/prove.sh; runuser -u tester -- bash /tmp/prove.sh
 
