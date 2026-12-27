@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { APP_ORIGIN, createApp } from '../server/src/app.mjs';
+import { readFrame } from '../server/src/wake.mjs';
 
 const SECRET = 'segredo-so-para-os-testes-0123456789';
 const open = [];
 
 async function start(extra = {}, port = 0) {
-  const app = createApp({ secret: SECRET, createCode: '', maxRooms: 40, maxMembers: 10, holdMs: 0, iceServers: [], ...extra });
+  const app = createApp({ secret: SECRET, createCode: '', maxRooms: 40, maxMembers: 10, iceServers: [], ...extra });
   await new Promise((r) => app.server.listen(port, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const post = async (path, body, headers = {}) => {
@@ -30,7 +31,7 @@ test('criar, entrar com senha e trocar recados', async () => {
   assert.equal((await post('/api/join', { room: a.room, name: 'Bia', password: 'cão' })).error, 'senha_errada');
   const b = await post('/api/join', { room: a.room, name: 'Bia', password: 'gato' });
   assert.equal(b.members.length, 2);
-  await post('/api/sync', { token: b.token, sendOnly: true, send: [{ n: 1, to: a.me, type: 'watch', media: 'screen', call: 'k', data: { sdp: 'oferta' } }] });
+  await post('/api/sync', { token: b.token, send: [{ n: 1, to: a.me, type: 'watch', media: 'screen', call: 'k', data: { sdp: 'oferta' } }] });
   const s = await post('/api/sync', { token: a.token, boot: a.boot, rev: a.rev, ack: 0 });
   assert.equal(s.messages[0].data.sdp, 'oferta');
   assert.equal(s.messages[0].from, b.me);
@@ -87,17 +88,39 @@ test('senha errada muitas vezes trava as tentativas', async () => {
   assert.equal((await post('/api/join', { room: a.room, name: 'B', password: 'certa' })).error, 'devagar');
 });
 
-test('a consulta que espera responde assim que há novidade', async () => {
-  const { post } = await start({ holdMs: 5000 });
+test('a campainha toca quando há novidade, e só para quem tem comprovante', async () => {
+  const { base, post } = await start();
   const a = await post('/api/rooms', { name: 'A', client: 'app' }, asApp);
   const b = await post('/api/join', { room: a.room, name: 'B' });
-  const s = await post('/api/sync', { token: a.token, boot: a.boot, rev: a.rev, ack: 0 });
-  const t0 = Date.now();
-  const waiting = post('/api/sync', { token: a.token, boot: a.boot, rev: s.rev, ack: 0, wait: 5000 });
-  await new Promise((r) => setTimeout(r, 150));
-  await post('/api/sync', { token: b.token, sendOnly: true, send: [{ n: 1, to: a.me, type: 'watch', media: 'screen', data: 1 }] });
-  assert.equal((await waiting).messages.length, 1);
-  assert.ok(Date.now() - t0 < 2000);
+  const ring = async (hello) => {
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/api/wake`);
+    const heard = { n: 0, closed: false };
+    ws.onmessage = () => heard.n++;
+    ws.onclose = () => (heard.closed = true);
+    await new Promise((r) => (ws.onopen = r));
+    ws.send(hello);
+    await new Promise((r) => setTimeout(r, 80));
+    return { ws, heard };
+  };
+  const good = await ring(a.token);
+  assert.equal(good.heard.n, 1);
+  await post('/api/sync', { token: b.token, send: [{ n: 1, to: a.me, type: 'watch', media: 'screen', data: 1 }] });
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(good.heard.n, 2);
+  assert.equal((await ring('mentira')).heard.closed, true);
+  assert.equal((await ring('x'.repeat(5000))).heard.closed, true);
+  good.ws.close();
+});
+
+test('a campainha lê quadros partidos e recusa os estranhos', () => {
+  const text = Buffer.from([0x81, 0x82, 1, 2, 3, 4, 'o'.charCodeAt() ^ 1, 'i'.charCodeAt() ^ 2]);
+  for (let i = 0; i < text.length; i++) assert.equal(readFrame(text.subarray(0, i)), null);
+  const f = readFrame(Buffer.concat([text, text]));
+  assert.equal(f.data.toString(), 'oi');
+  assert.equal(f.size, text.length);
+  assert.throws(() => readFrame(Buffer.from([0x81, 0x02, 0, 0])), 'sem máscara');
+  assert.throws(() => readFrame(Buffer.from([0x01, 0x82, 0, 0])), 'partido em vários quadros');
+  assert.throws(() => readFrame(Buffer.from([0x81, 0xff, 0, 0])), 'grande demais');
 });
 
 test('quem é removido fica sabendo e não volta', async () => {

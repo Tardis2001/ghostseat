@@ -13,8 +13,11 @@ export class ServerError extends Error {
 /** Respostas que encerram a sala para esta pessoa. As outras são passageiras. */
 const FINAL = new Set(['removido', 'sala_acabou', 'comprovante_invalido', 'sala_cheia']);
 
-const HOLD_MS = 25_000;
-/** Sem a espera longa: rápido enquanto alguém conecta, devagar depois. */
+/**
+ * De quanto em quanto tempo consultar. Com a campainha (WebSocket) ligada, quase nunca: ela avisa
+ * quando há novidade. Sem ela, rápido enquanto alguém conecta e devagar depois.
+ */
+const WITH_BELL_MS = 10_000;
 const FAST_MS = 500;
 const SLOW_MS = 2000;
 const FAST_FOR_MS = 12_000;
@@ -52,14 +55,15 @@ export class Session extends EventTarget {
   #token;
   #boot;
   #rev;
-  #hold;
   #ack = 0;
   #n = Date.now();
   #outbox = [];
   #state = { screen: null, camera: false };
   #running = null;
   #nap = null;
-  #holding = false;
+  #again = false;
+  #bell = null;
+  #bellOk = false;
   #fastUntil = 0;
 
   constructor(base, welcome) {
@@ -73,7 +77,6 @@ export class Session extends EventTarget {
     this.#token = welcome.token;
     this.#boot = welcome.boot;
     this.#rev = welcome.rev;
-    this.#hold = Math.min(HOLD_MS, welcome.hold ?? 0);
   }
 
   static async create(base, { name, password, client, createCode }) {
@@ -101,6 +104,7 @@ export class Session extends EventTarget {
     this.#running = new AbortController();
     this.#hurry();
     this.#loop(this.#running.signal);
+    this.#ring(this.#running.signal);
   }
 
   /** Conta para a sala o que esta pessoa está transmitindo. */
@@ -132,36 +136,35 @@ export class Session extends EventTarget {
   #stop() {
     this.#running?.abort();
     this.#running = null;
+    this.#bell?.close();
   }
 
   #hurry() {
     this.#fastUntil = Date.now() + FAST_FOR_MS;
   }
 
-  /** Há algo novo para mandar: não espera a próxima consulta. */
+  /** Há algo novo para mandar ou buscar: não espera a próxima consulta. */
   #wake() {
-    if (this.#holding) this.#push();
-    else this.#nap?.abort();
+    this.#again = true;
+    this.#nap?.abort();
   }
 
-  /** Manda por fora, porque a consulta principal está esperando novidade. */
-  #pushing = false;
-  async #push() {
-    if (this.#pushing) return;
-    this.#pushing = true;
-    try {
-      let again = true;
-      while (again && this.#running) {
-        const state = this.#state;
-        const send = this.#outbox.slice(0, 60);
-        await call(this.#base, 'sync', { token: this.#token, state, send, sendOnly: true }, { signal: this.#running.signal });
-        this.#outbox = this.#outbox.filter((m) => !send.includes(m));
-        again = this.#outbox.length > 0 || state !== this.#state;
-      }
-    } catch {
-      // A consulta principal manda de novo; repetido, o servidor ignora.
-    } finally {
-      this.#pushing = false;
+  /** Abre a campainha. Se não abrir ou cair, as consultas dão conta sozinhas. */
+  async #ring(signal) {
+    for (let failures = 0; !signal.aborted && failures < 6; ) {
+      const ws = (this.#bell = new WebSocket(`${this.#base.replace(/^http/, 'ws')}/api/wake`));
+      const since = Date.now();
+      await new Promise((closed) => {
+        ws.onopen = () => ws.send(this.#token);
+        ws.onmessage = () => {
+          this.#bellOk = true;
+          this.#wake();
+        };
+        ws.onclose = closed;
+      });
+      this.#bellOk = false;
+      failures = Date.now() - since > 60_000 ? 0 : failures + 1;
+      await sleep(2000 * 2 ** failures, signal);
     }
   }
 
@@ -169,15 +172,9 @@ export class Session extends EventTarget {
     let failures = 0;
     while (!signal.aborted) {
       const send = this.#outbox.slice(0, 60);
-      const wait = send.length || failures ? 0 : this.#hold;
+      this.#again = false;
       try {
-        this.#holding = wait > 0;
-        const r = await call(
-          this.#base,
-          'sync',
-          { token: this.#token, boot: this.#boot, rev: this.#rev, ack: this.#ack, state: this.#state, send, wait },
-          { signal, timeout: wait + 12_000 },
-        );
+        const r = await call(this.#base, 'sync', { token: this.#token, boot: this.#boot, rev: this.#rev, ack: this.#ack, state: this.#state, send }, { signal });
         this.#outbox = this.#outbox.filter((m) => !send.includes(m));
         failures = 0;
         this.#setOnline(true);
@@ -189,12 +186,11 @@ export class Session extends EventTarget {
         if (failures > 1) this.#setOnline(false);
         await sleep(e.code === 'devagar' ? 5000 : Math.min(5000, 400 * 2 ** failures), signal);
         continue;
-      } finally {
-        this.#holding = false;
       }
-      if (this.#hold > 0 || this.#outbox.length) continue;
+      if (this.#outbox.length || this.#again) continue;
       this.#nap = new AbortController();
-      await sleep(Date.now() < this.#fastUntil ? FAST_MS : SLOW_MS, AbortSignal.any([signal, this.#nap.signal]));
+      const every = this.#bellOk ? WITH_BELL_MS : Date.now() < this.#fastUntil ? FAST_MS : SLOW_MS;
+      await sleep(every, AbortSignal.any([signal, this.#nap.signal]));
       this.#nap = null;
     }
   }

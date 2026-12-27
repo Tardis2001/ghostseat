@@ -8,6 +8,7 @@ import { RateLimiter } from './limits.mjs';
 import { checkPassword, cleanName, hashPassword, isRoomCode, RoomError, Rooms } from './rooms.mjs';
 import { loadStatic, sendStatic } from './static.mjs';
 import { Tokens } from './token.mjs';
+import { attachWake } from './wake.mjs';
 
 /** Origem das telas dentro do aplicativo (app/main.mjs). */
 export const APP_ORIGIN = 'app://ghostseat';
@@ -23,9 +24,6 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   const limiter = new RateLimiter({ now });
   const rooms = new Rooms({ now, maxRooms: config.maxRooms, maxMembers: config.maxMembers });
   const files = loadStatic(web);
-  /** Consultas esperando novidade, por pessoa. */
-  const waiting = new Map();
-  rooms.onWake = (id) => waiting.get(id)?.();
 
   const token = (room, m) =>
     tokens.seal({ r: room.code, p: room.password, o: room.ownerId, m: m.id, b: m.base, n: m.n, c: m.color, k: m.client, t: now() });
@@ -46,7 +44,6 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     me: m.id,
     token: token(room, m),
     ice: config.iceServers,
-    hold: config.holdMs,
     rev: room.rev,
     members: rooms.list(room),
   });
@@ -97,25 +94,16 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       return welcome(room, rooms.enter(room, { name, client: clientOf(req, body) }));
     },
 
-    async 'POST /api/sync'(req, body, res) {
+    async 'POST /api/sync'(req, body) {
       limit('rede', req.who, 3000);
       const { room, member } = seat(body.token);
       limit('pessoa', member.id, 900);
       rooms.touch(room, member);
       if (body.state) rooms.setState(room, member, body.state);
       if (Array.isArray(body.send)) for (const msg of body.send.slice(0, 60)) rooms.send(room, member, msg);
-      if (body.sendOnly) return { boot, ok: true };
 
       const known = body.boot === boot;
-      let messages = rooms.collect(member, known ? body.ack : null);
-      const fresh = () => messages.length > 0 || !known || body.rev !== room.rev;
-      const hold = Math.min(config.holdMs, Number(body.wait) || 0);
-      if (!fresh() && hold > 0) {
-        await waitFor(member.id, hold, res);
-        if (!room.members.has(member.id)) throw new RoomError(room.removed.has(member.id) ? 'removido' : 'sala_acabou', 410);
-        rooms.touch(room, member);
-        messages = rooms.collect(member, null);
-      }
+      const messages = rooms.collect(member, known ? body.ack : null);
       const out = { boot, messages, rev: room.rev };
       if (!known || body.rev !== room.rev) out.members = rooms.list(room);
       // O comprovante novo leva o que mudou (nome, cor) e renova o prazo.
@@ -141,22 +129,6 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       return { ok: true, boot, up: Math.round((now() - startedAt) / 1000) };
     },
   };
-
-  /** Espera por novidade, pelo prazo, ou até a pessoa desistir da consulta. */
-  function waitFor(id, ms, res) {
-    return new Promise((resolve) => {
-      waiting.get(id)?.();
-      const done = () => {
-        clearTimeout(timer);
-        res.off('close', done);
-        if (waiting.get(id) === done) waiting.delete(id);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      res.on('close', done);
-      waiting.set(id, done);
-    });
-  }
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
@@ -184,7 +156,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       const fn = api[`${req.method} ${path}`];
       if (!fn) throw new RoomError('nao_existe', 404);
       req.who = remoteOf(req);
-      out = await fn(req, req.method === 'POST' ? await readJson(req) : {}, res);
+      out = await fn(req, req.method === 'POST' ? await readJson(req) : {});
     } catch (e) {
       if (!(e instanceof RoomError)) console.error('erro interno:', e);
       status = e instanceof RoomError ? e.status : 500;
@@ -200,6 +172,10 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       if (!res.headersSent) res.writeHead(500);
       res.end();
     });
+  });
+  rooms.onWake = attachWake(server, (raw) => {
+    const t = tokens.open(raw);
+    return t && rooms.get(t.r)?.members.has(t.m) ? t.m : null;
   });
   // Um pouco acima do que os proxies costumam usar, para não cortar uma conexão em uso.
   server.keepAliveTimeout = 65_000;

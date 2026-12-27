@@ -44,8 +44,6 @@ export function loadConfig(env = process.env) {
     createCode: env.GHOSTSEAT_CODIGO_CRIACAO || '',
     maxRooms: number(env.GHOSTSEAT_MAX_SALAS, 40, 1, 1000),
     maxMembers: number(env.GHOSTSEAT_MAX_PESSOAS, 10, 2, 30),
-    // Quanto uma consulta pode esperar por novidade. 0: responde sempre na hora.
-    holdMs: number(env.GHOSTSEAT_ESPERA_MS, 0, 0, 50_000),
     // Página de medições da hospedagem, só durante os testes.
     probe: env.GHOSTSEAT_SONDA || '',
     iceServers,

@@ -74,7 +74,7 @@ async function serve(request) {
       headers: {
         'content-type': `${TYPES[extname(path)]}; charset=utf-8`,
         'cache-control': 'no-store',
-        'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: mediastream:; connect-src https: http://localhost:*; base-uri 'none'; form-action 'none'",
+        'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: mediastream:; connect-src https: wss: http://localhost:* ws://localhost:*; base-uri 'none'; form-action 'none'",
       },
     });
   } catch {

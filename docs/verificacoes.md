@@ -1,0 +1,49 @@
+# Verificações
+
+O que foi testado, o resultado e a decisão. Detalhes com endereços ficam fora do repositório.
+
+## Hospedagem (plano de site com Node.js), 27/12/2026
+
+Medido no servidor real com `scripts/sondar.mjs`.
+
+| O que | Resultado |
+| --- | --- |
+| Versões do Node | 18, 20, 22 e 24. Usamos a 24. |
+| HTTPS | Automático no endereço novo. |
+| Publicar | Cada envio para o GitHub publica sozinho, em cerca de 20 segundos. |
+| Processos | Um só. Vinte consultas seguidas e trinta juntas caíram no mesmo. A memória serve. |
+| Resposta | Perto de 200 ms por consulta. 400 consultas com 8 em paralelo: nenhuma falhou. |
+| Tempo máximo de uma consulta | **55 segundos**, e não os 120 da documentação. Depois disso, erro 504. |
+| Consultas ao mesmo tempo | **Só 10.** As outras esperam na fila. Com 80 esperas de 8 segundos, 12 deram erro. |
+| WebSocket | Funciona, apesar de a documentação dizer que não. Abre em 0,65 s. |
+| WebSockets ao mesmo tempo | 17 abertos, com a página respondendo normalmente. Não contam no limite de 10. |
+| Endereço de quem pede | O último item de `x-forwarded-for` é confiável. Os primeiros a pessoa pode inventar. |
+
+**Decisão.** Consultas curtas são a base. Segurar uma consulta até haver novidade foi descartado:
+dez pessoas esperando travariam o site inteiro. O WebSocket entra só como campainha: avisa que há
+novidade, e a consulta busca. Se a hospedagem fechar essa porta um dia, o aplicativo continua
+funcionando, com até 2 segundos a mais para conectar.
+
+| Situação | Intervalo entre consultas |
+| --- | --- |
+| Com a campainha | 10 s, e na hora quando ela toca |
+| Sem a campainha, alguém conectando | 0,5 s |
+| Sem a campainha, tudo parado | 2 s |
+
+**Reinício do processo.** Testado no PC, derrubando o servidor à força no meio de duas transmissões:
+os vídeos não pararam, a sala se refez com a mesma senha e os mesmos lugares, e uma pessoa nova
+entrou nela em 4,5 segundos.
+
+## Tipo de rede e servidores STUN, 27/12/2026
+
+- O STUN do Google e o da Cloudflare responderam sempre. São os dois padrões. Twilio, Nextcloud e
+  Sipgate também responderam, e os dois últimos são mais lentos (acima de 300 ms).
+- Os tempos foram medidos com uma VPN ligada, com saída fora do Brasil. **Falta repetir sem VPN.**
+- **Uma VPN comum deixa a rede "restrita"** (uma porta para cada destino) e desliga o IPv6. É o pior
+  caso para conexão direta. Quem for transmitir deve desligar a VPN ou deixar o Ghostseat fora dela.
+
+## Motor, 27/12/2026
+
+- Go com pion, compilado sem GStreamer nesta etapa. Linux e Windows saem do mesmo código.
+- Dois aplicativos e um navegador no mesmo PC: conexão em 0,5 s, 60 fps, cerca de 4 Mbps.
+- **Não testado ainda:** redes diferentes, Windows de verdade e celular.

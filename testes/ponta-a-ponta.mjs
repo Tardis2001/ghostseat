@@ -20,7 +20,7 @@ const quiet = ['--ozone-platform=headless', '--mute-audio', '--no-sandbox'];
 let server = process.argv[2];
 let child;
 async function startServer() {
-  child = spawn(process.execPath, [join(root, 'server/index.mjs')], { env: { ...process.env, PORT: '7811', GHOSTSEAT_DADOS: join(tmp, 'dados'), GHOSTSEAT_ESPERA_MS: process.env.ESPERA ?? '25000' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  child = spawn(process.execPath, [join(root, 'server/index.mjs')], { env: { ...process.env, PORT: '7811', GHOSTSEAT_DADOS: join(tmp, 'dados') }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((r) => child.stdout.once('data', r));
 }
 if (!server) {

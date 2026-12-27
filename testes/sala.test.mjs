@@ -43,7 +43,7 @@ test('quem some fica ausente, depois sai, e a sala vazia acaba', () => {
   const room = rooms.create();
   const a = rooms.enter(room, { name: 'Ana', client: 'app' });
   const b = rooms.enter(room, { name: 'Bia', client: 'web' });
-  now.t += 20_000;
+  now.t += 50_000;
   rooms.touch(room, b);
   rooms.sweep();
   assert.deepEqual(rooms.list(room).map((m) => m.away), [true, false]);

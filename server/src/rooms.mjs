@@ -56,10 +56,10 @@ export async function checkPassword(password, stored) {
 export class Rooms {
   #rooms = new Map();
   #now;
-  /** Avisa que alguém tem recado novo (para responder uma consulta que está esperando). */
+  /** Avisa que há novidade para alguém. */
   onWake = () => {};
 
-  constructor({ now = Date.now, maxRooms = 40, maxMembers = 10, awayMs = 12_000, dropMs = 150_000 } = {}) {
+  constructor({ now = Date.now, maxRooms = 40, maxMembers = 10, awayMs = 40_000, dropMs = 150_000 } = {}) {
     this.#now = now;
     this.maxRooms = maxRooms;
     this.maxMembers = maxMembers;
