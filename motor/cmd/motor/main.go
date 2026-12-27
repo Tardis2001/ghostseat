@@ -22,6 +22,7 @@ import (
 	"github.com/wycktor-dev/ghostseat/motor/internal/media"
 	"github.com/wycktor-dev/ghostseat/motor/internal/nat"
 	"github.com/wycktor-dev/ghostseat/motor/internal/send"
+	"github.com/wycktor-dev/ghostseat/motor/internal/usage"
 )
 
 // version é trocada na hora de gerar o instalador.
@@ -31,11 +32,19 @@ var version = "dev"
 type in struct {
 	Op string `json:"op"`
 	// start
-	Source   string             `json:"source"` // "screen", "window" ou "test"
-	Quality  string             `json:"quality"`
-	Audio    bool               `json:"audio"`
-	Software bool               `json:"software"`
-	ICE      []webrtc.ICEServer `json:"ice"`
+	Source   string `json:"source"` // "screen", "window" ou "test"
+	Quality  string `json:"quality"`
+	Audio    bool   `json:"audio"`
+	Software bool   `json:"software"`
+	// Upload é o limite de envio, em kbps, somando todos. Vale também em "tune".
+	Upload int `json:"upload"`
+	// Cores prende o motor a alguns núcleos do processador.
+	Cores int `json:"cores"`
+	// A escolha na lista do aplicativo (Windows).
+	Window  uint64             `json:"window"`
+	Monitor media.Rect         `json:"monitor"`
+	Title   string             `json:"title"`
+	ICE     []webrtc.ICEServer `json:"ice"`
 	// calls: deixar entrar o som do navegador em chamada
 	Allow bool `json:"allow"`
 	// offer, candidate, drop
@@ -58,6 +67,9 @@ type out struct {
 	Sound     *audio.Sound             `json:"sound,omitempty"`
 	Hidden    *bool                    `json:"hidden,omitempty"`
 	Kbps      int                      `json:"kbps,omitempty"`
+	FPS       float64                  `json:"fps,omitempty"`
+	Usage     *usage.Now               `json:"usage,omitempty"`
+	Best      string                   `json:"best,omitempty"`
 	Screen    bool                     `json:"screen,omitempty"`
 	Peer      string                   `json:"peer,omitempty"`
 	Call      string                   `json:"call,omitempty"`
@@ -116,6 +128,14 @@ func (e *engine) handle(m in) error {
 			screen.SetAllowCalls(m.Allow)
 		}
 		return nil
+	case "tune":
+		return e.tune(m)
+	case "bench":
+		go func() {
+			best, info := media.Benchmark(context.Background(), e.log)
+			e.emit(out{Ev: "bench", Best: best, Info: &info})
+		}()
+		return nil
 	case "nat":
 		go func() {
 			r := nat.Check(context.Background(), m.STUN)
@@ -148,6 +168,9 @@ func (e *engine) handle(m in) error {
 // janela de escolha, ou desistir pelo aplicativo.
 func (e *engine) open(m in) {
 	e.halt("")
+	if err := usage.Limit(m.Cores); err != nil {
+		e.log.Warn("limitar os núcleos", "err", err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	e.mu.Lock()
 	e.turn++
@@ -179,6 +202,35 @@ func (e *engine) open(m in) {
 	}()
 }
 
+// tune muda a qualidade ou o limite de envio no meio da transmissão.
+func (e *engine) tune(m in) error {
+	e.mu.Lock()
+	hub := e.hub
+	screen, ok := e.stream.(media.Screen)
+	e.mu.Unlock()
+	if hub == nil {
+		return nil
+	}
+	hub.SetUpload(m.Upload)
+	if !ok || m.Quality == "" {
+		return nil
+	}
+	q, err := media.FindQuality(m.Quality)
+	if err != nil {
+		return err
+	}
+	go func() {
+		if err := screen.SetQuality(q); err != nil {
+			e.log.Warn("trocar a qualidade", "err", err)
+			return
+		}
+		hub.Reset()
+		info := screen.Info()
+		e.emit(out{Ev: "changed", Info: &info})
+	}()
+	return nil
+}
+
 func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error) {
 	switch m.Source {
 	case "test":
@@ -191,6 +243,7 @@ func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error)
 		}
 		s, err := media.StartScreen(ctx, media.ScreenOptions{
 			Kind: media.SourceKind(m.Source), Quality: q, Audio: m.Audio, Self: os.Getppid(), Software: m.Software,
+			Window: m.Window, Monitor: m.Monitor, Title: m.Title,
 			Pattern: os.Getenv("GHOSTSEAT_IMAGEM_DE_TESTE"), Log: e.log,
 			OnSound:  func(s audio.Sound) { e.emit(out{Ev: "sound", Sound: &s}) },
 			OnHidden: func(on bool) { e.emit(out{Ev: "hidden", Hidden: &on}) },
@@ -217,7 +270,7 @@ func code(err error) string {
 }
 
 func (e *engine) live(ctx context.Context, cancel context.CancelFunc, m in, stream media.Stream, label string) {
-	hub := send.NewHub(send.Config{ICEServers: m.ICE, Log: e.log, OnEvent: func(ev send.Event) {
+	hub := send.NewHub(send.Config{ICEServers: m.ICE, Log: e.log, UploadKbps: m.Upload, OnEvent: func(ev send.Event) {
 		e.emit(out{Ev: ev.Kind, Peer: ev.Peer, Call: ev.Call, SDP: ev.SDP, Candidate: ev.Candidate, State: ev.State, AfterMs: ev.After.Milliseconds(), Path: ev.Path})
 	}}, stream)
 	e.mu.Lock()
@@ -231,12 +284,14 @@ func (e *engine) live(ctx context.Context, cancel context.CancelFunc, m in, stre
 	e.emit(out{Ev: "started", Info: &info, Label: label, Preview: preview})
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	var meter usage.Meter
+	meter.Read()
+	hub.FPS()
 	for {
 		select {
 		case <-tick.C:
-			if s := hub.Stats(); len(s) > 0 {
-				e.emit(out{Ev: "stats", Peers: s, Kbps: hub.Kbps()})
-			}
+			used := meter.Read()
+			e.emit(out{Ev: "stats", Peers: hub.Stats(), Kbps: hub.Kbps(), FPS: hub.FPS(), Usage: &used})
 		case err, ok := <-stream.Err():
 			if ok && err != nil {
 				e.log.Error("a captura terminou", "err", err)

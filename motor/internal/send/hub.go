@@ -74,12 +74,14 @@ type Hub struct {
 	stream    media.Stream
 	keyframes [len(allTiers)]*media.Keyframes
 
-	mu     sync.Mutex
-	peers  map[string]*Peer
-	closed bool
-	upload int
-	kbps   [len(allTiers)]int
-	active [len(allTiers)]bool
+	mu      sync.Mutex
+	peers   map[string]*Peer
+	closed  bool
+	upload  int
+	kbps    [len(allTiers)]int
+	active  [len(allTiers)]bool
+	frames  int
+	counted time.Time
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -124,6 +126,11 @@ func (h *Hub) pumpVideo(ctx context.Context) {
 		case f, ok := <-h.stream.Video():
 			if !ok {
 				return
+			}
+			if f.Tier == media.Main {
+				h.mu.Lock()
+				h.frames++
+				h.mu.Unlock()
 			}
 			for _, p := range h.list() {
 				p.pushVideo(f)
@@ -262,6 +269,21 @@ func (h *Hub) SetUpload(kbps int) {
 	h.mu.Lock()
 	h.upload = kbps
 	h.mu.Unlock()
+}
+
+// FPS é quantos quadros por segundo a versão principal entregou desde a última pergunta. Negativo: ela
+// está desligada, porque ninguém precisa dela.
+func (h *Hub) FPS() float64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := time.Now()
+	passed := now.Sub(h.counted).Seconds()
+	n := float64(h.frames)
+	h.frames, h.counted = 0, now
+	if !h.active[media.Main] || passed <= 0 || passed > 10 {
+		return -1
+	}
+	return n / passed
 }
 
 // Kbps é o peso atual da versão principal.
