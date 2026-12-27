@@ -3,9 +3,10 @@ import { mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { _electron, chromium, devices } from 'playwright-core';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const server = process.argv[2] ?? 'http://localhost:7800';
 const a = await _electron.launch({ executablePath: createRequire(join(root, 'app/package.json'))('electron'), args: [join(root, 'app'), '--ozone-platform=headless', '--mute-audio', '--no-sandbox'], env: { ...process.env, GHOSTSEAT_SERVIDOR: server, GHOSTSEAT_PERFIL: mkdtempSync(join(tmpdir(), 'ghostseat-')) } });
 const browser = await chromium.launch({ executablePath: process.env.NAVEGADOR ?? '/usr/bin/brave-browser', headless: true, args: ['--mute-audio'] });

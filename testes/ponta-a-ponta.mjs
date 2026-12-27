@@ -6,16 +6,17 @@ import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { _electron, chromium } from 'playwright-core';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 // APLICATIVO=caminho testa o aplicativo já empacotado.
 const packed = process.env.APLICATIVO;
 const electronPath = packed ?? createRequire(join(root, 'app/package.json'))('electron');
 const shots = join(root, 'testes/registros');
 mkdirSync(shots, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'ghostseat-teste-'));
-const quiet = ['--ozone-platform=headless', '--mute-audio', '--no-sandbox'];
+const quiet = ['--mute-audio', ...(process.platform === 'linux' ? ['--ozone-platform=headless', '--no-sandbox'] : [])];
 
 let server = process.argv[2];
 let child;

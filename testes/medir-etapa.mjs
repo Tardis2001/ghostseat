@@ -3,10 +3,11 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright-core';
 import { measure } from '../scripts/medir.mjs';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), 'ghostseat-medir-'));
 const child = spawn(process.execPath, [join(root, 'server/index.mjs')], { env: { ...process.env, PORT: '7812', GHOSTSEAT_DADOS: tmp }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((r) => child.stdout.once('data', r));

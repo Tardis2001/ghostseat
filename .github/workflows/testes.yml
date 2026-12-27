@@ -30,3 +30,33 @@ jobs:
           go vet ./...
           go test ./...
           GOOS=windows CGO_ENABLED=0 go vet ./cmd/... ./internal/...
+
+  # Dois aplicativos e um navegador na mesma sala, com o motor de verdade.
+  ponta-a-ponta:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sistema: ubuntu-latest, navegador: /usr/bin/google-chrome, motor: ghostseat-motor }
+          - { sistema: windows-latest, navegador: 'C:/Program Files/Google/Chrome/Application/chrome.exe', motor: ghostseat-motor.exe }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 15
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
+      - name: Motor
+        working-directory: motor
+        env: { CGO_ENABLED: '0' }
+        run: go test ./... && go build -o "bin/${{ matrix.motor }}" ./cmd/motor
+      - name: Aplicativo
+        run: |
+          (cd app && npm ci && node node_modules/electron/install.js)
+          (cd testes && npm ci)
+      - name: Teste
+        env: { NAVEGADOR: '${{ matrix.navegador }}' }
+        run: node testes/ponta-a-ponta.mjs
