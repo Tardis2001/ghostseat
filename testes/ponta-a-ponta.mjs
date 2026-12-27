@@ -58,10 +58,12 @@ try {
   await jonas.getByLabel('Seu nome').fill('Ana');
   await button(jonas, 'Entrar numa sala').click();
   assert.match(room, /\/s\/[a-z2-9-]{14}$/);
-  await jonas.getByLabel('Link da sala').fill(room);
-  await button(jonas, 'Entrar numa sala').click();
-  await jonas.getByLabel('Senha da sala').fill('gato');
-  await button(jonas, 'Entrar').click();
+  // Pelo teclado, como uma pessoa faz.
+  await jonas.keyboard.type(room);
+  await jonas.keyboard.press('Enter');
+  await jonas.getByLabel('Senha da sala').click();
+  await jonas.keyboard.type('gato');
+  await jonas.keyboard.press('Enter');
   await jonas.getByText('Ana (2) (você)').waitFor();
   step('outra pessoa com o mesmo nome entrou pelo link e com a senha');
 

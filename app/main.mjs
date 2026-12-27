@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, protocol, session, shell } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
@@ -105,6 +105,16 @@ function createWindow() {
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.on('did-start-navigation', (d) => d.isMainFrame && !d.isSameDocument && ((linkReady = false), engine.stop()));
+  // Botão direito nos campos: o Electron não traz esse menu pronto.
+  win.webContents.on('context-menu', (_e, p) => {
+    if (!p.isEditable && !p.selectionText) return;
+    const items = [{ role: 'copy', label: 'Copiar', enabled: p.editFlags.canCopy }];
+    if (p.isEditable) {
+      items.unshift({ role: 'cut', label: 'Recortar', enabled: p.editFlags.canCut });
+      items.push({ role: 'paste', label: 'Colar', enabled: p.editFlags.canPaste }, { role: 'selectAll', label: 'Selecionar tudo' });
+    }
+    Menu.buildFromTemplate(items).popup({ window: win });
+  });
   if (process.env.GHOSTSEAT_DEPURAR) win.webContents.on('console-message', (d) => console.log(`[tela] ${d.message}`));
   win.loadURL(`${ORIGIN}/`);
 }

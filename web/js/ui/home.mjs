@@ -55,7 +55,10 @@ export function homeView(api, { message = '' } = {}) {
       api.openRoom(target);
     });
   }));
-  link.input.onkeydown = (e) => e.key === 'Enter' && enter.click();
+  // Com chaves de propósito: devolver `false` aqui cancelaria a tecla e travaria o campo.
+  link.input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') enter.click();
+  });
 
   const password = field('Senha da sala (opcional)', { maxLength: 64, autocomplete: 'off' });
   password.el.hidden = true;

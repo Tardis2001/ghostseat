@@ -1,4 +1,7 @@
-Primeira versão de teste. Serve para provar a conexão direta entre os computadores.
+**0.1.1:** corrige o campo do link em *Entrar numa sala*, que não deixava digitar nem colar. O botão
+direito agora mostra Copiar e Colar.
+
+Versão de teste. Serve para provar a conexão direta entre os computadores.
 
 - Criar sala, com ou sem senha, e entrar pelo link.
 - Transmitir manda um **vídeo de teste** com som baixo. A captura da tela vem na próxima etapa.
