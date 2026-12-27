@@ -1,4 +1,5 @@
 import { BRAND, DOWNLOADS } from '../brand.mjs';
+import { hide, log } from '../log.mjs';
 import { look } from '../session.mjs';
 import { h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
@@ -25,6 +26,7 @@ function busy(button, error, label, run) {
       await run();
     } catch (err) {
       error.textContent = errorText(err);
+      log('entrar', `${err.code ?? err.name}: ${err.status ?? err.message}`);
     }
     button.disabled = false;
     button.textContent = old;

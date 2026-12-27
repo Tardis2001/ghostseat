@@ -27,11 +27,11 @@ export function fill(el, key, build) {
 }
 
 /** Aviso curto que some sozinho. */
-export function toast(text) {
-  document.querySelector('.faixa')?.remove();
-  const el = h('div.faixa', { role: 'status' }, text);
+export function toast(text, action) {
+  document.querySelector('.faixa.solta')?.remove();
+  const el = h('div.faixa.solta', { role: action ? 'alert' : 'status' }, h('span', {}, text), action);
   (document.fullscreenElement ?? document.body).append(el);
-  setTimeout(() => el.remove(), 3500);
+  setTimeout(() => el.remove(), action ? 12_000 : 3500);
 }
 
 export function dialog(...children) {

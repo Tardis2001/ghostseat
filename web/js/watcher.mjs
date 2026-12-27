@@ -1,6 +1,8 @@
 // Assistir a uma transmissão: uma conexão direta com quem transmite, aberta só enquanto a
 // pessoa está vendo. Quem assiste começa a conversa e já manda os seus endereços.
 
+import { log } from './log.mjs';
+
 const TIMEOUT_MS = 10_000;
 const FIRST_WAIT_MS = 250;
 const BATCH_MS = 150;
@@ -122,7 +124,7 @@ export class Watcher extends EventTarget {
         this.#set('slow', 'recusado');
       }
     } catch (e) {
-      if (this.#pc === pc) console.warn('conexão:', e.message);
+      if (this.#pc === pc) log('conexão', e.message);
     }
   }
 
@@ -189,6 +191,8 @@ export class Watcher extends EventTarget {
     if (this.status === status && this.reason === reason) return;
     this.status = status;
     this.reason = reason;
+    log(`${this.#media === 'camera' ? 'câmera' : 'assistir'} ${this.peer.slice(0, 4)}`, `${status}${reason ? ` (${reason})` : ''}${status === 'live' ? ` em ${this.took} ms` : ''}`);
+    if (status === 'live') this.stats().then((s) => s?.path && log(`assistir ${this.peer.slice(0, 4)}`, `caminho ${s.path.local}/${s.path.remote}${s.path.ipv6 ? ' IPv6' : ''}`), () => {});
     this.dispatchEvent(new CustomEvent('status'));
   }
 

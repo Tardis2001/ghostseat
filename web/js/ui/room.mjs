@@ -2,8 +2,10 @@
 import { BRAND } from '../brand.mjs';
 import { CameraPublisher } from '../camera.mjs';
 import { ScreenPublisher } from '../engine.mjs';
+import { hide } from '../log.mjs';
 import { networkReport } from '../report.mjs';
 import { Resources } from '../resources.mjs';
+import { copyLog, copyLogButton, copyText, setSummary } from './copylog.mjs';
 import { confirm, dialog, fill, h, store, toast } from './dom.mjs';
 import { downloadLink } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
@@ -49,7 +51,9 @@ export function roomView(api, session, leave) {
   }, '.menor');
   const back = control('layout-grid', 'Ver todos', () => pick(null), '.menor');
   const full = control('maximize', 'Tela cheia', toggleFull, '.menor');
-  const test = control('gauge', 'Copiar resultado do teste', onTest, '.menor');
+  // No aplicativo, o log fica nas Configurações. Na página, que não as tem, fica aqui.
+  const test = control('clipboard-list', 'Copiar log', copyLog, '.menor');
+  test.hidden = api.isApp;
   const gear = control('settings', 'Configurações', onSettings, '.menor');
   gear.hidden = !api.isApp;
   const status = h('button.botao.simples', { type: 'button', hidden: true, 'aria-label': 'Detalhes da sua transmissão', onclick: () => showPanel(panel.hidden) });
@@ -60,6 +64,7 @@ export function roomView(api, session, leave) {
   // --- quadros ---
 
   function sync() {
+    hide(...session.members.map((m) => m.name));
     if (paused) return;
     const wanted = [];
     if (publisher && (publisher.status === 'live' || publisher.status === 'starting')) wanted.push(['minha', null]);
@@ -193,20 +198,9 @@ export function roomView(api, session, leave) {
 
   // --- ações ---
 
-  async function copyText(text, done) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(done);
-    } catch {
-      dialog(h('h2', {}, 'Copie daqui'), h('textarea', { readOnly: true, rows: 6, value: text, style: { width: '100%' } }));
-    }
-  }
-
-  async function onTest() {
-    test.disabled = true;
-    await copyText(await networkReport({ session, publisher, watchers: [...tiles.values()].map((t) => t.watcher).filter(Boolean) }), 'Resultado copiado. Cole na conversa.');
-    test.disabled = false;
-  }
+  const watchers = () => [...tiles.values()].map((t) => t.watcher).filter(Boolean);
+  setSummary(() => networkReport({ session, publisher, watchers: watchers() }));
+  hide(...session.members.map((m) => m.name), store.get('nome'));
 
   async function onRemove(member) {
     const ok = await confirm({ title: `Tirar ${member.name} da sala?`, text: 'A pessoa sai na hora. Com o link, ela consegue entrar de novo.', yes: 'Tirar da sala' });
@@ -337,7 +331,7 @@ export function roomView(api, session, leave) {
     else if (s !== onPublisher.last || (warnings && warnings !== warned)) showPanel(true, 10_000);
     else if (!lines.length) showPanel(false);
     warned = warnings;
-    if (s === 'error') toast(errorText(publisher.error));
+    if (s === 'error') toast(errorText(publisher.error), publisher.error === 'janela_fechou' ? null : copyLogButton());
     api.setLive?.(s === 'live');
     if (s === 'live' && onPublisher.last !== 'live') resources.starting();
     if (s !== onPublisher.last) sync();
@@ -375,6 +369,7 @@ export function roomView(api, session, leave) {
     el,
     destroy() {
       clearTimeout(idle);
+      setSummary(null);
       resize.disconnect();
       resources?.close();
       document.removeEventListener('fullscreenchange', onFullChange);

@@ -1,6 +1,7 @@
 // Transmitir a tela: liga a sala ao motor, que roda ao lado do aplicativo (app/engine.mjs).
 // No navegador não existe motor, e `available` é falso.
 
+import { log } from './log.mjs';
 import { capQuality, load } from './settings.mjs';
 import { store } from './ui/dom.mjs';
 import { Watcher } from './watcher.mjs';
@@ -165,10 +166,12 @@ export class ScreenPublisher extends EventTarget {
       this.#tell();
     } else if (m.ev === 'changed') {
       this.info = m.info;
+      log('transmitir', `agora ${m.info.w}x${m.info.h}@${m.info.fps}, ${m.info.encoder}`);
       this.#tell();
       this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'sound') {
       this.sound = m.sound;
+      log('som', m.sound.ok ? `dentro: ${m.sound.in.map((a) => a.name).join(', ') || 'nada'}; fora: ${m.sound.out.map((a) => `${a.name} (${a.reason})`).join(', ') || 'nada'}` : 'sem som');
       this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'hidden') {
       this.hidden = m.hidden;
@@ -178,6 +181,7 @@ export class ScreenPublisher extends EventTarget {
     } else if (m.ev === 'candidate') {
       this.#later(m);
     } else if (m.ev === 'state') {
+      log(`enviar ${m.peer.slice(0, 4)}`, `${m.state}${m.afterMs ? ` em ${m.afterMs} ms` : ''}${m.path ? `, ${m.path.local}/${m.path.remote}${m.path.ipv6 ? ' IPv6' : ''}` : ''}`);
       if (m.state === 'connected') this.viewers.set(m.peer, { after: m.afterMs, path: m.path });
       else if (m.state !== 'lost') this.viewers.delete(m.peer);
       this.dispatchEvent(new CustomEvent('stats'));
@@ -236,6 +240,7 @@ export class ScreenPublisher extends EventTarget {
   #set(status, error = '') {
     this.status = status;
     this.error = error;
+    log('transmitir', `${status}${error ? ` (${error})` : ''}${status === 'live' ? `: ${this.source}, ${this.info.w}x${this.info.h}@${this.info.fps}, ${this.info.encoder}${this.info.hardware ? '' : ' (processador)'}` : ''}`);
     this.dispatchEvent(new CustomEvent('status'));
   }
 }

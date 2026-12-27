@@ -1,6 +1,8 @@
 // A câmera. Só vídeo: o microfone nunca é pedido. Cada pessoa que assiste tem uma conexão direta,
 // feita pelo próprio navegador ou aplicativo, separada da transmissão da tela.
 
+import { log } from './log.mjs';
+
 export const CAMERA_QUALITIES = {
   '480p': { width: 854, height: 480, frameRate: 30, kbps: 700 },
   '720p': { width: 1280, height: 720, frameRate: 30, kbps: 1500 },
@@ -50,6 +52,7 @@ export class CameraPublisher extends EventTarget {
     this.quality = quality;
     // Arrancaram o cabo, ou outro programa pegou a câmera.
     stream.getVideoTracks()[0].addEventListener('ended', () => this.stream === stream && this.stop());
+    log('câmera', `ligada em ${quality}`);
     this.#session.setState({ camera: true });
     this.dispatchEvent(new CustomEvent('change'));
   }
@@ -59,6 +62,7 @@ export class CameraPublisher extends EventTarget {
     for (const t of this.stream.getTracks()) t.stop();
     this.stream = null;
     for (const id of [...this.#peers.keys()]) this.#drop(id);
+    log('câmera', 'desligada');
     this.#session.setState({ camera: false });
     this.dispatchEvent(new CustomEvent('change'));
   }
@@ -77,7 +81,7 @@ export class CameraPublisher extends EventTarget {
         this.#drop(msg.from);
       }
     } catch (e) {
-      console.warn('câmera:', e.message);
+      log('câmera', e.message);
     }
   }
 

@@ -51,6 +51,7 @@ export async function openApp(name, { server, args = [], size, env = {} }) {
   const page = listen(await a.firstWindow(), name);
   if (size) await a.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), size);
   page.pid = a.process().pid;
+  page.clipboard = () => a.evaluate(({ clipboard }) => clipboard.readText());
   return page;
 }
 

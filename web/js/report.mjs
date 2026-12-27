@@ -1,5 +1,5 @@
-// Resultado do teste de conexão, para a pessoa colar na conversa. Diz o tipo de rede e os
-// tempos. Não leva endereços, nomes nem o link da sala.
+// O resumo da conexão que vai no começo do log. Diz o tipo de rede e os tempos. Não leva endereços,
+// nomes nem o link da sala.
 
 const NAT = {
   aberta: 'aberta',
@@ -47,7 +47,6 @@ export async function networkReport({ session, publisher, watchers }) {
   const bridge = globalThis.ghostseat;
   const nat = bridge ? await appNat(bridge, session.ice) : await browserNat(session.ice);
   const lines = [
-    `Teste de conexão (${bridge ? `aplicativo, ${bridge.platform}` : 'navegador'})`,
     `Rede: ${NAT[nat.ipv4] ?? nat.ipv4}. IPv6: ${nat.ipv6 ? 'sim' : 'não'}.${nat.cgnat ? ' CGNAT da operadora.' : ''}`,
   ];
   watchers.forEach((w, i) => {
@@ -60,5 +59,5 @@ export async function networkReport({ session, publisher, watchers }) {
     for (const v of publisher.viewers.values()) lines.push(`Enviando ${++i}: conectou em ${((v.after ?? 0) / 1000).toFixed(1)} s, ${kind(v.path)}, ${v.sentKbps ?? 0} kbps, ida e volta ${v.rttMs ?? '?'} ms, perda ${Math.round((v.loss ?? 0) * 100)}%.`);
     if (!publisher.viewers.size) lines.push('Enviando: ninguém conectou.');
   }
-  return lines.join('\n');
+  return lines;
 }

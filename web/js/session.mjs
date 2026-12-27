@@ -2,6 +2,8 @@
 // É o único módulo que sabe falar com o ponto de encontro. Trocar a forma de falar, ou pôr um
 // repassador no meio, muda só aqui.
 
+import { log } from './log.mjs';
+
 export class ServerError extends Error {
   constructor(code, status) {
     super(code);
@@ -163,6 +165,7 @@ export class Session extends EventTarget {
         ws.onclose = closed;
       });
       this.#bellOk = false;
+      if (!signal.aborted) log('sala', `campainha caiu depois de ${Math.round((Date.now() - since) / 1000)} s`);
       failures = Date.now() - since > 60_000 ? 0 : failures + 1;
       await sleep(2000 * 2 ** failures, signal);
     }
@@ -198,6 +201,7 @@ export class Session extends EventTarget {
   #take(r) {
     if (r.boot !== this.#boot) {
       // O servidor reiniciou e refez a sala: a contagem de recados recomeça.
+      log('sala', 'o servidor reiniciou e a sala foi refeita');
       this.#boot = r.boot;
       this.#ack = 0;
     }
@@ -218,10 +222,12 @@ export class Session extends EventTarget {
   #setOnline(on) {
     if (this.online === on) return;
     this.online = on;
+    log('sala', on ? 'voltou a falar com o servidor' : 'sem resposta do servidor');
     this.dispatchEvent(new CustomEvent('online', { detail: on }));
   }
 
   #end(code) {
+    log('sala', `encerrada: ${code}`);
     this.#stop();
     this.dispatchEvent(new CustomEvent('ended', { detail: code }));
   }

@@ -1,6 +1,7 @@
 // Junta as medidas do aplicativo inteiro, decide se é preciso reduzir (governor.mjs) e aplica. Só no
 // aplicativo: numa página do navegador não há como medir.
 import { Governor } from './governor.mjs';
+import { log } from './log.mjs';
 import { capQuality, load } from './settings.mjs';
 
 const bridge = globalThis.ghostseat;
@@ -49,6 +50,7 @@ export class Resources extends EventTarget {
     const sample = { usage: this.usage, system, limits: this.limits, fps: live ? this.#publisher.fps : -1, wantFps: live && !this.#publisher.settling ? this.#publisher.info.fps : 0 };
     if (this.#governor.step(performance.now(), sample, steps)) {
       this.#apply();
+      log('recursos', `nível ${this.#governor.level}${this.cause ? ` por ${this.cause}` : ''}: ${JSON.stringify(this.plan)}; uso ${this.usage.cpu.toFixed(1)}% e ${this.usage.memMB} MB; computador ${system.cpu.toFixed(0)}%`);
       this.dispatchEvent(new CustomEvent('change'));
     }
     this.dispatchEvent(new CustomEvent('usage'));

@@ -1,6 +1,7 @@
 // Configurações: os modos, os limites e a redução automática, com o vídeo sem parar.
 // Uso: node testes/configuracoes.mjs
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, shots, step } from './apoio.mjs';
 
@@ -54,4 +55,21 @@ await run(async () => {
   assert.equal(await ana.evaluate(() => document.documentElement.dataset.efeitos), 'menos', 'os efeitos deveriam ceder primeiro');
   await playing(bia);
   step('com o limite apertado, a imagem diminui sem cair');
+
+  await ana.mouse.move(300, 300);
+  await ana.mouse.move(320, 320);
+  await button(ana, 'Configurações').click();
+  await ana.getByRole('dialog').getByRole('button', { name: 'Copiar log' }).click();
+  await ana.getByText('Log copiado').waitFor({ timeout: 15_000 });
+  const text = await ana.clipboard();
+  assert.match(text, /^Log do Ghostseat \(aplicativo/);
+  for (const part of [/Rede: /, /transmitir: live/, /enviar \S+: connected/, /recursos: nível/, /motor: .*capturando/, /Enviando 1: conectou/]) assert.match(text, part);
+  const code = /\/s\/(\S+)/.exec(link)[1];
+  for (const secret of ['Ana', 'Bia', code, 'localhost']) assert.ok(!text.includes(secret), `o log mostra "${secret}"`);
+  assert.doesNotMatch(text, /\b\d+\.\d+\.\d+\.\d+\b/, 'o log mostra um endereço');
+  writeFileSync(join(shots, 'log.txt'), text);
+  await bia.mouse.move(300, 300);
+  await bia.mouse.move(320, 320);
+  await button(bia, 'Copiar log').click();
+  step('copiar o log, sem nada pessoal, no aplicativo e na página');
 }, server);

@@ -1,6 +1,7 @@
 // A tela de configurações, só no aplicativo. Ninguém precisa abrir para usar.
 import { BRAND } from '../brand.mjs';
 import { effect, load, MINIMUM, MODES, modeOf, save } from '../settings.mjs';
+import { copyLogButton } from './copylog.mjs';
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 
@@ -93,6 +94,8 @@ export function openSettings({ onChange, onUsage, now }) {
     modes,
     advanced,
     h('div.acoes', {}, h('button.botao', { type: 'button', onclick: () => change(MODES.auto.limits) }, icon('rotate-ccw', 16), 'Restaurar padrão')),
+    h('h3', {}, 'Se algo deu errado'),
+    h('div.ajuda', {}, h('p.sub', {}, 'Copie o log e mande para quem vai ajudar. Ele não leva nomes, senha, link da sala nem endereços, e nada é enviado sozinho.'), copyLogButton()),
     h('h3', {}, 'Sobre'),
     h('p.sub', {}, `${BRAND.name} ${bridge.version}. Programa livre, sob a licença AGPL-3.0, com partes do Openlive. `,
       h('button.linkado', { type: 'button', onclick: () => bridge.openRepo() }, 'Código e créditos')),

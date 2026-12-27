@@ -1,5 +1,6 @@
 // Ligar a câmera: a pessoa se vê antes, escolhe qual câmera, e só então confirma.
 import { CAMERA_QUALITIES, listCameras, openCamera } from '../camera.mjs';
+import { log } from '../log.mjs';
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 
@@ -56,6 +57,7 @@ export function askCamera() {
         which.value = current;
         which.hidden = list.length < 2;
       } catch (e) {
+        log('câmera', `não abriu: ${e.name}`);
         if (mine === turn) note.textContent = REASONS[e.name] ?? 'Não foi possível abrir a câmera.';
       }
     }

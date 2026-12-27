@@ -38,7 +38,7 @@ let link = null;
 let linkReady = false;
 let live = false;
 let asked = false;
-const engine = new Engine((m) => win?.webContents.send('engine', m), packed ? [join(process.resourcesPath, 'motor')] : [join(here, '..', 'motor', 'bin')], app.getPath('userData'));
+const engine = new Engine((m) => win?.webContents.send('engine', m), (line) => win?.webContents.send('log', line), packed ? [join(process.resourcesPath, 'motor')] : [join(here, '..', 'motor', 'bin')], app.getPath('userData'));
 
 /** ghostseat://entrar?sala=<link>&nome=<nome> */
 function openLink(raw) {
@@ -121,6 +121,8 @@ async function serve(request) {
     return new Response('', { status: 404 });
   }
 }
+
+app.on('child-process-gone', (_e, d) => win?.webContents.send('log', `processo ${d.type} caiu: ${d.reason} (${d.exitCode})`));
 
 function createWindow() {
   win = new BrowserWindow({

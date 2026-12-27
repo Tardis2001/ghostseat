@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('ghostseat', {
   protect: (on) => ipcRenderer.send('protect', !!on),
   watchUsage: (on) => ipcRenderer.send('usage', !!on),
   onUsage: (fn) => listen('usage', fn),
+  onLog: (fn) => listen('log', fn),
   openRepo: () => ipcRenderer.invoke('repo'),
   setLive: (on) => ipcRenderer.send('live', !!on),
   onClosing: (fn) => listen('closing', fn),

@@ -1,4 +1,5 @@
 import { BRAND } from './brand.mjs';
+import { hide, log } from './log.mjs';
 import { Session } from './session.mjs';
 import { errorText } from './ui/text.mjs';
 import { confirm, store, toast } from './ui/dom.mjs';
@@ -42,10 +43,12 @@ const api = {
   setLive: (on) => bridge?.setLive(on),
   parseLink,
   async create(name, password) {
+    hide(name, password);
     store.set('nome', name);
     enter(await Session.create(here, { name, password, client }), here);
   },
   async join(target, name, password) {
+    hide(name, password);
     store.set('nome', name);
     enter(await Session.join(target.base, { room: target.room, name, password, client }), target.base);
   },
@@ -61,6 +64,7 @@ const api = {
 
 function enter(s) {
   session = s;
+  log('sala', `entrou, ${s.members.length} na sala`);
   if (!bridge) history.replaceState(null, '', `/s/${s.room}`);
   s.addEventListener('ended', ({ detail }) => {
     session = null;
@@ -79,6 +83,7 @@ addEventListener('pagehide', () => session?.leave());
 addEventListener('pageshow', (e) => e.persisted && location.reload());
 
 if (bridge) {
+  bridge.onLog((line) => log('motor', line));
   bridge.onClosing(async () => {
     if (await confirm({ title: `Fechar o ${BRAND.name}?`, text: 'Você está transmitindo. Quem assiste vai parar de ver.', yes: 'Fechar' })) bridge.close();
   });

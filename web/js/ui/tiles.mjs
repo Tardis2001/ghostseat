@@ -1,5 +1,7 @@
 // Os quadros da sala: uma pessoa, a transmissão de alguém, ou a minha.
+import { log } from '../log.mjs';
 import { Watcher } from '../watcher.mjs';
+import { copyLogButton } from './copylog.mjs';
 import { fill, h, store } from './dom.mjs';
 import { icon, setIcon } from './icons.mjs';
 
@@ -80,7 +82,7 @@ export class PersonTile extends Tile {
     this.watcher = new Watcher(this.session, this.member.id, { media: 'camera', audio: false });
     this.video.srcObject = this.watcher.stream;
     this.watcher.addEventListener('status', () => this.watcher && this.el.classList.toggle('vivo', this.watcher.status === 'live'));
-    this.watcher.start().catch((e) => console.warn('câmera:', e));
+    this.watcher.start().catch((e) => log('câmera', e.message));
     this.video.play().catch(() => {});
   }
 
@@ -224,7 +226,7 @@ export class StreamTile extends Tile {
     });
     this.timer = setInterval(() => this.measure(), 1000);
     this.render();
-    this.watcher.start().catch((e) => console.warn('assistir:', e));
+    this.watcher.start().catch((e) => log('assistir', e.message));
   }
 
   render() {
@@ -237,7 +239,7 @@ export class StreamTile extends Tile {
       lost: () => [h('div.giro'), h('strong', { role: 'status' }, 'A conexão caiu. Voltando…')],
       slow: () => [h('strong', { role: 'alert' }, w.reason === 'rede'
         ? `A rede de ${this.member.name} ou a sua não permitiu a conexão direta.`
-        : `${this.member.name} não respondeu.`), h('span', {}, w.reason === 'rede' ? 'Se um de vocês usa VPN, desligue e tente de novo.' : 'Pode estar sem internet.'), retry],
+        : `${this.member.name} não respondeu.`), h('span', {}, w.reason === 'rede' ? 'Se um de vocês usa VPN, desligue e tente de novo.' : 'Pode estar sem internet.'), h('div.par', {}, retry, copyLogButton())],
       live: () => (this.blocked ? [h('button.botao.principal', { type: 'button', onclick: () => (this.setVolume(this.level, false), this.render()) }, icon('volume-2', 18), 'Ligar o som')] : []),
       closed: () => [],
     }[w.status];

@@ -15,10 +15,12 @@ export class Engine {
   #env;
   #cache;
   #turn = null;
+  #log;
 
-  /** `emit` recebe cada aviso do motor. `cache` é uma pasta para guardar o que acelera a abertura. */
-  constructor(emit, dirs, cache) {
+  /** `emit` recebe cada aviso do motor, e `log` cada linha do registro dele. `cache` é uma pasta para guardar o que acelera a abertura. */
+  constructor(emit, log, dirs, cache) {
     this.#emit = emit;
+    this.#log = log;
     this.#cache = cache;
     const file = `ghostseat-motor${process.platform === 'win32' ? '.exe' : ''}`;
     this.#path = dirs.map((d) => join(d, file)).find(existsSync);
@@ -56,19 +58,25 @@ export class Engine {
   }
 
   #open(env) {
-    const child = (this.#child = spawn(this.#path, [], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true, env }));
+    const child = (this.#child = spawn(this.#path, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env }));
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('o motor não respondeu')), 10_000);
       const gone = (why) => {
         clearTimeout(timer);
         reject(new Error(why));
         if (this.#child !== child) return;
+        this.#log(why);
         this.#child = this.#ready = null;
         this.#emit({ ev: 'exit' });
       };
       child.on('error', (e) => gone(e.message));
       child.on('exit', (code, signal) => gone(`o motor fechou (${signal ?? code})`));
       child.stdin.on('error', () => {});
+      createInterface({ input: child.stderr }).on('line', (line) => {
+        if (process.env.GHOSTSEAT_DEPURAR) console.error(line);
+        // A hora do computador não interessa: a tela põe o tempo dela.
+        this.#log(line.replace(/^time=\S+ /, '').replace(/^level=INFO msg=/, ''));
+      });
       createInterface({ input: child.stdout }).on('line', (line) => {
         let m;
         try {
