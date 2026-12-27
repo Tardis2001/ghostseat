@@ -1,9 +1,10 @@
-import { app, BrowserWindow, ipcMain, Menu, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, protocol, screen, session, shell } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Engine } from './engine.mjs';
+import { readUsage } from './usage.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packed = app.isPackaged;
@@ -109,6 +110,7 @@ function createWindow() {
   win.on('closed', () => {
     win = null;
     live = false;
+    watchUsage(false);
     linkReady = false;
   });
   // As telas nunca saem do aplicativo. Um link para fora abre no navegador.
@@ -132,11 +134,48 @@ function createWindow() {
   win.loadURL(`${ORIGIN}/`);
 }
 
+/** As janelas e telas para escolher, no Windows. No Linux quem mostra a lista é o sistema. */
+async function listSources() {
+  const mine = win?.getMediaSourceId();
+  const found = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: true });
+  const displays = screen.getAllDisplays();
+  return found
+    .filter((s) => s.id !== mine && s.name)
+    .map((s) => {
+      const [kind, handle] = s.id.split(':');
+      const display = kind === 'screen' && displays.find((d) => String(d.id) === s.display_id);
+      const r = display && (screen.dipToScreenRect?.(null, display.bounds) ?? display.bounds);
+      return {
+        id: s.id,
+        kind,
+        name: kind === 'screen' && displays.length > 1 ? `Tela ${displays.indexOf(display) + 1}` : kind === 'screen' ? 'Tela' : s.name,
+        window: kind === 'window' ? Number(handle) : 0,
+        monitor: r ? { X: r.x, Y: r.y, W: r.width, H: r.height } : null,
+        image: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
+        icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.resize({ width: 24 }).toDataURL() : '',
+      };
+    });
+}
+
+/** Mede o gasto do aplicativo a cada 2 segundos, só enquanto alguém está numa sala ou olhando. */
+let meter = 0;
+function watchUsage(on) {
+  clearInterval(meter);
+  meter = 0;
+  if (on) meter = setInterval(() => win?.webContents.send('usage', readUsage(app.getAppMetrics())), 2000);
+}
+
 const ours = (e) => e.senderFrame?.url.startsWith(`${ORIGIN}/`);
 ipcMain.on('config', (e) => (e.returnValue = config));
 ipcMain.handle('engine:start', (e) => (ours(e) ? engine.start() : Promise.reject(new Error('origem'))));
 ipcMain.on('engine:send', (e, m) => ours(e) && engine.send(m));
 ipcMain.on('engine:stop', (e) => ours(e) && engine.stop());
+ipcMain.handle('sources', (e) => (ours(e) && process.platform === 'win32' ? listSources() : []));
+ipcMain.on('usage', (e, on) => ours(e) && watchUsage(on === true));
+// Transmitindo a tela inteira no Windows, a janela do aplicativo sai da captura: a prévia não vira um
+// espelho dentro do outro. No Linux o motor pede isso ao KDE.
+ipcMain.on('protect', (e, on) => ours(e) && process.platform === 'win32' && win?.setContentProtection(on === true));
+ipcMain.handle('repo', (e) => ours(e) && shell.openExternal(BRAND.repo));
 ipcMain.on('live', (e, on) => ours(e) && (live = on === true));
 ipcMain.on('close', (e) => ours(e) && win?.destroy());
 ipcMain.on('link:ready', (e) => {

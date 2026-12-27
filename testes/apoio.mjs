@@ -85,17 +85,13 @@ export async function joinRoom(page, name, link) {
   await button(page, 'Copiar link').waitFor();
 }
 
-/** Transmite do jeito que uma pessoa faz: no Linux escolhe na janela, no Windows manda o vídeo de teste. */
+/** Transmite do jeito que uma pessoa faz. */
 export async function share(page, { source = 'Tela inteira', quality = '720p' } = {}) {
   await button(page, 'Transmitir').click();
   const box = page.getByRole('dialog');
-  if (process.platform === 'linux') {
-    await box.getByText(source, { exact: true }).click();
-    await box.getByText(quality, { exact: true }).click();
-    await box.getByRole('button', { name: 'Transmitir' }).click();
-  } else {
-    await box.getByRole('button', { name: 'Mandar o vídeo de teste' }).click();
-  }
+  await box.getByText(source, { exact: true }).click();
+  await box.getByText(quality, { exact: true }).click();
+  await box.getByRole('button', { name: 'Transmitir' }).click();
   await button(page, 'Parar de transmitir').waitFor({ timeout: 20_000 });
 }
 

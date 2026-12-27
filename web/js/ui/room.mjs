@@ -3,13 +3,15 @@ import { BRAND } from '../brand.mjs';
 import { CameraPublisher } from '../camera.mjs';
 import { ScreenPublisher } from '../engine.mjs';
 import { networkReport } from '../report.mjs';
+import { Resources } from '../resources.mjs';
 import { confirm, dialog, fill, h, store, toast } from './dom.mjs';
 import { downloadLink } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
+import { openSettings } from './settings.mjs';
 import { askShare } from './share.mjs';
 import { errorText } from './text.mjs';
-import { MineTile, PersonTile, StreamTile } from './tiles.mjs';
+import { MineTile, PersonTile, quality, StreamTile } from './tiles.mjs';
 import { askCamera } from './webcam.mjs';
 
 const IDLE_MS = 2600;
@@ -21,6 +23,7 @@ export function roomView(api, session, leave) {
   const publisher = ScreenPublisher.available ? new ScreenPublisher(session) : null;
   const camera = new CameraPublisher(session);
   const tiles = new Map();
+  const resources = publisher && new Resources({ publisher, camera, watching: () => [...tiles.keys()].some((k) => k.endsWith(':tela')) });
   let focus = null;
   /** A pessoa já escolheu como ver: não muda sozinho. */
   let chosen = false;
@@ -47,8 +50,10 @@ export function roomView(api, session, leave) {
   const back = control('layout-grid', 'Ver todos', () => pick(null), '.menor');
   const full = control('maximize', 'Tela cheia', toggleFull, '.menor');
   const test = control('gauge', 'Copiar resultado do teste', onTest, '.menor');
+  const gear = control('settings', 'Configurações', onSettings, '.menor');
+  gear.hidden = !api.isApp;
   const status = h('button.botao.simples', { type: 'button', hidden: true, 'aria-label': 'Detalhes da sua transmissão', onclick: () => showPanel(panel.hidden) });
-  const bar = h('footer.barra', {}, h('div.lado', {}, status), share, cam, copy, exit, h('div.lado.fim', {}, test, peopleButton, back, full));
+  const bar = h('footer.barra', {}, h('div.lado', {}, status), share, cam, copy, exit, h('div.lado.fim', {}, test, gear, peopleButton, back, full));
   const panel = h('aside.painel', { hidden: true });
   const el = h('div.sala', {}, stage, empty, panel, bar, offline);
 
@@ -146,7 +151,7 @@ export function roomView(api, session, leave) {
       tile.el.classList.toggle('mini', mini || box.w < 170);
       const hide = mini && !showStrip;
       tile.el.style.visibility = hide ? 'hidden' : '';
-      if (tile instanceof StreamTile) tile.watcher?.setView(hide || document.hidden ? 'nada' : box.h < SMALL || api.lightWatching?.() ? 'mini' : 'grande');
+      if (tile instanceof StreamTile) tile.watcher?.setView(hide || document.hidden ? 'nada' : box.h < SMALL || resources?.light ? 'mini' : 'grande');
       tile.el.style.zIndex = tile === big ? 1 : 2;
       moveTo(tile.el, box, { animate });
       if (tile.fresh) enter(tile.el);
@@ -208,6 +213,19 @@ export function roomView(api, session, leave) {
     if (ok) session.remove(member.id).catch((e) => toast(errorText(e)));
   }
 
+  function onSettings() {
+    if (document.querySelector('dialog[open]')) return;
+    openSettings({
+      onChange: (limits) => resources.setLimits(limits),
+      onUsage: (fn) => {
+        const tell = () => fn(resources.usage);
+        resources.addEventListener('usage', tell);
+        return () => resources.removeEventListener('usage', tell);
+      },
+      now: () => ({ uploadKbps: [...(publisher?.viewers.values() ?? [])].reduce((n, v) => n + (v.sentKbps ?? 0), 0) }),
+    });
+  }
+
   async function onCamera() {
     if (camera.on) return camera.stop();
     if (document.querySelector('dialog[open]')) return;
@@ -232,7 +250,8 @@ export function roomView(api, session, leave) {
       return;
     }
     if (document.querySelector('dialog[open]')) return;
-    const choice = await askShare({ capture: publisher.canCapture });
+    const bridge = globalThis.ghostseat;
+    const choice = await askShare({ ownPicker: bridge.ownPicker, sources: bridge.sources, limits: resources.limits, best: publisher.best() });
     if (choice) publisher.start(choice);
   }
 
@@ -294,7 +313,9 @@ export function roomView(api, session, leave) {
       if (!info.hardware) line('gauge', true, 'O processador está fazendo o vídeo, porque a placa de vídeo não ajudou. Um jogo pode ficar mais lento.');
       const tight = kbps > 0 && kbps < info.kbps * 0.7;
       // Se a internet aperta, a câmera cede antes da tela.
-      camera.reduce(tight);
+      camera.reduce(tight || !resources.plan.camera);
+      const why = { processador: 'O processador está no limite', placa: 'A placa de vídeo está no limite', memoria: 'A memória está no limite' }[resources.cause];
+      if (why && quality(info) !== quality(publisher.first)) line('gauge', true, `${why}. A imagem ficou em ${quality(info)} até sobrar folga.`);
       if (tight) line('wifi-off', true, 'A internet está apertada para tanta gente. A imagem ficou mais simples até folgar.');
       if (info.audio && publisher.source !== 'test' && sound) {
         const calls = sound.out.filter((a) => a.reason === 'navegador-em-chamada');
@@ -318,6 +339,7 @@ export function roomView(api, session, leave) {
     warned = warnings;
     if (s === 'error') toast(errorText(publisher.error));
     api.setLive?.(s === 'live');
+    if (s === 'live' && onPublisher.last !== 'live') resources.starting();
     if (s !== onPublisher.last) sync();
     else tiles.get('minha')?.update(publisher);
     onPublisher.last = s;
@@ -342,6 +364,11 @@ export function roomView(api, session, leave) {
   session.addEventListener('online', ({ detail }) => (offline.hidden = detail));
   publisher?.addEventListener('status', onPublisher);
   publisher?.addEventListener('stats', onPublisher);
+  resources?.addEventListener('change', () => {
+    camera.reduce(!resources.plan.camera);
+    arrange({ animate: false });
+    if (publisher.status === 'live') onPublisher();
+  });
   sync();
 
   return {
@@ -349,6 +376,7 @@ export function roomView(api, session, leave) {
     destroy() {
       clearTimeout(idle);
       resize.disconnect();
+      resources?.close();
       document.removeEventListener('fullscreenchange', onFullChange);
       if (document.fullscreenElement) document.exitFullscreen();
       document.removeEventListener('visibilitychange', onVisible);

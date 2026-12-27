@@ -1,6 +1,8 @@
 import { BRAND, DOWNLOADS } from '../brand.mjs';
 import { look } from '../session.mjs';
 import { h, store } from './dom.mjs';
+import { icon } from './icons.mjs';
+import { openSettings } from './settings.mjs';
 import { errorText } from './text.mjs';
 
 const field = (label, props) => {
@@ -71,6 +73,12 @@ export function homeView(api, { message = '' } = {}) {
   } }, 'Criar com senha');
 
   const el = h('main.inicio', {},
+    api.isApp && h('button.redondo.canto', { type: 'button', 'aria-label': 'Configurações', title: 'Configurações', onclick: () => {
+      if (document.querySelector('dialog[open]')) return;
+      const bridge = globalThis.ghostseat;
+      bridge.watchUsage(true);
+      openSettings({ onUsage: (fn) => bridge.onUsage(({ app }) => fn(app)) }).addEventListener('close', () => bridge.watchUsage(false));
+    } }, icon('settings', 20)),
     h('div.cartao', {},
       h('h1', {}, BRAND.name),
       h('p.sub', {}, api.isApp ? 'Transmita a sua tela direto para os seus amigos.' : 'Assista à tela dos seus amigos, sem instalar nada.'),

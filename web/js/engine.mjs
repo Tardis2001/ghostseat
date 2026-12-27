@@ -1,6 +1,8 @@
 // Transmitir a tela: liga a sala ao motor, que roda ao lado do aplicativo (app/engine.mjs).
 // No navegador não existe motor, e `available` é falso.
 
+import { capQuality, load } from './settings.mjs';
+import { store } from './ui/dom.mjs';
 import { Watcher } from './watcher.mjs';
 
 const bridge = globalThis.ghostseat;
@@ -30,28 +32,73 @@ export class ScreenPublisher extends EventTarget {
     this.kbps = 0;
     this.preview = null;
     this.previewSafe = false;
-    /** Este sistema já sabe capturar a tela? */
-    this.canCapture = bridge.canCapture;
+    /** A escolhida pela pessoa. A que está no ar pode ser menor (`info`), se faltar recurso. */
+    this.quality = '';
+    this.fps = -1;
+    this.usage = null;
+    this.settling = false;
     /** Quem está assistindo agora: id -> números do envio. */
     this.viewers = new Map();
   }
 
   /** A lista de janelas do sistema está aberta. */
   get picking() {
-    return this.source !== 'test' && this.canCapture;
+    return this.source !== 'test' && !bridge.ownPicker;
   }
 
-  async start({ source, quality, audio }) {
+  /**
+   * O teste rápido deste computador: a maior qualidade que ele sustenta. Roda uma vez por versão, sem
+   * mostrar nada, e o resultado fica guardado.
+   */
+  async best() {
+    const saved = store.get('teste');
+    if (saved?.version === bridge.version) return saved.best;
+    if (this.status !== 'idle' && this.status !== 'error') return null;
+    await bridge.engine.start();
+    const result = await new Promise((resolve) => {
+      const off = bridge.engine.listen((m) => (m.ev === 'bench' || m.ev === 'exit') && (clearTimeout(timer), off(), resolve(m)));
+      const timer = setTimeout(() => (off(), resolve({})), 20_000);
+      bridge.engine.send({ op: 'bench' });
+    });
+    if (this.status === 'idle' || this.status === 'error') bridge.engine.stop();
+    if (result.best) store.set('teste', { version: bridge.version, best: result.best });
+    return result.best ?? null;
+  }
+
+  async start({ source, quality, audio, window, monitor, title }) {
     if (this.status === 'live' || this.status === 'starting') return;
     this.source = source;
+    const limits = load();
+    this.quality = quality ?? '';
+    if (source === 'screen') bridge.protect(true);
     this.#set('starting');
     this.#off = bridge.engine.listen((m) => this.#onEngine(m));
     try {
       await bridge.engine.start();
-      if (this.status === 'starting') bridge.engine.send({ op: 'start', source, quality, audio, ice: this.#session.ice });
+      if (this.status === 'starting') {
+        bridge.engine.send({
+          op: 'start', source, audio, window, monitor, title, ice: this.#session.ice,
+          quality: source === 'test' ? undefined : capQuality(quality, limits.maxSend),
+          software: !limits.gpu, cores: limits.cores, upload: Math.round(limits.uploadMbps * 1000),
+        });
+      }
     } catch {
       this.#finish('motor');
     }
+  }
+
+  /** Muda a qualidade ou o limite de envio sem reconectar ninguém. */
+  tune({ quality, upload }) {
+    if (this.status !== 'live' || this.source === 'test') return;
+    this.#settle();
+    bridge.engine.send({ op: 'tune', quality, upload });
+  }
+
+  /** Logo depois de começar ou de trocar, os quadros por segundo ainda não dizem nada. */
+  #settle() {
+    this.settling = true;
+    clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(() => (this.settling = false), 5000);
   }
 
   /** Mostra a própria transmissão, sem som. É o mesmo vídeo que os outros recebem, sem sair do PC. */
@@ -110,11 +157,16 @@ export class ScreenPublisher extends EventTarget {
       if (m.ev === 'answer') this.preview?.receive({ from: ME, type: 'answer', media: 'screen', call: m.call, data: { sdp: m.sdp } });
       else if (m.ev === 'candidate') this.preview?.receive({ from: ME, type: 'candidates', media: 'screen', call: m.call, data: [m.candidate] });
     } else if (m.ev === 'started') {
-      this.info = m.info;
+      this.info = this.first = m.info;
       this.previewSafe = m.preview === true;
+      this.#settle();
       this.label = m.label ?? '';
       this.#set('live');
-      this.#session.setState({ screen: { w: m.info.w, h: m.info.h, fps: m.info.fps, audio: m.info.audio, kind: this.source } });
+      this.#tell();
+    } else if (m.ev === 'changed') {
+      this.info = m.info;
+      this.#tell();
+      this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'sound') {
       this.sound = m.sound;
       this.dispatchEvent(new CustomEvent('stats'));
@@ -131,7 +183,9 @@ export class ScreenPublisher extends EventTarget {
       this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'stats') {
       this.kbps = m.kbps ?? 0;
-      for (const p of m.peers) if (this.viewers.has(p.peer)) this.viewers.set(p.peer, { ...this.viewers.get(p.peer), ...p });
+      this.fps = m.fps ?? -1;
+      this.usage = m.usage;
+      for (const p of m.peers ?? []) if (this.viewers.has(p.peer)) this.viewers.set(p.peer, { ...this.viewers.get(p.peer), ...p });
       this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'stopped') {
       this.#finish(m.error ?? '');
@@ -141,6 +195,11 @@ export class ScreenPublisher extends EventTarget {
     } else if (m.ev === 'exit') {
       this.#finish('motor');
     }
+  }
+
+  #tell() {
+    const { w, h, fps, audio } = this.info;
+    this.#session.setState({ screen: { w, h, fps, audio, kind: this.source } });
   }
 
   /** Junta os endereços que saem quase juntos num recado só. */
@@ -165,6 +224,10 @@ export class ScreenPublisher extends EventTarget {
     this.hidden = false;
     this.allowCalls = false;
     this.kbps = 0;
+    this.fps = -1;
+    this.usage = null;
+    clearTimeout(this.settleTimer);
+    bridge.protect(false);
     bridge.engine.stop();
     this.#session.setState({ screen: null });
     this.#set(error ? 'error' : 'idle', error);

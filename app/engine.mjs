@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-const OPS = new Set(['start', 'stop', 'nat', 'offer', 'candidate', 'drop', 'calls']);
+const OPS = new Set(['start', 'stop', 'nat', 'offer', 'candidate', 'drop', 'calls', 'tune', 'bench']);
 
 export class Engine {
   #child = null;
@@ -45,7 +45,7 @@ export class Engine {
         }
         if (m.ev === 'ready') {
           clearTimeout(timer);
-          resolve();
+          resolve({ screen: m.screen === true });
         } else if (this.#child === child) this.#emit(m);
       });
     });

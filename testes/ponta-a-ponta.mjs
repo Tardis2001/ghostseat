@@ -43,7 +43,7 @@ await run(async () => {
   if (process.platform === 'linux') {
     // As barras de teste têm as sete cores. Uma troca de canais já passou despercebida uma vez.
     const seen = await web.evaluate(() => {
-      const v = document.querySelector('.quadro video');
+      const v = document.querySelector('.quadro.tela video');
       const c = new OffscreenCanvas(v.videoWidth, v.videoHeight).getContext('2d');
       c.drawImage(v, 0, 0);
       const names = new Set();
@@ -63,7 +63,7 @@ await run(async () => {
   await Promise.all([playing(ana), playing(web, 2)]);
   step('dois transmitem ao mesmo tempo e se assistem');
   await web.waitForTimeout(3500);
-  for (const [n, p] of Object.entries({ ana, jonas, web })) console.log(`  ${n}:`, await p.evaluate(() => [...document.querySelectorAll('.quadro video')].map((v) => `${v.videoWidth}x${v.videoHeight}`).join(' ')));
+  for (const [n, p] of Object.entries({ ana, jonas, web })) console.log(`  ${n}:`, await p.evaluate(() => [...document.querySelectorAll('.quadro video')].filter((v) => v.videoWidth).map((v) => `${v.videoWidth}x${v.videoHeight}`).join(' ')));
   await web.screenshot({ path: join(shots, 'navegador-2.png') });
   await ana.screenshot({ path: join(shots, 'aplicativo.png') });
 
@@ -106,9 +106,9 @@ await run(async () => {
 
   if (own) {
     await own.kill();
-    const before = await web.evaluate(() => document.querySelector('.quadro video').currentTime);
+    const before = await web.evaluate(() => document.querySelector('.quadro.tela video').currentTime);
     await web.waitForTimeout(3000);
-    assert.ok((await web.evaluate(() => document.querySelector('.quadro video').currentTime)) > before + 2, 'o vídeo parou com o servidor');
+    assert.ok((await web.evaluate(() => document.querySelector('.quadro.tela video').currentTime)) > before + 2, 'o vídeo parou com o servidor');
     await own.start();
     const t0 = Date.now();
     const caio = await openBrowser('caio');

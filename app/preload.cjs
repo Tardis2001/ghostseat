@@ -13,8 +13,13 @@ contextBridge.exposeInMainWorld('ghostseat', {
   server,
   platform,
   version,
-  // Por enquanto só no Linux. O Windows chega na etapa 3.
-  canCapture: platform === 'linux',
+  /** No Linux a lista de janelas é do sistema. No Windows é nossa. */
+  ownPicker: platform === 'win32',
+  sources: () => ipcRenderer.invoke('sources'),
+  protect: (on) => ipcRenderer.send('protect', !!on),
+  watchUsage: (on) => ipcRenderer.send('usage', !!on),
+  onUsage: (fn) => listen('usage', fn),
+  openRepo: () => ipcRenderer.invoke('repo'),
   setLive: (on) => ipcRenderer.send('live', !!on),
   onClosing: (fn) => listen('closing', fn),
   close: () => ipcRenderer.send('close'),
