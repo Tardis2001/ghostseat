@@ -111,7 +111,8 @@ export async function run(test, ...servers) {
     console.error('\nFalhou:', e.message);
     process.exitCode = 1;
   }
-  for (const c of closers.reverse()) await c().catch(() => {});
+  // Um aplicativo que já fechou não responde: não espera para sempre.
+  for (const c of closers.reverse()) await Promise.race([c().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
   for (const s of servers) s.child?.kill();
   try {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });

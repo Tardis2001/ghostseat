@@ -209,6 +209,12 @@ export class StreamTile extends Tile {
     nameRemove(this.remove, member);
     fill(this.marks, [quality(member.screen), !!owner], () => [h('span.medida', {}, quality(member.screen)), h('span.selo', {}, 'Transmitindo'), owner && this.remove]);
     this.volume.hidden = !member.screen?.audio;
+    this.gone();
+  }
+
+  /** Apagado quando a pessoa caiu. Com o vídeo ainda chegando, só o ponto de encontro a perdeu de vista. */
+  gone() {
+    this.el.classList.toggle('ausente', !!this.member.away && this.watcher?.status !== 'live');
   }
 
   setVolume(level, muted) {
@@ -245,6 +251,7 @@ export class StreamTile extends Tile {
     const w = this.watcher;
     if (!w) return;
     this.el.classList.toggle('vivo', w.status === 'live' || w.status === 'lost');
+    this.gone();
     const retry = h('button.botao', { type: 'button', onclick: () => w.start() }, 'Tentar de novo');
     const content = {
       connecting: () => [h('div.giro'), h('span', { role: 'status' }, 'Conectando…')],

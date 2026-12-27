@@ -145,9 +145,11 @@ await run(async () => {
   // O sistema mandou fechar: transmitindo ou não, fecha sem perguntar, e some da sala logo.
   const t1 = Date.now();
   process.kill(ana.pid, 'SIGTERM');
-  await bia.waitForFunction(() => document.querySelectorAll('.quadro').length === 1 || document.querySelector('.quadro.ausente'), null, { timeout: 12_000 });
+  // No Windows isto mata na hora, como uma queda: a pessoa aparece apagada em segundos.
+  await bia.waitForFunction(() => document.querySelectorAll('.quadro').length === 1 || document.querySelector('.quadro.ausente'), null, { timeout: 15_000 });
   for (let i = 0; i < 40 && alive(ana.pid); i++) await bia.waitForTimeout(250);
   assert.equal(alive(ana.pid), false, 'o aplicativo ficou aberto');
-  step(`fechar pelo sistema não pergunta, e a sala percebe (${((Date.now() - t1) / 1000).toFixed(1)} s)`);
+  step(`fechar por fora não pergunta, e a sala percebe (${((Date.now() - t1) / 1000).toFixed(1)} s)`);
 }, server);
 pad?.kill();
+process.exit();
