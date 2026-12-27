@@ -35,10 +35,14 @@ await run(async () => {
   await ana.waitForTimeout(600);
   await still(ana, 'Settings');
   // Opening and closing Advanced changes the height, because the person asked: smoothly, not at once.
-  await ana.evaluate(() => (window.sizes = []));
-  await ana.getByRole('dialog').getByText('Avançado', { exact: true }).click();
-  await ana.waitForTimeout(500);
-  const steps = await ana.evaluate(() => window.sizes.length);
+  // It is measured on Advanced itself: the dialog may be at its maximum height before and after.
+  const steps = await ana.evaluate(async () => {
+    const d = document.querySelector('.advanced');
+    const seen = new Set();
+    d.querySelector('summary').click();
+    for (const end = performance.now() + 500; performance.now() < end; await new Promise(requestAnimationFrame)) seen.add(Math.round(d.offsetHeight));
+    return seen.size;
+  });
   assert.ok(steps >= 4, `closed all at once: ${steps}`);
   await ana.keyboard.press('Escape');
   await ana.waitForTimeout(350);
