@@ -4,7 +4,8 @@ Transmissão de tela direta entre amigos: o vídeo sai do seu PC e vai direto pa
 assiste, sem passar por um servidor de vídeo.
 
 **Este é um projeto pessoal, para uso entre amigos.** Está em construção: hoje o que existe é a
-base da conexão. Acompanhe o andamento em [docs/plano.md](docs/plano.md).
+base da conexão. Acompanhe o andamento em [docs/plano.md](docs/plano.md) e o que já foi medido em
+[docs/verificacoes.md](docs/verificacoes.md).
 
 ## O que é
 
@@ -18,8 +19,36 @@ base da conexão. Acompanhe o andamento em [docs/plano.md](docs/plano.md).
 
 ```sh
 npm start        # ponto de encontro em http://localhost:7800
-npm test         # testes
+npm test         # testes do ponto de encontro
 ```
+
+Para o aplicativo, é preciso também o [Go](https://go.dev) 1.26 ou mais novo:
+
+```sh
+cd motor && CGO_ENABLED=0 go build -o bin/ghostseat-motor ./cmd/motor
+cd ../app && npm install && npm start
+```
+
+O aplicativo usa o ponto de encontro do seu próprio PC. Para usar outro, defina
+`GHOSTSEAT_SERVIDOR=https://endereco`.
+
+O teste de ponta a ponta abre dois aplicativos e um navegador, sem janela e sem som:
+
+```sh
+cd testes && npm install && node ponta-a-ponta.mjs
+```
+
+## Como gerar os instaladores
+
+O GitHub gera os dois quando uma versão é marcada:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+O endereço do ponto de encontro que vai dentro do aplicativo fica no segredo `GHOSTSEAT_SERVIDOR`
+do repositório. Para gerar no seu PC, crie `app/servidor.json` com `{ "url": "https://endereco" }`,
+rode `node scripts/licencas-motor.mjs` e depois `npm run instalador` dentro de `app/`.
 
 ## Como publicar o ponto de encontro
 
