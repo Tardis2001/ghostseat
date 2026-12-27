@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/go-gst/go-gst/pkg/gst"
@@ -189,6 +190,10 @@ func (d *desktop) open(p path, fps int) (string, func(), error) {
 	size := ""
 	if d.kind == SourceScreen {
 		size = fmt.Sprintf(",width=%d,height=%d", d.w, d.h)
+	}
+	if strings.Contains(d.pattern, "://") {
+		// Um vídeo de verdade, para ver falhas que uma imagem de teste esconde.
+		return fmt.Sprintf("uridecodebin uri=%s caps=video/x-raw ! clocksync ! videorate ! videoconvertscale ! video/x-raw,format=BGRx,framerate=%d/1,width=%d,height=%d", d.pattern, fps, d.w, d.h), func() {}, nil
 	}
 	if d.pattern != "" {
 		return fmt.Sprintf("videotestsrc is-live=true pattern=%s horizontal-speed=6 ! video/x-raw,format=BGRx,framerate=%d/1,width=%d,height=%d", d.pattern, fps, d.w, d.h), func() {}, nil

@@ -145,8 +145,16 @@ func (p *Peer) onView(v string) {
 		return
 	}
 	p.mu.Lock()
+	back := p.view == viewNone && v != viewNone
 	p.view = v
+	tier := p.tier
+	if back {
+		p.needKey = true
+	}
 	p.mu.Unlock()
+	if back {
+		p.hub.keyframes[tier].Request()
+	}
 }
 
 // step escolhe a versão desta pessoa e quanto ela pode pesar. on falso: não recebe vídeo agora.
@@ -338,7 +346,13 @@ func (p *Peer) close(state string) {
 // pushVideo nunca espera: quem tem internet lenta não atrasa os outros.
 func (p *Peer) pushVideo(f media.EncodedFrame) {
 	p.mu.Lock()
-	if !p.connected || f.Tier != p.tier || p.view == viewNone || (p.needKey && !f.Keyframe) {
+	if !p.connected || p.view == viewNone {
+		// Os próximos dependem deste, que não foi.
+		p.needKey = true
+		p.mu.Unlock()
+		return
+	}
+	if f.Tier != p.tier || (p.needKey && !f.Keyframe) {
 		p.mu.Unlock()
 		return
 	}

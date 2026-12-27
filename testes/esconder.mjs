@@ -1,0 +1,62 @@
+// Esconder um vídeo e mostrar de novo, com outra pessoa vendo a mesma versão dele: a imagem tem de voltar
+// inteira. Uma bola branca se mexe num fundo preto; se faltar um quadro completo, sobram pedaços dela.
+// Uso: node testes/esconder.mjs
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, shots, step } from './apoio.mjs';
+
+const server = await new Server(7819).start();
+
+/** O quanto da imagem é claro, em cada quadro, por `ms`. A bola ocupa sempre o mesmo tanto. */
+const lit = (page, ms) => page.evaluate(async (ms) => {
+  const v = document.querySelector('.quadro.tela video');
+  const g = new OffscreenCanvas(320, 180).getContext('2d', { willReadFrequently: true });
+  const out = [];
+  let worst = { n: 0, png: '' };
+  const end = performance.now() + ms;
+  await new Promise((done) => {
+    const each = () => {
+      g.drawImage(v, 0, 0, 320, 180);
+      const d = g.getImageData(0, 0, 320, 180).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 60) n++;
+      out.push(n);
+      if (n > worst.n) worst = { n, image: g.getImageData(0, 0, 320, 180) };
+      if (performance.now() < end) v.requestVideoFrameCallback(each);
+      else done();
+    };
+    v.requestVideoFrameCallback(each);
+  });
+  const c = new OffscreenCanvas(320, 180);
+  c.getContext('2d').putImageData(worst.image, 0, 0);
+  const bytes = new Uint8Array(await (await c.convertToBlob()).arrayBuffer());
+  return { out, png: [...bytes] };
+}, ms);
+
+await run(async () => {
+  const ana = await openApp('ana', { server: server.url, env: { GHOSTSEAT_IMAGEM_DE_TESTE: 'ball' } });
+  const link = await createRoom(ana, 'Ana');
+  const [bia, caio] = [await openBrowser('bia'), await openBrowser('caio')];
+  await joinRoom(bia, 'Bia', link);
+  await joinRoom(caio, 'Caio', link);
+  await share(ana);
+  await Promise.all([playing(bia), playing(caio)]);
+  // Os dois veem a transmissão em miniatura: a versão leve não para quando a Bia a esconde.
+  for (const [p, n] of [[bia, 'Bia'], [caio, 'Caio']]) await p.locator('.quadro.pessoa', { hasText: n }).click();
+  await bia.waitForTimeout(1500);
+  const usual = Math.max(...(await lit(bia, 1500)).out);
+  assert.ok(usual > 20, 'a bola não aparece');
+  let worst = 0;
+  for (let i = 0; i < 5; i++) {
+    await button(bia, 'Esconder participantes').click();
+    await bia.waitForTimeout(700 + i * 130);
+    await button(bia, 'Mostrar participantes').click();
+    const seen = await lit(bia, 1200);
+    if (Math.max(...seen.out) > worst) writeFileSync(join(shots, 'esconder.png'), Buffer.from(seen.png));
+    worst = Math.max(worst, ...seen.out);
+  }
+  console.log(`  área clara: normal ${usual}, pior ao voltar ${worst}`);
+  assert.ok(worst < usual * 1.4, 'sobraram pedaços da imagem velha');
+  step('esconder e mostrar um vídeo não deixa pedaços da imagem velha');
+}, server);

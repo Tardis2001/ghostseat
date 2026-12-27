@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -551,7 +552,11 @@ func (s *gstScreen) startSound() {
 		}
 	}
 	if s.opts.Tone {
-		p, err := s.openSound(toneSource, nil)
+		from := toneSource
+		if strings.Contains(s.opts.Pattern, "://") {
+			from = "uridecodebin uri=" + s.opts.Pattern + " caps=audio/x-raw ! clocksync"
+		}
+		p, err := s.openSound(from, nil)
 		s.audioPipe = p
 		tell(audio.Sound{OK: err == nil, In: []audio.App{{Name: "bipe de teste"}}})
 		return

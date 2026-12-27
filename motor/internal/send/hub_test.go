@@ -212,3 +212,38 @@ func TestFilaCheiaRecomecaNumQuadroCompleto(t *testing.T) {
 		t.Fatal("não pediu um quadro completo")
 	}
 }
+
+// Com a janela escondida, a pessoa não recebe vídeo. Ao voltar, ela não pode receber um quadro que
+// depende dos que perdeu: a imagem sairia em blocos, sem ninguém perceber a falta.
+func TestVoltarAVerRecomecaNumQuadroCompleto(t *testing.T) {
+	s := &quietStream{video: make(chan media.EncodedFrame)}
+	hub := NewHub(Config{Setting: loopback}, s)
+	defer hub.Close()
+	p, err := newPeer(hub, "escondido", "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.close("")
+	p.connected = true
+	delta, key := media.EncodedFrame{Data: []byte{1}}, media.EncodedFrame{Data: []byte{1}, Keyframe: true}
+	p.pushVideo(key)
+	p.pushVideo(delta)
+	<-p.videoIn
+	<-p.videoIn
+	p.onView(viewNone)
+	p.pushVideo(delta)
+	asked := s.keys.Load()
+	p.onView(viewBig)
+	p.pushVideo(delta)
+	if len(p.videoIn) != 0 {
+		t.Fatal("voltou com um quadro que depende de outros que não foram enviados")
+	}
+	if s.keys.Load() == asked {
+		t.Fatal("não pediu um quadro completo ao voltar")
+	}
+	p.pushVideo(key)
+	p.pushVideo(delta)
+	if len(p.videoIn) != 2 {
+		t.Fatalf("depois do quadro completo, foram %d quadros", len(p.videoIn))
+	}
+}
