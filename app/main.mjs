@@ -306,8 +306,15 @@ function miniAnchor(a) {
   return process.platform === 'win32' ? screen.screenToDipRect(null, r) : r;
 }
 
+/** The size to go back to, kept for a while: on a busy computer the window may ignore it the first time. */
+let wanted = null;
+
 function miniOff() {
-  if (!normal) return null;
+  if (!normal) {
+    const [w, h] = win.getSize();
+    if (wanted && (w !== wanted.width || h !== wanted.height)) win.setBounds(wanted);
+    return null;
+  }
   const at = miniAnchor(null);
   const b = win.getBounds();
   const [w, h] = win.getContentSize();
@@ -317,6 +324,7 @@ function miniOff() {
   win.setMaximizable(true);
   win.setMinimumSize(...was.min);
   win.setBounds(was.bounds);
+  wanted = was.max ? null : was.bounds;
   if (was.max) win.maximize();
   return { w, h, dx: at.x + at.width - (b.x + b.width), dy: b.y - at.y };
 }

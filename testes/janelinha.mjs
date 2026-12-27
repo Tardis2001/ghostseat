@@ -23,7 +23,7 @@ if (linux && !process.env.GHOSTSEAT_KDE_DE_TESTE) {
   const script = `env -u WAYLAND_DISPLAY kwin_wayland --virtual --width 1920 --height 1080 --socket ghostseat-0 --no-lockscreen --no-global-shortcuts > "$XDG_RUNTIME_DIR/kwin.log" 2>&1 & k=$!
 for i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/ghostseat-0" ] && break; sleep 0.25; done
 "$0" "$1"; r=$?; kill $k; fusermount3 -uz "$XDG_RUNTIME_DIR/doc" 2>/dev/null; exit $r`;
-  const r = spawnSync('dbus-run-session', ['--', 'bash', '-c', script, process.execPath, fileURLToPath(import.meta.url)], { env, stdio: ['ignore', 'inherit', process.env.GHOSTSEAT_DEPURAR ? 'inherit' : 'ignore'], timeout: 120_000 });
+  const r = spawnSync('dbus-run-session', ['--', 'bash', '-c', script, process.execPath, fileURLToPath(import.meta.url)], { env, stdio: ['ignore', 'inherit', process.env.GHOSTSEAT_DEPURAR ? 'inherit' : 'ignore'], timeout: 280_000 });
   await new Promise((r) => setTimeout(r, 1000)); // The session services are still closing.
   rmSync(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   process.exit(r.status ?? 1);
@@ -179,14 +179,33 @@ try {
       const now = await mine();
       return ['x', 'y', 'w', 'h'].every((k) => Math.abs(now[k] - before[k]) <= 3);
     };
-    for (let i = 0; i < 12 && !(await back()); i++) await ana.waitForTimeout(250);
-    await ana.waitForTimeout(500);
+    /** Waits until the window is back and stays there. */
+    const settled = async () => {
+      for (let i = 0, good = 0; i < 60 && good < 6; i++) {
+        good = (await back()) ? good + 1 : 0;
+        await ana.waitForTimeout(250);
+      }
+    };
+    await settled();
     const after = await mine();
     console.log('  depois:', JSON.stringify(after));
     assert.ok(!after.above && (!linux || !after.bare));
     for (const k of ['x', 'y', 'w', 'h']) near(after[k], before[k], 3, `voltou com ${k}`);
     assert.ok((await ana.evaluate(() => document.querySelector('.quadro.tela video').currentTime)) > t0 + 1, 'o vídeo parou');
     step('muda de tamanho pelo canto sem nada sair do lugar, e volta como era');
+
+    // In and out many times: it always comes back to the same place and size.
+    for (let i = 0; i < 6; i++) {
+      await ana.mouse.move(300 + i, 300);
+      await button(ana, 'Janela flutuante').click();
+      await ana.locator('.sala.janelinha').waitFor();
+      await ana.waitForTimeout(i * 120);
+      await button(ana, 'Restaurar janela').click();
+      await ana.locator('.sala:not(.janelinha)').waitFor();
+      await settled();
+      assert.ok(await back(), `time ${i + 1}: ${JSON.stringify(await mine())}`);
+    }
+    step('in and out many times, always back to the same place');
 
     await ana.mouse.move(310, 310);
     await button(ana, 'Janela flutuante').click();

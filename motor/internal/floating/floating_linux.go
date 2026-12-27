@@ -42,7 +42,12 @@ function run(pid, want) {
     me.keepAbove = false;
     me.onAllDesktops = false;
     me.noBorder = false;
-    if (want.back) me.frameGeometry = {x: want.back.x, y: want.back.y, width: want.back.w, height: want.back.h};
+    if (want.back) {
+      const b = want.back;
+      // KWin ignores a place it already asked for, even if the window ended up somewhere else.
+      if (was.x !== b.x || was.y !== b.y || was.w !== b.w || was.h !== b.h) me.frameGeometry = {x: b.x + 1, y: b.y + 1, width: b.w, height: b.h};
+      me.frameGeometry = {x: b.x, y: b.y, width: b.w, height: b.h};
+    }
   }
   return {done: true, found: !!anchor, anchor: area, was: was};
 }

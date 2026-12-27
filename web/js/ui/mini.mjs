@@ -14,6 +14,8 @@ export class Mini {
   #busy = false;
   #back = null;
   #placed = null;
+  /** The way back of the last time, while it lasts. */
+  #settling = null;
 
   static available = !!bridge?.mini;
 
@@ -37,10 +39,12 @@ export class Mini {
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     const at = { ...START, ...store.get(SAVED) };
     this.on = true;
+    await this.#settling;
+    // Where it is now, asked before it shrinks: right after, the answer could already be the small one.
+    this.#back = (await this.#float({ on: false })).was ?? null;
     this.#onChange(true);
     await bridge.mini({ on: true, w: at.w, h: at.h });
     const r = await this.#float({ on: true, w: at.w, h: at.h, dx: at.dx, dy: at.dy });
-    this.#back = r.was ?? null;
     this.#placed = r.done;
     if (!r.done) {
       await bridge.mini({ on: true, place: true, ...at, anchor: r.anchor });
@@ -53,25 +57,31 @@ export class Mini {
     // Keeps where the person left it, relative to Discord, so the next time it opens the same way.
     let last = null;
     if (this.#placed) {
-      const { was, anchor } = await this.#float({ on: false, back: this.#back });
+      const { was, anchor } = await this.#float({ on: false });
       if (was && anchor) last = { w: was.w, h: was.h, dx: anchor.x + anchor.w - was.x - was.w, dy: was.y - anchor.y };
     }
     const moved = await bridge.mini({ on: false });
     store.set(SAVED, last ?? moved ?? store.get(SAVED));
     this.on = false;
     this.#onChange(false);
-    if (this.#placed) await this.#settle();
+    // Not waited for: the buttons answer meanwhile.
+    if (this.#placed) this.#settling = this.#settle(this.#back);
   }
 
   /**
-   * The window grows back in its own time, and on a busy computer it may do so after KWin moved it, and end up
-   * somewhere else. Checks where it is and asks again until it stays.
+   * The window grows back in its own time, and on a busy computer it may still do so after KWin moved it, and end
+   * up somewhere else or small. Asks for the old place until the window stays there for five looks in a row, or
+   * until the person floats it again.
    */
-  async #settle() {
-    for (let i = 0; i < 5 && this.#back; i++) {
-      await new Promise((r) => setTimeout(r, 200));
-      const { was, done } = await this.#float({ on: false, back: this.#back });
-      if (!done || !was || ['x', 'y', 'w', 'h'].every((k) => Math.abs(was[k] - this.#back[k]) <= 2)) return;
+  async #settle(back) {
+    for (let i = 0, good = 0; i < 24 && good < 5 && back && !this.on; i++) {
+      const { was, done } = await this.#float({ on: false, back });
+      if (!done || !was) return;
+      good = ['x', 'y', 'w', 'h'].every((k) => Math.abs(was[k] - back[k]) <= 2) ? good + 1 : 0;
+      if (good === 5) return;
+      // Small: the app itself has to grow. KWin does not repeat a size it already asked for.
+      if (!good) await bridge.mini({ on: false });
+      await new Promise((r) => setTimeout(r, 250));
     }
   }
 
