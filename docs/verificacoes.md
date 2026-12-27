@@ -49,4 +49,7 @@ levou 2 segundos entre o pedido e a imagem conectada.
 
 - Go com pion, compilado sem GStreamer nesta etapa. Linux e Windows saem do mesmo código.
 - Dois aplicativos e um navegador no mesmo PC: conexão em 0,5 s, 60 fps, cerca de 4 Mbps.
-- **Não testado ainda:** redes diferentes, Windows de verdade e celular.
+- O mesmo teste passa no Windows Server 2025 e no Ubuntu, nas máquinas do GitHub.
+- Os arquivos publicados foram baixados sem login. O do Linux passou no teste completo.
+- **Não testado ainda:** redes diferentes, o instalador num Windows 10 ou 11 de verdade e um celular
+  de verdade (só a página simulada em tamanho de celular).
