@@ -20,6 +20,12 @@ function labelled(name) {
   return el;
 }
 
+const removeButton = (onclick) => h('button.redondo', { type: 'button', onclick }, icon('user-x', 16));
+function nameRemove(button, member) {
+  button.title = `Tirar ${member.name} da sala`;
+  button.setAttribute('aria-label', button.title);
+}
+
 const onControl = (e, tile) => {
   const path = e.composedPath();
   return path.slice(0, path.indexOf(tile)).some((n) => n.matches?.('button, input, .volume'));
@@ -66,7 +72,7 @@ export class PersonTile extends Tile {
     this.session = session;
     this.ball = h('span.bola', { 'aria-hidden': 'true' });
     this.video = h('video', { autoplay: true, playsInline: true, muted: true });
-    this.remove = h('button.redondo', { type: 'button', onclick: () => onRemove(this.member) }, icon('user-x', 16));
+    this.remove = removeButton(() => onRemove(this.member));
     this.el.append(this.ball, this.video, this.label, this.marks);
   }
 
@@ -101,10 +107,9 @@ export class PersonTile extends Tile {
     this.el.classList.toggle('ausente', member.away);
     this.el.classList.toggle('eu', member.id === me);
     this.named(member.id === me ? `${member.name} (você)` : member.name, member.away && 'wifi-off', member.client === 'web' && 'globe');
-    this.remove.title = `Tirar ${member.name} da sala`;
-    this.remove.setAttribute('aria-label', this.remove.title);
+    nameRemove(this.remove, member);
     const removable = owner && member.id !== me;
-    fill(this.marks, [!!member.screen, removable], () => [member.screen && h('span.selo', {}, 'Transmitindo'), removable && this.remove]);
+    fill(this.marks, removable, () => [removable && this.remove]);
   }
 }
 
@@ -125,15 +130,20 @@ export class MineTile extends Tile {
     document.addEventListener('visibilitychange', this.onVisible);
   }
 
-  update(publisher) {
+  update(publisher, name) {
     this.publisher = publisher;
+    this.name = name ?? this.name;
     this.refresh();
+  }
+
+  describe() {
+    return 'Sua transmissão';
   }
 
   refresh() {
     const p = this.publisher;
     if (!p) return;
-    this.named('Sua transmissão');
+    this.named(`${this.name} (você)`, 'monitor');
     if (p.status === 'starting') {
       fill(this.marks, null, () => []);
       fill(this.middle, ['starting', p.picking], () => [h('div.giro'), h('strong', {}, p.picking ? 'Escolha na janela do sistema' : 'Começando…')]);
@@ -174,6 +184,7 @@ export class MineTile extends Tile {
 export class StreamTile extends Tile {
   constructor(key, session, member, on) {
     super(key, 'tela', on);
+    this.remove = removeButton(() => on.onRemove(this.member));
     this.session = session;
     this.member = member;
     this.level = 1;
@@ -192,10 +203,11 @@ export class StreamTile extends Tile {
     return `Transmissão de ${text}`;
   }
 
-  update(member) {
+  update(member, { owner }) {
     this.member = member;
-    this.named(member.name, 'monitor');
-    fill(this.marks, quality(member.screen), () => [h('span.medida', {}, quality(member.screen)), h('span.selo', {}, 'Transmitindo')]);
+    this.named(member.name, 'monitor', member.away && 'wifi-off');
+    nameRemove(this.remove, member);
+    fill(this.marks, [quality(member.screen), !!owner], () => [h('span.medida', {}, quality(member.screen)), h('span.selo', {}, 'Transmitindo'), owner && this.remove]);
     this.volume.hidden = !member.screen?.audio;
   }
 

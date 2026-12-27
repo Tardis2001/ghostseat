@@ -71,6 +71,9 @@ await run(async () => {
   writeFileSync(join(shots, 'log.txt'), text);
   await bia.mouse.move(300, 300);
   await bia.mouse.move(320, 320);
-  await button(bia, 'Copiar log').click();
+  await button(bia, 'Configurações').click();
+  await bia.getByRole('dialog').getByRole('button', { name: 'Copiar log' }).click();
+  await bia.getByRole('dialog').getByLabel('Sons da sala').uncheck();
+  assert.equal(await bia.evaluate(() => localStorage.getItem('ghostseat.sons')), 'false');
   step('copiar o log, sem nada pessoal, no aplicativo e na página');
 }, server);

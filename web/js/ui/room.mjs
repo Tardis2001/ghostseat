@@ -5,13 +5,15 @@ import { ScreenPublisher } from '../engine.mjs';
 import { hide } from '../log.mjs';
 import { networkReport } from '../report.mjs';
 import { Resources } from '../resources.mjs';
-import { copyLog, copyLogButton, copyText, setSummary } from './copylog.mjs';
+import { copyLogButton, copyText, setSummary } from './copylog.mjs';
 import { confirm, dialog, fill, h, keep, store, toast } from './dom.mjs';
 import { downloadLink } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
+import { hoverMenu } from './menu.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
 import { openSettings } from './settings.mjs';
 import { askShare } from './share.mjs';
+import { changes, play } from './sounds.mjs';
 import { errorText } from './text.mjs';
 import { MineTile, PersonTile, quality, StreamTile } from './tiles.mjs';
 import { askCamera } from './webcam.mjs';
@@ -38,12 +40,18 @@ export function roomView(api, session, leave) {
   const offline = h('div.faixa', { hidden: true, role: 'status' }, 'Sem internet. Tentando voltar…');
   const control = (name, label, onclick, kind = '') => h(`button.controle${kind}`, { type: 'button', 'aria-label': label, onclick }, icon(name, 22));
 
+  // A ordem é a de quem vem do Discord: câmera, transmitir e opções no meio, e sair separado.
+  const cam = control('video', 'Ligar câmera', () => (camera.on ? camera.stop() : onCamera()));
+  const camPick = control('chevron-up', 'Escolher a câmera', onCamera, '.seta');
+  const cams = h('div.grupo', { hidden: !CameraPublisher.available }, cam, camPick);
   const share = control('monitor-up', 'Transmitir', onShare, api.isApp ? '.principal' : '.apagado');
-  const cam = control('video', 'Ligar câmera', onCamera);
-  cam.hidden = !CameraPublisher.available;
-  const copy = control('link', 'Copiar link', () => copyText(session.link, 'Link copiado. Mande para os seus amigos.'));
-  copy.dataset.link = session.link;
+  const shareMore = control('chevron-up', 'Opções da transmissão', null, '.seta');
+  shareMore.hidden = true;
+  const sharing = h('div.junto', {}, share, shareMore);
+  const gear = control('settings', 'Configurações', onSettings);
   const exit = control('log-out', 'Sair', onLeave, '.perigo');
+  const copy = control('link', 'Copiar link', () => copyText(session.link, 'Link copiado. Mande para os seus amigos.'), '.menor');
+  copy.dataset.link = session.link;
   const peopleButton = control('users', 'Esconder participantes', () => {
     people = !people;
     store.set('participantes', people);
@@ -51,13 +59,9 @@ export function roomView(api, session, leave) {
   }, '.menor');
   const back = control('layout-grid', 'Ver todos', () => pick(null), '.menor');
   const full = control('maximize', 'Tela cheia', toggleFull, '.menor');
-  // No aplicativo, o log fica nas Configurações. Na página, que não as tem, fica aqui.
-  const test = control('clipboard-list', 'Copiar log', copyLog, '.menor');
-  test.hidden = api.isApp;
-  const gear = control('settings', 'Configurações', onSettings, '.menor');
-  gear.hidden = !api.isApp;
   const status = h('button.botao.simples', { type: 'button', hidden: true, 'aria-label': 'Detalhes da sua transmissão', onclick: () => showPanel(panel.hidden) });
-  const bar = h('footer.barra', {}, h('div.lado', {}, status), share, cam, copy, exit, h('div.lado.fim', {}, test, gear, peopleButton, back, full));
+  const bar = h('footer.barra', {}, h('div.lado', {}, copy, status), cams, h('div.grupo', {}, sharing, gear), exit, h('div.lado.fim', {}, peopleButton, back, full));
+  hoverMenu(sharing, shareMore, [{ icon: 'replace', label: 'Trocar o que está transmitindo', onclick: onChangeSource }], () => publisher?.status === 'live' && !publisher.changing);
   const panel = h('aside.painel', { hidden: true });
   const el = h('div.sala', {}, stage, empty, panel, bar, offline);
 
@@ -66,10 +70,15 @@ export function roomView(api, session, leave) {
   function sync() {
     hide(...session.members.map((m) => m.name));
     if (paused) return;
+    // Cada pessoa num lugar só, na ordem em que entrou: a transmissão dela, com o nome, ou a inicial. A
+    // câmera, se estiver ligada, fica ao lado da transmissão.
     const wanted = [];
-    if (publisher && (publisher.status === 'live' || publisher.status === 'starting')) wanted.push(['minha', null]);
-    for (const m of session.members) if (m.screen && m.id !== session.me) wanted.push([`${m.id}:tela`, m]);
-    for (const m of session.members) wanted.push([m.id, m]);
+    for (const m of session.members) {
+      const mine = m.id === session.me;
+      const streams = mine ? publisher?.status === 'live' || publisher?.status === 'starting' : !!m.screen;
+      if (streams) wanted.push(mine ? ['minha', m] : [`${m.id}:tela`, m]);
+      if (!streams || (mine ? camera.on : m.camera)) wanted.push([m.id, m]);
+    }
     const keys = new Set(wanted.map(([k]) => k));
 
     for (const [key, tile] of tiles) {
@@ -77,26 +86,27 @@ export function roomView(api, session, leave) {
       tiles.delete(key);
       tile.close(false);
       fadeOut(tile.el);
-      if (focus === key) {
-        focus = null;
-        chosen = false;
-      }
+      if (focus !== key) continue;
+      // Quem estava ampliado começou a transmitir: a transmissão entra no lugar.
+      const stream = key === session.me ? 'minha' : `${key}:tela`;
+      focus = keys.has(stream) ? stream : null;
+      chosen &&= !!focus;
     }
     for (const [key, m] of wanted) {
       let tile = tiles.get(key);
       if (!tile) {
-        tile = key === 'minha' ? new MineTile(key, { onPick, onFull }) : key.endsWith(':tela') ? new StreamTile(key, session, m, { onPick, onFull }) : new PersonTile(key, session, { onPick, onFull, onRemove });
+        tile = key === 'minha' ? new MineTile(key, { onPick, onFull }) : key.endsWith(':tela') ? new StreamTile(key, session, m, { onPick, onFull, onRemove }) : new PersonTile(key, session, { onPick, onFull, onRemove });
         tile.fresh = true;
         tiles.set(key, tile);
         stage.append(tile.el);
       }
-      if (key === 'minha') tile.update(publisher);
+      if (key === 'minha') tile.update(publisher, m.name);
       else {
         tile.update(m, { me: session.me, owner: session.self?.owner });
         if (tile instanceof PersonTile) tile.camera(m.id === session.me ? camera : null);
       }
     }
-    // A ordem de `wanted`: transmissões primeiro, pessoas depois.
+    // A ordem de `wanted`. Quem já estava não muda de lugar em relação aos outros.
     const order = wanted.map(([k]) => [k, tiles.get(k)]);
     tiles.clear();
     for (const [k, t] of order) tiles.set(k, t);
@@ -220,10 +230,10 @@ export function roomView(api, session, leave) {
     });
   }
 
+  /** Escolher e se ver antes. Com a câmera ligada, serve para trocar de câmera. */
   async function onCamera() {
-    if (camera.on) return camera.stop();
     if (document.querySelector('dialog[open]')) return;
-    const choice = await askCamera();
+    const choice = await askCamera({ on: camera.on });
     if (choice) camera.start(choice.stream, choice.quality);
   }
 
@@ -243,10 +253,19 @@ export function roomView(api, session, leave) {
       if (ok) publisher.stop();
       return;
     }
-    if (document.querySelector('dialog[open]')) return;
-    const bridge = globalThis.ghostseat;
-    const choice = await askShare({ ownPicker: bridge.ownPicker, sources: bridge.sources, limits: resources.limits, best: publisher.best() });
+    const choice = await askSource();
     if (choice) publisher.start(choice);
+  }
+
+  async function askSource(now) {
+    if (document.querySelector('dialog[open]')) return null;
+    const bridge = globalThis.ghostseat;
+    return askShare({ ownPicker: bridge.ownPicker, sources: bridge.sources, limits: resources.limits, best: publisher.best(), callers: publisher.callers(), now });
+  }
+
+  async function onChangeSource() {
+    const choice = await askSource({ source: publisher.source, quality: publisher.quality, audio: publisher.info.audio, calls: publisher.allowCalls });
+    if (choice) publisher.change(choice);
   }
 
   /** O navegador não transmite: abre no aplicativo ou baixa. */
@@ -299,11 +318,13 @@ export function roomView(api, session, leave) {
     share.classList.toggle('principal', s !== 'live');
     setIcon(share, s === 'live' ? 'circle-stop' : s === 'starting' ? 'x' : 'monitor-up', s === 'live' ? 'Parar de transmitir' : s === 'starting' ? 'Cancelar' : 'Transmitir');
     status.hidden = s !== 'live';
+    shareMore.hidden = s !== 'live';
     fill(status, viewers.size, () => [h('span.selo', {}, 'Transmitindo'), viewers.size === 1 ? '1 assistindo' : `${viewers.size} assistindo`]);
 
     const lines = [];
     const line = (name, warn, ...text) => lines.push(h(`div.linha${warn ? '.aviso' : ''}`, {}, icon(name, 16), h('span', {}, ...text)));
     if (s === 'live') {
+      if (publisher.changing) line('replace', false, publisher.picking ? 'Escolha na janela do sistema. A transmissão atual continua até lá.' : 'Trocando…');
       if (!info.hardware) line('gauge', true, 'O processador está fazendo o vídeo, porque a placa de vídeo não ajudou. Um jogo pode ficar mais lento.');
       const tight = kbps > 0 && kbps < info.kbps * 0.7;
       // Se a internet aperta, a câmera cede antes da tela.
@@ -334,6 +355,8 @@ export function roomView(api, session, leave) {
     if (s === 'error') toast(errorText(publisher.error), publisher.error === 'janela_fechou' ? null : copyLogButton());
     api.setLive?.(s === 'live');
     if (s === 'live' && onPublisher.last !== 'live') resources.starting();
+    if (s === 'live' && onPublisher.last !== 'live') play('transmitiu');
+    if (s !== 'live' && onPublisher.last === 'live') play('parou');
     if (s !== onPublisher.last) sync();
     else tiles.get('minha')?.update(publisher);
     onPublisher.last = s;
@@ -344,10 +367,16 @@ export function roomView(api, session, leave) {
   camera.addEventListener('change', () => {
     setIcon(cam, camera.on ? 'video-off' : 'video', camera.on ? 'Desligar câmera' : 'Ligar câmera');
     cam.classList.toggle('ligado', camera.on);
-    tiles.get(session.me)?.camera(camera);
+    play(camera.on ? 'camera' : 'semCamera');
+    sync();
   });
 
-  session.addEventListener('members', sync);
+  let here = session.members;
+  session.addEventListener('members', () => {
+    for (const s of changes(here, session.members, session.me)) play(s);
+    here = session.members;
+    sync();
+  });
   session.addEventListener('message', ({ detail: m }) => {
     const tile = tiles.get(m.media === 'camera' ? m.from : `${m.from}:tela`);
     if (tile?.watcher?.owns(m)) tile.watcher.receive(m).then(awake);
@@ -358,16 +387,19 @@ export function roomView(api, session, leave) {
   session.addEventListener('online', ({ detail }) => (offline.hidden = detail));
   publisher?.addEventListener('status', onPublisher);
   publisher?.addEventListener('stats', onPublisher);
+  publisher?.addEventListener('kept', ({ detail }) => toast(`Não deu para trocar. ${errorText(detail)}`, copyLogButton()));
   resources?.addEventListener('change', () => {
     camera.reduce(!resources.plan.camera);
     arrange({ animate: false });
     if (publisher.status === 'live') onPublisher();
   });
   sync();
+  play('entrou');
 
   return {
     el,
     destroy() {
+      play('saiu');
       clearTimeout(idle);
       setSummary(null);
       resize.disconnect();

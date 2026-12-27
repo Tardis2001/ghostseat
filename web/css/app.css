@@ -42,12 +42,15 @@ button, input { font: inherit; color: inherit; }
 
 /* Sala: os quadros ocupam tudo, e os controles ficam por cima. */
 .sala { position: relative; height: 100%; overflow: hidden; background: var(--fundo-0); animation: clarear var(--suave) both; }
-.sala.quieta { cursor: none; }
+.sala.quieta, .sala.quieta .quadro { cursor: none; }
 .palco { position: absolute; inset: 0; }
 .quadro { position: absolute; overflow: hidden; border-radius: var(--canto-2); background: var(--fundo-1); cursor: pointer; user-select: none; will-change: transform; }
 .quadro:hover { box-shadow: 0 0 0 2px var(--fundo-4); }
 .quadro:focus-visible { outline-offset: -3px; }
-.quadro.foco { cursor: default; box-shadow: none; }
+.quadro.foco { box-shadow: none; }
+/* Os próprios quadros ficam um pouco apagados, só para a pessoa: dá para ver de relance o que é dela. */
+.quadro.eu, .quadro.minha { opacity: 0.72; transition: opacity var(--suave); }
+.quadro.eu:hover, .quadro.minha:hover, .quadro.eu.foco, .quadro.minha.foco { opacity: 1; }
 .quadro.pessoa { display: grid; place-items: center; container-type: size; background: linear-gradient(color-mix(in srgb, var(--cor) 26%, var(--fundo-1)), color-mix(in srgb, var(--cor) 14%, var(--fundo-1))); }
 .quadro.pessoa .bola { width: 42cqmin; height: 42cqmin; max-width: 190px; max-height: 190px; font-size: min(19cqmin, 84px); transition: transform var(--suave); }
 .quadro.pessoa:hover .bola { transform: scale(1.04); }
@@ -93,8 +96,8 @@ button, input { font: inherit; color: inherit; }
 .barra .lado { flex: 1 1 0; display: flex; align-items: center; gap: var(--e-2); min-width: 0; font-size: var(--t-2); color: var(--texto-2); }
 .barra .lado.fim { justify-content: flex-end; }
 .barra .lado span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.controle { display: inline-grid; place-items: center; min-width: 48px; height: 48px; padding: 0 14px; border: 0; border-radius: 24px; background: var(--fundo-3); color: var(--texto); cursor: pointer; transition: background var(--rapido), transform var(--rapido), border-radius var(--suave); position: relative; }
-.controle:hover { background: var(--fundo-4); border-radius: var(--canto-3); }
+.controle { display: inline-grid; place-items: center; min-width: 48px; height: 48px; padding: 0 14px; border: 0; border-radius: var(--canto-2); background: transparent; color: var(--texto); cursor: pointer; transition: background var(--rapido), transform var(--rapido); position: relative; }
+.controle:hover { background: var(--fundo-4); }
 .controle:active { transform: scale(0.95); }
 .controle.principal { background: var(--marca-forte); }
 .controle.principal:hover { background: var(--marca); }
@@ -103,11 +106,22 @@ button, input { font: inherit; color: inherit; }
 .controle.ligado { background: var(--texto); color: var(--fundo-0); }
 .controle.ligado:hover { background: #fff; }
 .controle.apagado { color: var(--texto-3); }
-.controle.menor { min-width: 40px; height: 40px; padding: 0 10px; background: none; }
-.controle.menor:hover { background: var(--fundo-3); }
-.controle::after { content: attr(aria-label); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translate(-50%, 4px); padding: 4px 10px; border-radius: var(--canto-1); background: #000; color: #fff; font-size: var(--t-1); font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--rapido), transform var(--rapido); }
+.controle.seta { min-width: 26px; padding: 0 5px; color: var(--texto-2); }
+.controle.seta .icone { width: 16px; height: 16px; }
+.controle.menor { min-width: 40px; height: 40px; padding: 0 10px; background: none; color: var(--texto-2); }
+.controle.menor:hover { background: var(--fundo-3); color: var(--texto); }
+.controle::after { content: attr(aria-label); position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translate(-50%, 4px); padding: 4px 10px; border-radius: var(--canto-1); background: #000; color: #fff; font-size: var(--t-1); font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--rapido), transform var(--rapido); }
 .controle:hover::after, .controle:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
-.controle.menor:last-child::after { left: auto; right: 0; transform: translateY(4px); }
+.lado .controle:first-child::after { left: 0; transform: translateY(4px); }
+.lado.fim .controle::after { left: auto; right: 0; transform: translateY(4px); }
+.aberto .controle::after { opacity: 0 !important; }
+/* Sair fica sozinho, como o botão de desligar de uma chamada. */
+.barra > .perigo { min-width: 64px; height: 56px; }
+.grupo { display: flex; gap: 2px; padding: 4px; border-radius: var(--canto-3); background: var(--fundo-2); box-shadow: inset 0 0 0 1px var(--linha); }
+.junto { position: relative; display: flex; gap: 2px; }
+.menu { position: absolute; bottom: calc(100% + 12px); left: 50%; translate: -50% 0; z-index: 7; display: grid; min-width: max-content; padding: var(--e-1); border-radius: var(--canto-2); background: var(--fundo-3); box-shadow: var(--sombra); pointer-events: auto; animation: surgir var(--rapido) both; }
+.menu .item { display: flex; align-items: center; gap: var(--e-2); min-height: 40px; padding: 0 var(--e-3); border: 0; border-radius: var(--canto-1); background: none; color: var(--texto); font-size: var(--t-2); font-weight: 600; cursor: pointer; }
+.menu .item:hover, .menu .item:focus-visible { background: var(--fundo-4); }
 .sala.quieta .barra, .sala.quieta .foco .nome, .sala.quieta .foco .volume, .sala.quieta .foco .marcas { opacity: 0; pointer-events: none; }
 .sala.quieta .barra { transform: translateY(12px); }
 
@@ -141,6 +155,8 @@ select { min-height: 40px; padding: 0 var(--e-3); border: 1px solid var(--linha)
 .opcao .sub { font-size: var(--t-1); }
 .opcoes.tres .opcao { padding: var(--e-3); }
 .chave { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); cursor: pointer; font-size: var(--t-2); }
+.chave > span > .sub { display: block; font-weight: 400; }
+.chave.alerta { padding: var(--e-3); border-radius: var(--canto-1); background: color-mix(in srgb, var(--aviso) 12%, var(--fundo-2)); }
 .chave input { appearance: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; background: var(--fundo-4); position: relative; cursor: pointer; transition: background var(--rapido); flex: none; }
 .chave input::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform var(--rapido); }
 .chave input:checked { background: var(--certo); }
@@ -182,7 +198,9 @@ h3 { font-size: var(--t-2); color: var(--texto-2); font-weight: 700; }
   .barra { gap: var(--e-2); padding-inline: var(--e-2); }
   .barra .lado { flex: 0 0 auto; }
   .barra .lado:first-child { position: absolute; left: var(--e-2); bottom: 100%; }
-  .controle { min-width: 44px; height: 44px; padding: 0 12px; }
+  .controle { min-width: 42px; height: 42px; padding: 0 9px; }
+  .barra > .perigo { min-width: 48px; height: 50px; }
+  .grupo { gap: 0; }
   .opcoes, .opcoes.tres, .modos { grid-template-columns: 1fr; }
 }
 

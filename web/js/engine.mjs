@@ -30,6 +30,8 @@ export class ScreenPublisher extends EventTarget {
     this.sound = null;
     this.hidden = false;
     this.allowCalls = false;
+    /** A pessoa está escolhendo outra tela ou janela, com a atual no ar. */
+    this.changing = false;
     this.kbps = 0;
     this.preview = null;
     this.previewSafe = false;
@@ -47,6 +49,24 @@ export class ScreenPublisher extends EventTarget {
     return this.source !== 'test' && !bridge.ownPicker;
   }
 
+  #asking = 0;
+
+  /** Uma pergunta ao motor fora de uma transmissão. Ele abre se preciso e fecha depois da última. */
+  async #ask(op, ms) {
+    this.#asking++;
+    try {
+      await bridge.engine.start();
+      return await new Promise((resolve) => {
+        const off = bridge.engine.listen((m) => (m.ev === op || m.ev === 'exit') && (clearTimeout(timer), off(), resolve(m)));
+        const timer = setTimeout(() => (off(), resolve({})), ms);
+        bridge.engine.send({ op });
+      });
+    } finally {
+      this.#asking--;
+      if (!this.#asking && (this.status === 'idle' || this.status === 'error')) bridge.engine.stop();
+    }
+  }
+
   /**
    * O teste rápido deste computador: a maior qualidade que ele sustenta. Roda uma vez por versão, sem
    * mostrar nada, e o resultado fica guardado.
@@ -55,22 +75,23 @@ export class ScreenPublisher extends EventTarget {
     const saved = store.get('teste');
     if (saved?.version === bridge.version) return saved.best;
     if (this.status !== 'idle' && this.status !== 'error') return null;
-    await bridge.engine.start();
-    const result = await new Promise((resolve) => {
-      const off = bridge.engine.listen((m) => (m.ev === 'bench' || m.ev === 'exit') && (clearTimeout(timer), off(), resolve(m)));
-      const timer = setTimeout(() => (off(), resolve({})), 20_000);
-      bridge.engine.send({ op: 'bench' });
-    });
-    if (this.status === 'idle' || this.status === 'error') bridge.engine.stop();
+    const result = await this.#ask('bench', 20_000);
     if (result.best) store.set('teste', { version: bridge.version, best: result.best });
     return result.best ?? null;
   }
 
-  async start({ source, quality, audio, window, monitor, title }) {
+  /** Os navegadores que estão com o microfone em uso agora, pelo nome. O som deles fica de fora. */
+  async callers() {
+    const { sound } = await this.#ask('sounds', 4000);
+    return (sound?.out ?? []).filter((a) => a.reason === 'navegador-em-chamada').map((a) => a.name);
+  }
+
+  async start({ source, quality, audio, calls, window, monitor, title }) {
     if (this.status === 'live' || this.status === 'starting') return;
     this.source = source;
     const limits = load();
     this.quality = quality ?? '';
+    this.allowCalls = !!calls;
     if (source === 'screen') bridge.protect(true);
     this.#set('starting');
     this.#off = bridge.engine.listen((m) => this.#onEngine(m));
@@ -78,13 +99,51 @@ export class ScreenPublisher extends EventTarget {
       await bridge.engine.start();
       if (this.status === 'starting') {
         bridge.engine.send({
-          op: 'start', source, audio, window, monitor, title, ice: this.#session.ice,
+          op: 'start', source, audio, allow: this.allowCalls, window, monitor, title, ice: this.#session.ice,
           quality: source === 'test' ? undefined : capQuality(quality, limits.maxSend),
           software: !limits.gpu, cores: limits.cores, upload: Math.round(limits.uploadMbps * 1000),
         });
       }
     } catch {
       this.#finish('motor');
+    }
+  }
+
+  /** Troca a tela ou janela sem reconectar ninguém. A atual segue no ar até a nova estar pronta. */
+  change({ source, quality, audio, calls, window, monitor, title }) {
+    if (this.status !== 'live' || this.changing || this.source === 'test') return;
+    this.changing = { source, quality, calls: !!calls };
+    bridge.protect(source === 'screen' || this.source === 'screen');
+    bridge.engine.send({ op: 'source', source, audio, allow: !!calls, window, monitor, title });
+    this.dispatchEvent(new CustomEvent('stats'));
+  }
+
+  #changed(m) {
+    const next = this.changing;
+    this.changing = false;
+    if (!next) return;
+    if (m.error) {
+      bridge.protect(this.source === 'screen');
+      log('transmitir', `não trocou: ${m.error}`);
+      this.dispatchEvent(new CustomEvent('stats'));
+      // Fechar a lista de janelas é desistir, não é um erro.
+      if (m.error !== 'cancelado') this.dispatchEvent(new CustomEvent('kept', { detail: m.error }));
+      return;
+    }
+    this.source = next.source;
+    this.allowCalls = next.calls;
+    this.info = this.first = m.info;
+    this.label = m.label ?? '';
+    this.hidden = false;
+    this.previewSafe = m.preview === true;
+    bridge.protect(this.source === 'screen');
+    this.#settle();
+    log('transmitir', `trocou para ${this.source}, ${m.info.w}x${m.info.h}@${m.info.fps}`);
+    this.#tell();
+    this.dispatchEvent(new CustomEvent('stats'));
+    if (next.quality && next.quality !== this.quality) {
+      this.quality = next.quality;
+      this.tune({ quality: capQuality(next.quality, load().maxSend), upload: Math.round(load().uploadMbps * 1000) });
     }
   }
 
@@ -169,6 +228,8 @@ export class ScreenPublisher extends EventTarget {
       log('transmitir', `agora ${m.info.w}x${m.info.h}@${m.info.fps}, ${m.info.encoder}`);
       this.#tell();
       this.dispatchEvent(new CustomEvent('stats'));
+    } else if (m.ev === 'source') {
+      this.#changed(m);
     } else if (m.ev === 'sound') {
       // Sem som, o motor não manda as listas.
       this.sound = { ok: m.sound.ok, in: m.sound.in ?? [], out: m.sound.out ?? [] };
@@ -228,6 +289,7 @@ export class ScreenPublisher extends EventTarget {
     this.sound = null;
     this.hidden = false;
     this.allowCalls = false;
+    this.changing = false;
     this.kbps = 0;
     this.fps = -1;
     this.usage = null;

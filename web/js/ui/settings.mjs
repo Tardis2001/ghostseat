@@ -4,6 +4,7 @@ import { effect, load, MINIMUM, MODES, modeOf, save } from '../settings.mjs';
 import { copyLogButton } from './copylog.mjs';
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
+import { play, setSounds, soundsOn } from './sounds.mjs';
 
 const bridge = globalThis.ghostseat;
 const comma = (n) => String(n).replace('.', ',');
@@ -23,8 +24,25 @@ function gauge() {
   };
 }
 
-/** `room` devolve o que só a sala sabe: gasto do motor, envio e qualidade agora. */
+/** O que vale também na página do navegador. */
+function common(close) {
+  const sounds = h('input', { type: 'checkbox', checked: soundsOn(), onchange: () => (setSounds(sounds.checked), play('entrou')) });
+  return {
+    title: h('div.titulo', {}, h('h2', {}, 'Configurações'), h('button.redondo', { type: 'button', 'aria-label': 'Fechar', onclick: close }, icon('x', 18))),
+    sounds: [h('h3', {}, 'Sons'), h('label.chave', {}, h('span', {}, 'Sons da sala', h('span.sub', {}, 'Quando alguém entra, sai, transmite ou liga a câmera. Não vão junto na transmissão.')), sounds)],
+    help: [h('h3', {}, 'Se algo deu errado'), h('div.ajuda', {}, h('p.sub', {}, 'Copie o log e mande para quem vai ajudar. Ele não leva nomes, senha, link da sala nem endereços, e nada é enviado sozinho.'), copyLogButton())],
+  };
+}
+
+function openWebSettings() {
+  const { title, sounds, help } = common(() => box.close());
+  const box = dialog(title, sounds, help);
+  return box;
+}
+
+/** `onUsage` e `now` contam o que só a sala sabe: o gasto e o envio agora. */
 export function openSettings({ onChange, onUsage, now }) {
+  if (!bridge) return openWebSettings();
   let limits = load();
   const modes = h('div.modos', { role: 'radiogroup', 'aria-label': 'Desempenho' });
   const notes = h('div.dicas');
@@ -88,14 +106,15 @@ export function openSettings({ onChange, onUsage, now }) {
     fields.uploadMbps.meter.set(Math.round((now?.().uploadKbps ?? 0) / 100) / 10, limits.uploadMbps, 'Mbps');
   });
   show();
+  const { title, sounds, help } = common(() => box.close());
   const box = dialog(
-    h('div.titulo', {}, h('h2', {}, 'Configurações'), h('button.redondo', { type: 'button', 'aria-label': 'Fechar', onclick: () => box.close() }, icon('x', 18))),
+    title,
     h('h3', {}, 'Desempenho'),
     modes,
     advanced,
     h('div.acoes', {}, h('button.botao', { type: 'button', onclick: () => change(MODES.auto.limits) }, icon('rotate-ccw', 16), 'Restaurar padrão')),
-    h('h3', {}, 'Se algo deu errado'),
-    h('div.ajuda', {}, h('p.sub', {}, 'Copie o log e mande para quem vai ajudar. Ele não leva nomes, senha, link da sala nem endereços, e nada é enviado sozinho.'), copyLogButton()),
+    sounds,
+    help,
     h('h3', {}, 'Sobre'),
     h('p.sub', {}, `${BRAND.name} ${bridge.version}. Programa livre, sob a licença AGPL-3.0, com partes do Openlive. `,
       h('button.linkado', { type: 'button', onclick: () => bridge.openRepo() }, 'Código e créditos')),

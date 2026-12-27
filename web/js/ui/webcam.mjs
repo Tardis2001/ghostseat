@@ -11,8 +11,8 @@ const REASONS = {
   OverconstrainedError: 'Essa câmera não está mais disponível. Escolha outra.',
 };
 
-/** Resolve com { stream, quality } ou null. Sem confirmação, a câmera é desligada na hora. */
-export function askCamera() {
+/** Resolve com { stream, quality } ou null. Sem confirmação, a câmera é desligada na hora. `on`: é uma troca. */
+export function askCamera({ on = false } = {}) {
   return new Promise((resolve) => {
     const last = store.get('camera') ?? {};
     let stream = null;
@@ -29,7 +29,7 @@ export function askCamera() {
       answer = { stream, quality: quality.value };
       store.set('camera', { id: which.value, quality: quality.value });
       box.close();
-    } }, icon('video', 18), 'Ligar câmera');
+    } }, icon('video', 18), on ? 'Usar esta' : 'Ligar câmera');
 
     const release = () => stream?.getTracks().forEach((t) => t.stop());
     async function open() {
@@ -63,9 +63,9 @@ export function askCamera() {
     }
 
     const box = dialog(
-      h('h2', {}, 'Ligar a câmera?'),
+      h('h2', {}, on ? 'Trocar a câmera?' : 'Ligar a câmera?'),
       frame,
-      h('p.sub', {}, 'Por enquanto só você está vendo. O microfone não é usado.'),
+      h('p.sub', {}, `${on ? 'Os outros veem a câmera atual até você confirmar.' : 'Por enquanto só você está vendo.'} O microfone não é usado.`),
       h('div.duas', {}, which, quality),
       h('div.acoes', {}, h('button.botao', { type: 'button', onclick: () => box.close() }, 'Cancelar'), go),
     );

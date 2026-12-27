@@ -47,12 +47,15 @@ export class CameraPublisher extends EventTarget {
 
   /** Recebe a imagem que a pessoa já viu na prévia: ninguém é mostrado antes de confirmar. */
   start(stream, quality) {
-    this.stop();
+    const old = this.stream;
     this.stream = stream;
     this.quality = quality;
     // Arrancaram o cabo, ou outro programa pegou a câmera.
     stream.getVideoTracks()[0].addEventListener('ended', () => this.stream === stream && this.stop());
-    log('câmera', `ligada em ${quality}`);
+    log('câmera', `${old ? 'trocada' : 'ligada'} em ${quality}`);
+    // Uma troca de câmera passa pela mesma conexão: quem está vendo não percebe a ida e volta.
+    for (const { sender } of this.#peers.values()) sender?.replaceTrack(stream.getVideoTracks()[0]).then(() => this.#tune(sender), () => {});
+    for (const t of old?.getTracks() ?? []) t.stop();
     this.#session.setState({ camera: true });
     this.dispatchEvent(new CustomEvent('change'));
   }
