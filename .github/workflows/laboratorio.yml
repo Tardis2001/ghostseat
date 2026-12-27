@@ -1,0 +1,47 @@
+name: Laboratório do Windows
+# Experimentos num Windows de verdade. Roda só na branch de trabalho.
+on:
+  push:
+    branches: [windows]
+permissions:
+  contents: read
+concurrency:
+  group: laboratorio
+  cancel-in-progress: true
+env:
+  GST: 1.28.9
+jobs:
+  explorar:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Guardar o GStreamer
+        id: gst
+        uses: actions/cache@v5
+        with:
+          path: C:\gst
+          key: gstreamer-msvc-${{ env.GST }}
+      - name: Instalar o GStreamer
+        if: steps.gst.outputs.cache-hit != 'true'
+        run: |
+          f=gstreamer-1.0-msvc-x86_64-$GST.exe
+          curl -sSfL -o "$RUNNER_TEMP/$f" https://gstreamer.freedesktop.org/data/pkg/windows/$GST/msvc/$f
+          curl -sSfL https://gstreamer.freedesktop.org/data/pkg/windows/$GST/msvc/$f.sha256sum | tee /dev/stderr | awk -v f="$RUNNER_TEMP/$f" '{print $1"  "f}' | sha256sum -c -
+          MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/$f" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /TYPE=full '/DIR=C:\gst' || echo "saida $?"
+          ls /c/gst; find /c/gst -maxdepth 3 | head -40
+      - name: Olhar
+        run: |
+          R=$(dirname "$(dirname "$(find /c/gst -name gst-inspect-1.0.exe | head -1)")"); echo "raiz $R"; export PATH="$R/bin:$PATH"
+          du -sh $R; ls $R/lib/gstreamer-1.0 | wc -l; ls $R/lib/pkgconfig | grep -E 'gstreamer-(1|app|video)' 
+          for e in d3d11screencapturesrc d3d11compositor d3d11testsrc d3d11convert d3d11download d3d11upload nvd3d11h264enc nvh264enc amfh264enc qsvh264enc mfh264enc x264enc openh264enc wasapi2src opusenc h264parse proxysrc; do printf "$e: "; gst-inspect-1.0 --exists $e && echo sim || echo nao; done
+          gst-inspect-1.0 d3d11screencapturesrc | sed -n '/Element Properties/,$p' | head -90
+          gst-inspect-1.0 mfh264enc | sed -n '/Element Properties/,$p' | grep -E '^  [a-z]' 
+      - name: Capturar
+        run: |
+          R=$(dirname "$(dirname "$(find /c/gst -name gst-inspect-1.0.exe | head -1)")"); export PATH="$R/bin:$PATH"
+          for api in dxgi wgc; do echo "== $api"; timeout 25 gst-launch-1.0 -v d3d11screencapturesrc capture-api=$api num-buffers=30 ! 'video/x-raw(memory:D3D11Memory),framerate=30/1' ! d3d11convert ! 'video/x-raw(memory:D3D11Memory),format=NV12,width=1280,height=720' ! d3d11download ! x264enc tune=zerolatency speed-preset=ultrafast ! fakesink 2>&1 | grep -vE 'streamheader|codec_data' | tail -8 | cut -c1-250; done
+          which gcc go; gcc --version | head -1
+          powershell -c "Get-CimInstance Win32_VideoController | Select Name; Get-CimInstance Win32_SoundDevice | Select Name; (Get-CimInstance Win32_OperatingSystem).Caption; [System.Environment]::OSVersion.Version.ToString()"
