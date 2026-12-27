@@ -28,8 +28,22 @@ func initGst() {
 
 func hasElement(name string) bool {
 	initGst()
-	return gst.ElementFactoryFind(name) != nil
+	if gst.ElementFactoryFind(name) == nil {
+		return false
+	}
+	return name != elements[EncoderMF] || mfOnGPU()
 }
+
+// mfOnGPU diz se o Media Foundation codifica na placa. Sem placa que sirva, o Windows oferece um
+// codificador do processador com o mesmo nome, e para isso o x264 é melhor.
+var mfOnGPU = sync.OnceValue(func() bool {
+	e := gst.ElementFactoryMake(elements[EncoderMF], "")
+	if e == nil {
+		return false
+	}
+	aware, _ := e.ObjectProperty("d3d11-aware").(bool)
+	return aware
+})
 
 // Missing lista as peças do GStreamer que faltam para capturar e codificar neste computador.
 func Missing() []string {
