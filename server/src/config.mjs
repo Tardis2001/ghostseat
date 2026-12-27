@@ -1,6 +1,7 @@
 // Configuração pelo ambiente. Tudo tem um padrão que funciona sem configurar nada.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,9 @@ const list = (v) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
 function secret(env) {
   if (env.GHOSTSEAT_SEGREDO?.length >= 32) return env.GHOSTSEAT_SEGREDO;
-  const file = join(ROOT, '.dados', 'segredo');
+  // Fora da pasta do programa, o segredo sobrevive a uma atualização que troca a pasta inteira.
+  const dir = env.GHOSTSEAT_DADOS?.replace(/^~(?=\/|$)/, homedir()) || join(ROOT, '.dados');
+  const file = join(dir, 'segredo');
   try {
     if (existsSync(file)) return readFileSync(file, 'utf8').trim();
     const s = randomBytes(32).toString('base64url');

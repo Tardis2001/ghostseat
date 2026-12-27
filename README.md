@@ -28,8 +28,8 @@ qualquer hospedagem que rode Node.js 20 ou mais novo, uma VPS ou o seu próprio 
 
 - Comando de início: `npm start` (ou o arquivo `server/index.mjs`).
 - As opções estão em [.env.example](.env.example). Nenhuma é obrigatória.
-- Recomendado: defina `GHOSTSEAT_SEGREDO` com um texto longo e aleatório. Com ele, as salas
-  sobrevivem a uma atualização do servidor.
+- Recomendado: `GHOSTSEAT_DADOS=~/.ghostseat`. Assim as salas abertas sobrevivem a uma atualização
+  do servidor.
 
 ## Licença e créditos
 
