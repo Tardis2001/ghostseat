@@ -1,7 +1,11 @@
 // Transmitir a tela: liga a sala ao motor, que roda ao lado do aplicativo (app/engine.mjs).
 // No navegador não existe motor, e `available` é falso.
 
+import { Watcher } from './watcher.mjs';
+
 const bridge = globalThis.ghostseat;
+/** O nome da prévia no motor (motor/internal/send/hub.go). */
+const ME = 'eu';
 
 /** Eventos: `status` (idle, starting, live, error) e `stats`. */
 export class ScreenPublisher extends EventTarget {
@@ -24,6 +28,8 @@ export class ScreenPublisher extends EventTarget {
     this.hidden = false;
     this.allowCalls = false;
     this.kbps = 0;
+    this.preview = null;
+    this.previewSafe = false;
     /** Este sistema já sabe capturar a tela? */
     this.canCapture = bridge.canCapture;
     /** Quem está assistindo agora: id -> números do envio. */
@@ -46,6 +52,28 @@ export class ScreenPublisher extends EventTarget {
     } catch {
       this.#finish('motor');
     }
+  }
+
+  /** Mostra a própria transmissão, sem som. É o mesmo vídeo que os outros recebem, sem sair do PC. */
+  openPreview() {
+    if (this.status !== 'live' || !this.previewSafe) return null;
+    this.closePreview();
+    const local = {
+      ice: [],
+      send: (_to, type, _media, call, data) => {
+        if (type === 'watch') bridge.engine.send({ op: 'offer', peer: ME, call, sdp: data.sdp });
+        else if (type === 'candidates') for (const candidate of data) bridge.engine.send({ op: 'candidate', peer: ME, call, candidate });
+        else if (type === 'unwatch') bridge.engine.send({ op: 'drop', peer: ME, call });
+      },
+    };
+    this.preview = new Watcher(local, ME, { audio: false });
+    this.preview.start();
+    return this.preview;
+  }
+
+  closePreview() {
+    this.preview?.stop();
+    this.preview = null;
   }
 
   setAllowCalls(on) {
@@ -78,8 +106,12 @@ export class ScreenPublisher extends EventTarget {
   }
 
   #onEngine(m) {
-    if (m.ev === 'started') {
+    if (m.peer === ME) {
+      if (m.ev === 'answer') this.preview?.receive({ from: ME, type: 'answer', media: 'screen', call: m.call, data: { sdp: m.sdp } });
+      else if (m.ev === 'candidate') this.preview?.receive({ from: ME, type: 'candidates', media: 'screen', call: m.call, data: [m.candidate] });
+    } else if (m.ev === 'started') {
       this.info = m.info;
+      this.previewSafe = m.preview === true;
       this.label = m.label ?? '';
       this.#set('live');
       this.#session.setState({ screen: { w: m.info.w, h: m.info.h, fps: m.info.fps, audio: m.info.audio, kind: this.source } });
@@ -124,6 +156,7 @@ export class ScreenPublisher extends EventTarget {
   }
 
   #finish(error) {
+    this.closePreview();
     this.#off?.();
     this.#off = null;
     this.viewers.clear();

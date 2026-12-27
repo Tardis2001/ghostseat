@@ -48,6 +48,25 @@ levou 2 segundos entre o pedido e a imagem conectada.
 - **Uma VPN comum deixa a rede "restrita"** (uma porta para cada destino) e desliga o IPv6. É o pior
   caso para conexão direta. Quem for transmitir deve desligar a VPN ou deixar o Ghostseat fora dela.
 
+## Captura e som no Linux, 27/12/2026
+
+Nobara, KDE Plasma 6.8, RX 9060 XT, Mesa 26.3, GStreamer 1.28.
+
+- **Codificação na placa (VA-API):** 720p60 e 1080p60 a 60 fps com imagem de teste. A primeira imagem
+  sai em menos de 0,1 s, e um quadro completo pedido por quem entra sai em 17 ms.
+- **Cores trocadas.** Uma imagem RGBA entregue ao `vapostproc` sai com os canais fora de ordem nesta
+  placa (o verde vira magenta). BGRA, RGBx e NV12 saem certos. Entregamos NV12, convertido pela
+  própria placa, e o teste de ponta a ponta confere as sete cores.
+- **Direto na placa.** Pedir a imagem por DMA-BUF entre o OpenGL e o codificador não funcionou aqui.
+  Cada quadro passa uma vez pela memória, cerca de 2 ms de processador. Dá para melhorar depois.
+- **Som do Discord.** Com uma chamada de verdade em andamento, o Discord ficou de fora. Um tocador
+  comum entrou em 0,1 s, e o mesmo tocador com o nome do Discord ficou de fora. O navegador que estava
+  com o microfone em uso também ficou, e a pessoa pode incluí-lo se quiser.
+- **EasyEffects** está em uso neste PC. Pegamos o som de cada programa antes dele, então as vozes
+  tratadas por ele não entram.
+- **Falta testar com a tela de verdade:** janela, tela inteira, jogo e a janela do aplicativo fora da
+  captura.
+
 ## Motor, 27/12/2026
 
 - Go com pion, compilado sem GStreamer nesta etapa. Linux e Windows saem do mesmo código.

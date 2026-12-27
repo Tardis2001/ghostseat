@@ -59,6 +59,10 @@ const silenceAfter = 60 * time.Millisecond
 // opusSilence é um pacote Opus de 20 ms de silêncio.
 var opusSilence = []byte{0xf8, 0xff, 0xfe}
 
+// Preview é quem transmite vendo a própria tela. Recebe o mesmo vídeo, dentro do computador: não
+// conta como pessoa assistindo nem decide o peso do vídeo.
+const Preview = "eu"
+
 // Hub distribui uma transmissão.
 type Hub struct {
 	cfg       Config
@@ -164,6 +168,9 @@ func (h *Hub) controlRate(ctx context.Context) {
 		case now := <-tick.C:
 			want := full
 			for _, p := range h.list() {
+				if p.id == Preview {
+					continue
+				}
 				if kbps, ok := p.stepRate(now); ok {
 					want = min(want, kbps)
 				}
@@ -265,7 +272,9 @@ func (h *Hub) drop(p *Peer, state string) {
 func (h *Hub) Stats() []PeerStats {
 	var out []PeerStats
 	for _, p := range h.list() {
-		out = append(out, p.stats())
+		if p.id != Preview {
+			out = append(out, p.stats())
+		}
 	}
 	return out
 }

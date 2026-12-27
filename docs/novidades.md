@@ -1,14 +1,18 @@
-**0.1.1:** corrige o campo do link em *Entrar numa sala*, que não deixava digitar nem colar. O botão
-direito agora mostra Copiar e Colar.
+**Agora transmite a sua tela de verdade, no Linux.**
 
-Versão de teste. Serve para provar a conexão direta entre os computadores.
+- **Janela:** um jogo ou programa, só com o som dele.
+- **Tela inteira:** tudo o que aparece, com o som do PC, menos o Discord e o próprio Ghostseat.
+- 720p ou 1080p a 60 quadros, feito na placa de vídeo. Há um modo leve de 720p a 30.
+- Quem transmite vê uma prévia da própria tela.
+- Sala nova: cada pessoa é um quadro, e um clique amplia. Volume em cada transmissão.
+- Pergunta antes de sair, parar de transmitir ou tirar alguém.
 
-- Criar sala, com ou sem senha, e entrar pelo link.
-- Transmitir manda um **vídeo de teste** com som baixo. A captura da tela vem na próxima etapa.
-- Quem só assiste abre o link no navegador, também no celular.
-- O botão **Copiar resultado do teste** junta os números da conexão, sem endereços nem nomes.
+O som do aplicativo do Discord nunca vai junto. Se ele estiver aberto numa aba do navegador, feche a
+aba: não dá para separar o som dela.
 
-**Windows:** baixe `Ghostseat-Setup.exe`. O Windows avisa que o programa é desconhecido, porque o
-instalador não tem assinatura paga. Clique em *Mais informações* e em *Executar assim mesmo*.
+**Windows:** já entra, cria sala e assiste. Transmitir a tela no Windows chega na próxima etapa.
+Baixe `Ghostseat-Setup.exe`. O Windows avisa que o programa é desconhecido, porque o instalador não
+tem assinatura paga. Clique em *Mais informações* e em *Executar assim mesmo*.
 
-**Linux:** baixe `Ghostseat-Linux.AppImage`, libere a execução nas propriedades do arquivo e abra.
+**Linux:** baixe `Ghostseat-Linux.AppImage`, libere a execução nas propriedades do arquivo e abra. Por
+enquanto ele usa o GStreamer do sistema, que já vem no Nobara e no Fedora.

@@ -1,6 +1,6 @@
 // Os quadros da sala: uma pessoa, a transmissão de alguém, ou a minha.
 import { Watcher } from '../watcher.mjs';
-import { h } from './dom.mjs';
+import { h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 
 const initial = (name) => ([...name][0] ?? '?').toLocaleUpperCase('pt-BR');
@@ -66,27 +66,66 @@ export class PersonTile extends Tile {
   }
 }
 
-/** A minha transmissão, para quem está transmitindo. Mostra o que está indo, sem gastar com vídeo. */
+/** A minha transmissão, para quem está transmitindo, com a prévia do que os outros veem. */
 export class MineTile extends Tile {
   constructor(key, { onPick }) {
     super(key, 'minha', onPick);
-    this.el.append(this.middle, this.label, this.marks);
+    this.video = h('video', { autoplay: true, playsInline: true, muted: true });
+    this.wanted = store.get('previa') ?? true;
+    this.eye = h('button.redondo', { type: 'button', onclick: () => {
+      this.wanted = !this.wanted;
+      store.set('previa', this.wanted);
+      this.refresh();
+    } });
+    this.el.append(this.video, this.middle, this.label, this.marks);
+    // Com a janela escondida ou minimizada, a prévia não gasta nada.
+    this.onVisible = () => this.refresh();
+    document.addEventListener('visibilitychange', this.onVisible);
   }
 
   update(publisher) {
-    const { status, label, info, viewers, hidden } = publisher;
+    this.publisher = publisher;
+    this.refresh();
+  }
+
+  refresh() {
+    const p = this.publisher;
+    if (!p) return;
     this.named('Sua transmissão');
-    if (status === 'starting') {
+    if (p.status === 'starting') {
       this.marks.replaceChildren();
-      this.middle.replaceChildren(h('div.giro'), h('strong', {}, publisher.picking ? 'Escolha na janela do sistema' : 'Começando…'));
+      this.middle.replaceChildren(h('div.giro'), h('strong', {}, p.picking ? 'Escolha na janela do sistema' : 'Começando…'));
       return;
     }
-    this.marks.replaceChildren(h('span.medida', {}, quality(info)), h('span.selo', {}, 'Transmitindo'));
-    this.middle.replaceChildren(
+    const show = this.wanted && p.previewSafe && !document.hidden && p.status === 'live';
+    if (show && !p.preview) {
+      const w = p.openPreview();
+      this.video.srcObject = w.stream;
+      w.addEventListener('status', () => this.refresh());
+      this.video.play().catch(() => {});
+    } else if (!show && p.preview) {
+      this.video.srcObject = null;
+      p.closePreview();
+    }
+    const seen = p.preview?.status === 'live' && !p.hidden;
+    this.el.classList.toggle('vivo', seen);
+    this.eye.replaceChildren(icon(this.wanted ? 'eye' : 'eye-off', 16));
+    this.eye.title = this.wanted ? 'Esconder a prévia' : 'Mostrar a prévia';
+    this.eye.setAttribute('aria-label', this.eye.title);
+    this.marks.replaceChildren(...[p.previewSafe && this.eye, h('span.medida', {}, quality(p.info)), h('span.selo', {}, 'Transmitindo')].filter(Boolean));
+    const n = p.viewers.size;
+    this.middle.replaceChildren(...(seen ? [] : [
       icon('monitor-up', 40),
-      h('strong', {}, label || (publisher.source === 'window' ? 'Uma janela' : 'A tela inteira')),
-      h('span', {}, hidden ? 'A janela está minimizada: quem assiste vê uma tela preta.' : viewers.size === 1 ? '1 pessoa assistindo' : `${viewers.size} pessoas assistindo`),
-    );
+      h('strong', {}, p.label || (p.source === 'window' ? 'Uma janela' : 'A tela inteira')),
+      h('span', {}, p.hidden ? 'A janela está minimizada: quem assiste vê uma tela preta.' : n === 1 ? '1 pessoa assistindo' : `${n} pessoas assistindo`),
+      !p.previewSafe && h('span', {}, 'Sem prévia da tela inteira neste sistema, para não virar um espelho dentro do outro.'),
+    ].filter(Boolean)));
+  }
+
+  close() {
+    document.removeEventListener('visibilitychange', this.onVisible);
+    this.publisher?.closePreview();
+    this.video.srcObject = null;
   }
 }
 

@@ -49,10 +49,12 @@ type in struct {
 
 // out é um aviso para o aplicativo.
 type out struct {
-	Ev        string                   `json:"ev"`
-	Version   string                   `json:"version,omitempty"`
-	Info      *media.Info              `json:"info,omitempty"`
-	Label     string                   `json:"label,omitempty"`
+	Ev      string      `json:"ev"`
+	Version string      `json:"version,omitempty"`
+	Info    *media.Info `json:"info,omitempty"`
+	Label   string      `json:"label,omitempty"`
+	// Preview: dá para mostrar a prévia sem espelho dentro de espelho.
+	Preview   bool                     `json:"preview,omitempty"`
 	Sound     *audio.Sound             `json:"sound,omitempty"`
 	Hidden    *bool                    `json:"hidden,omitempty"`
 	Kbps      int                      `json:"kbps,omitempty"`
@@ -222,7 +224,11 @@ func (e *engine) live(ctx context.Context, cancel context.CancelFunc, m in, stre
 	e.stream, e.hub, e.stop = stream, hub, cancel
 	e.mu.Unlock()
 	info := stream.Info()
-	e.emit(out{Ev: "started", Info: &info, Label: label})
+	preview := true
+	if s, ok := stream.(media.Screen); ok {
+		preview = s.SafePreview()
+	}
+	e.emit(out{Ev: "started", Info: &info, Label: label, Preview: preview})
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {

@@ -115,8 +115,9 @@ export function roomView(api, session, leave) {
       const top = showStrip ? thumbs[0].h + 20 : 0;
       const area = { x: 0, y: top, w: W, h: H - top };
       // Um vídeo usa a área inteira, com a proporção dele. Uma pessoa fica num quadro 16:9.
-      const room = big instanceof StreamTile ? area : fit({ x: 24, y: top + 12, w: W - 48, h: area.h - 108 });
-      places = new Map([[big, room], ...rest.map((t, i) => [t, thumbs[i]])]);
+      const room = big instanceof PersonTile ? null : area;
+      const place = room ?? fit({ x: 24, y: top + 12, w: W - 48, h: area.h - 108 });
+      places = new Map([[big, place], ...rest.map((t, i) => [t, thumbs[i]])]);
     } else {
       const boxes = grid({ x: 16, y: 16, w: W - 32, h: H - 116 }, all.length);
       places = new Map(all.map((t, i) => [t, boxes[i]]));

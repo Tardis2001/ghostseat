@@ -33,7 +33,8 @@ const step = (s) => console.log(`✓ ${s}`);
 const closers = [];
 async function openApp(name, ...extra) {
   const a = await _electron.launch({ executablePath: electronPath, args: [...(packed ? [] : [join(root, 'app')]), ...quiet, ...extra], env: { ...process.env, GHOSTSEAT_SERVIDOR: server, GHOSTSEAT_PERFIL: join(tmp, name), GHOSTSEAT_IMAGEM_DE_TESTE: 'smpte' } });
-  closers.push(() => a.close());
+  // Fecha direto: transmitindo, o aplicativo perguntaria antes.
+  closers.push(() => a.evaluate(({ app }) => app.exit(0)).catch(() => {}));
   const page = await a.firstWindow();
   page.on('pageerror', (e) => console.log(`[${name}] erro: ${e.message}`));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(`[${name}] ${m.text()}`));
@@ -95,7 +96,7 @@ try {
 
   await share(ana);
   await Promise.all([playing(jonas), playing(web)]);
-  await ana.getByText('2 pessoas assistindo').waitFor();
+  await ana.getByText('2 assistindo').waitFor();
   assert.equal(await web.locator('.quadro.foco.tela').count(), 1, 'uma transmissão só já deveria abrir grande');
   await web.screenshot({ path: join(shots, 'navegador-1.png') });
   if (process.platform === 'linux') {
@@ -110,6 +111,10 @@ try {
     });
     assert.equal(seen, '00F 0F0 0FF F00 F0F FF0 FFF', `cores: ${seen}`);
     step('as cores chegam certas');
+    await ana.waitForFunction(() => document.querySelector('.quadro.minha.vivo video')?.videoWidth > 0);
+    await ana.getByText('2 assistindo').waitFor();
+    await ana.screenshot({ path: join(shots, 'previa.png') });
+    step('quem transmite vê a prévia, e ela não conta como pessoa');
   }
   step('Ana transmite, e os dois assistem');
 

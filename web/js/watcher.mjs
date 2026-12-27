@@ -39,8 +39,9 @@ export class Watcher extends EventTarget {
   #lostTimer = 0;
   #askedAt = 0;
 
-  constructor(session, peer, media = 'screen') {
+  constructor(session, peer, { media = 'screen', audio = media === 'screen' } = {}) {
     super();
+    this.audio = audio;
     this.#session = session;
     this.#media = media;
     this.peer = peer;
@@ -62,7 +63,7 @@ export class Watcher extends EventTarget {
     this.#set('connecting');
     const pc = (this.#pc = new RTCPeerConnection({ iceServers: this.#session.ice, bundlePolicy: 'max-bundle' }));
     onlyH264(pc.addTransceiver('video', { direction: 'recvonly' }));
-    if (this.#media === 'screen') pc.addTransceiver('audio', { direction: 'recvonly' });
+    if (this.audio) pc.addTransceiver('audio', { direction: 'recvonly' });
     // Os emotes passam por aqui. O canal aberto também evita que o navegador adormeça a página.
     this.channel = pc.createDataChannel('ghostseat', { ordered: true });
 

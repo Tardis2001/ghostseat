@@ -43,6 +43,9 @@ type Screen interface {
 	Label() string
 	// SetAllowCalls deixa ou não entrar o som do navegador que está em chamada.
 	SetAllowCalls(bool)
+	// SafePreview diz se quem transmite pode ver a prévia sem o efeito de espelho dentro de espelho:
+	// é uma janela, ou a janela do aplicativo não aparece na captura.
+	SafePreview() bool
 	// Captured conta os quadros que chegaram da tela.
 	Captured() uint64
 }

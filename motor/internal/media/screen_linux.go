@@ -87,6 +87,8 @@ type linuxScreen struct {
 	firstFrame  chan struct{}
 	firstOnce   sync.Once
 	hidden      atomic.Bool
+	// unseen: a janela do aplicativo ficou fora da captura.
+	unseen bool
 }
 
 // captureBranch é uma captura. Fica num pipeline separado do codificador: quando ela emperra, o
@@ -216,6 +218,7 @@ func (s *linuxScreen) pick(ctx context.Context) (w, h int, window compositor.Win
 	}
 	snap := s.kwin.Snapshot()
 	if kind == portal.KindMonitor {
+		s.unseen = s.kwin.HideFromCapture(s.opts.Self, true)
 		if o, found := compositor.MatchOutput(snap.Outputs, st.X, st.Y, st.HasPosition, st.Width, st.Height); found {
 			s.label, window.Output = o.Name, o.Name
 			// O sistema informa o tamanho já dividido pela escala; a imagem vem em pontos reais.
@@ -668,8 +671,11 @@ func (s *linuxScreen) startSound(window compositor.Window) {
 	})
 }
 
-func (s *linuxScreen) Info() Info                 { return s.info }
-func (s *linuxScreen) Label() string              { return s.label }
+func (s *linuxScreen) Info() Info    { return s.info }
+func (s *linuxScreen) Label() string { return s.label }
+func (s *linuxScreen) SafePreview() bool {
+	return s.opts.Kind == SourceWindow || s.unseen || s.opts.Pattern != ""
+}
 func (s *linuxScreen) Video() <-chan EncodedFrame { return s.video }
 func (s *linuxScreen) Captured() uint64           { return s.policy.count() }
 func (s *linuxScreen) Err() <-chan error          { return s.errs }
@@ -795,6 +801,9 @@ func (s *linuxScreen) Stop() error {
 			s.session.Close()
 		}
 		if s.kwin != nil {
+			if s.unseen {
+				s.kwin.HideFromCapture(s.opts.Self, false)
+			}
 			s.kwin.Close()
 		}
 		// O Go só devolve a memória do GStreamer quando recolhe o lixo, e um motor parado quase não

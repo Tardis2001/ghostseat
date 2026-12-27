@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Do Openlive, helper/internal/compositor/kwin.go (https://github.com/henriquefps/openlive).
-// Muda o nome do script e onde ele é gravado.
+// Muda o nome do script e acrescenta HideFromCapture.
 
 package compositor
 
@@ -72,6 +72,7 @@ type KWin struct {
 	last    Snapshot
 	have    bool
 	updates chan Snapshot
+	hidden  chan int
 	ready   chan struct{}
 	once    sync.Once
 	closed  sync.Once
@@ -139,6 +140,7 @@ func watchKWinOn(ctx context.Context, conn *dbus.Conn, plugin string) (*KWin, er
 		conn:    conn,
 		plugin:  plugin,
 		updates: make(chan Snapshot, 1),
+		hidden:  make(chan int, 1),
 		ready:   make(chan struct{}),
 	}
 	if err := conn.Export(kwinWatch{k}, watchPath, watchIface); err != nil {
@@ -242,6 +244,59 @@ func (k *KWin) runScript(id int32) error {
 		}
 	}
 	return fmt.Errorf("kwin: could not run the watch script")
+}
+
+// hideScript marca as janelas de um processo para não aparecerem em capturas (Plasma 6.6 ou mais
+// novo), ou desfaz isso. Responde com o número de janelas em que a marca pegou.
+const hideScript = `
+const pid = %d, on = %t;
+let n = 0;
+for (const w of workspace.windowList()) {
+  if (w.pid !== pid || w.excludeFromCapture === undefined) continue;
+  w.excludeFromCapture = on;
+  if (w.excludeFromCapture === on) n++;
+}
+callDBus(%q, %q, %q, "Hidden", n);
+`
+
+// Hidden recebe a resposta do hideScript.
+func (w kwinWatch) Hidden(n int32) *dbus.Error {
+	select {
+	case w.k.hidden <- int(n):
+	default:
+	}
+	return nil
+}
+
+// HideFromCapture tira as janelas de um processo das capturas de tela, ou as devolve. Diz se
+// funcionou: um Plasma mais antigo não tem esse recurso.
+func (k *KWin) HideFromCapture(pid int, on bool) bool {
+	f, err := os.CreateTemp("", "ghostseat-kwin-*.js")
+	if err != nil {
+		return false
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = fmt.Fprintf(f, hideScript, pid, on, k.conn.Names()[0], string(watchPath), watchIface)
+	if cerr := f.Close(); err != nil || cerr != nil {
+		return false
+	}
+	name := k.plugin + "-esconder"
+	scripting := k.conn.Object(kwinDest, "/Scripting")
+	_ = scripting.Call(kwinScripting+".unloadScript", 0, name).Err
+	var id int32
+	if err := scripting.Call(kwinScripting+".loadScript", 0, f.Name(), name).Store(&id); err != nil || id < 0 {
+		return false
+	}
+	defer func() { _ = scripting.Call(kwinScripting+".unloadScript", 0, name).Err }()
+	if err := k.runScript(id); err != nil {
+		return false
+	}
+	select {
+	case n := <-k.hidden:
+		return n > 0
+	case <-time.After(answerTimeout):
+		return false
+	}
 }
 
 // Snapshot returns the latest state.

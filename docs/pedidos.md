@@ -14,3 +14,9 @@ Vieram depois da especificação, em 27/12/2026. Entram junto com o acabamento.
   têm movimento. São o primeiro corte quando faltar recurso, e somem para quem pediu menos movimento
   no sistema.
 - **Volume** fácil de achar em cada transmissão, com ícone de som e um clique para silenciar.
+- **Prévia da própria tela** para quem transmite, sem som. Pedido importante.
+
+## Para rever antes da versão final
+
+- Ligar ou não o código para criar salas. Hoje qualquer pessoa com o aplicativo cria uma sala neste
+  ponto de encontro. A opção está pronta e desligada (`GHOSTSEAT_CODIGO_CRIACAO`), por escolha do dono.
