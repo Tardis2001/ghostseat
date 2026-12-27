@@ -16,6 +16,13 @@ Vieram depois da especificação, em 27/12/2026. Entram junto com o acabamento.
 - **Volume** fácil de achar em cada transmissão, com ícone de som e um clique para silenciar.
 - **Prévia da própria tela** para quem transmite, sem som. Pedido importante.
 
+- **Cliques:** um botão responde em qualquer ponto dele, nunca aciona o quadro de trás, e cliques
+  seguidos não se perdem. `testes/cliques.mjs` confere isso.
+
+## Ideias para depois
+
+- **Emotes.** Estavam na especificação e saíram desta versão por escolha do dono.
+
 ## Para rever antes da versão final
 
 - Ligar ou não o código para criar salas. Hoje qualquer pessoa com o aplicativo cria uma sala neste

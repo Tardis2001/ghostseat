@@ -73,4 +73,5 @@ jobs:
         env: { NAVEGADOR: '${{ matrix.navegador }}' }
         run: |
           node testes/digitar.mjs
+          ${{ runner.os == 'Linux' && 'node testes/cliques.mjs' || 'true' }}
           node testes/ponta-a-ponta.mjs

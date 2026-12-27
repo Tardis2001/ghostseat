@@ -14,6 +14,18 @@ export function h(spec, props = {}, ...children) {
   return el;
 }
 
+const filled = new WeakMap();
+/**
+ * Refaz o conteúdo só quando `key` muda. Trocar um botão enquanto a pessoa está clicando faz o
+ * navegador perder o clique, ou entregá-lo ao que está atrás.
+ */
+export function fill(el, key, build) {
+  const k = JSON.stringify(key);
+  if (filled.get(el) === k) return;
+  filled.set(el, k);
+  el.replaceChildren(...[build()].flat(Infinity).filter((c) => c != null && c !== false));
+}
+
 /** Aviso curto que some sozinho. */
 export function toast(text) {
   document.querySelector('.faixa')?.remove();
@@ -32,6 +44,8 @@ export function dialog(...children) {
 
 /** Pergunta antes de fazer algo que não volta. Resolve com verdadeiro só no botão de confirmar. */
 export function confirm({ title, text, yes, danger = true }) {
+  // Cliques repetidos não abrem uma pergunta em cima da outra.
+  if (document.querySelector('dialog[open]')) return Promise.resolve(false);
   return new Promise((resolve) => {
     let answer = false;
     const box = dialog(

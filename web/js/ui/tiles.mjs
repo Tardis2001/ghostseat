@@ -1,14 +1,30 @@
 // Os quadros da sala: uma pessoa, a transmissão de alguém, ou a minha.
 import { Watcher } from '../watcher.mjs';
-import { h, store } from './dom.mjs';
-import { icon } from './icons.mjs';
+import { fill, h, store } from './dom.mjs';
+import { icon, setIcon } from './icons.mjs';
 
 const initial = (name) => ([...name][0] ?? '?').toLocaleUpperCase('pt-BR');
 const color = (m) => `var(--pessoa-${m.color})`;
 export const quality = (s) => (s?.h ? `${s.h}p ${s.fps}` : '');
 
+const SPOKEN = { globe: 'pelo navegador', 'wifi-off': 'sem conexão' };
+function labelled(name) {
+  const el = icon(name, 14);
+  if (SPOKEN[name]) {
+    el.removeAttribute('aria-hidden');
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', SPOKEN[name]);
+  }
+  return el;
+}
+
+const onControl = (e, tile) => {
+  const path = e.composedPath();
+  return path.slice(0, path.indexOf(tile)).some((n) => n.matches?.('button, input, .volume'));
+};
+
 class Tile {
-  constructor(key, kind, onPick) {
+  constructor(key, kind, { onPick, onFull }) {
     this.key = key;
     this.label = h('div.nome');
     this.marks = h('div.marcas');
@@ -16,7 +32,10 @@ class Tile {
     this.el = h(`section.quadro.${kind}`, {
       tabIndex: 0,
       role: 'button',
-      onclick: (e) => !e.target.closest('button, input, .volume') && onPick(this),
+      // O caminho do clique, e não o alvo: o botão clicado pode já ter mudado quando chega aqui.
+      // O segundo clique de um duplo não desfaz o primeiro.
+      onclick: (e) => e.detail < 2 && !onControl(e, this.el) && onPick(this),
+      ondblclick: (e) => !onControl(e, this.el) && onFull?.(this),
       onkeydown: (e) => {
         if (e.target !== this.el || (e.key !== 'Enter' && e.key !== ' ')) return;
         e.preventDefault();
@@ -25,9 +44,10 @@ class Tile {
     });
   }
 
-  named(text, ...more) {
-    this.label.replaceChildren(...more.filter(Boolean), h('span', {}, text));
-    this.el.setAttribute('aria-label', this.describe(text));
+  named(text, ...icons) {
+    const names = icons.filter(Boolean);
+    fill(this.label, [text, names], () => [...names.map((n) => labelled(n)), h('span', {}, text)]);
+    if (this.el.getAttribute('aria-label') !== this.describe(text)) this.el.setAttribute('aria-label', this.describe(text));
   }
 
   describe(text) {
@@ -40,7 +60,7 @@ class Tile {
 /** Uma pessoa: a inicial dela num círculo. */
 export class PersonTile extends Tile {
   constructor(key, { onPick, onRemove }) {
-    super(key, 'pessoa', onPick);
+    super(key, 'pessoa', { onPick });
     this.ball = h('span.bola', { 'aria-hidden': 'true' });
     this.remove = h('button.redondo', { type: 'button', onclick: () => onRemove(this.member) }, icon('user-x', 16));
     this.el.append(this.ball, this.label, this.marks);
@@ -52,24 +72,18 @@ export class PersonTile extends Tile {
     this.ball.style.background = color(member);
     this.ball.textContent = initial(member.name);
     this.el.classList.toggle('ausente', member.away);
-    const web = member.client === 'web' && icon('globe', 14);
-    if (web) {
-      web.removeAttribute('aria-hidden');
-      web.setAttribute('role', 'img');
-      web.setAttribute('aria-label', 'pelo navegador');
-    }
-    const lost = member.away && icon('wifi-off', 14);
-    this.named(member.id === me ? `${member.name} (você)` : member.name, lost, web);
+    this.named(member.id === me ? `${member.name} (você)` : member.name, member.away && 'wifi-off', member.client === 'web' && 'globe');
     this.remove.title = `Tirar ${member.name} da sala`;
     this.remove.setAttribute('aria-label', this.remove.title);
-    this.marks.replaceChildren(...[member.screen && h('span.selo', {}, 'Transmitindo'), owner && member.id !== me && this.remove].filter(Boolean));
+    const removable = owner && member.id !== me;
+    fill(this.marks, [!!member.screen, removable], () => [member.screen && h('span.selo', {}, 'Transmitindo'), removable && this.remove]);
   }
 }
 
 /** A minha transmissão, para quem está transmitindo, com a prévia do que os outros veem. */
 export class MineTile extends Tile {
-  constructor(key, { onPick }) {
-    super(key, 'minha', onPick);
+  constructor(key, on) {
+    super(key, 'minha', on);
     this.video = h('video', { autoplay: true, playsInline: true, muted: true });
     this.wanted = store.get('previa') ?? true;
     this.eye = h('button.redondo', { type: 'button', onclick: () => {
@@ -93,8 +107,8 @@ export class MineTile extends Tile {
     if (!p) return;
     this.named('Sua transmissão');
     if (p.status === 'starting') {
-      this.marks.replaceChildren();
-      this.middle.replaceChildren(h('div.giro'), h('strong', {}, p.picking ? 'Escolha na janela do sistema' : 'Começando…'));
+      fill(this.marks, null, () => []);
+      fill(this.middle, ['starting', p.picking], () => [h('div.giro'), h('strong', {}, p.picking ? 'Escolha na janela do sistema' : 'Começando…')]);
       return;
     }
     const show = this.wanted && p.previewSafe && !document.hidden && p.status === 'live';
@@ -109,17 +123,16 @@ export class MineTile extends Tile {
     }
     const seen = p.preview?.status === 'live' && !p.hidden;
     this.el.classList.toggle('vivo', seen);
-    this.eye.replaceChildren(icon(this.wanted ? 'eye' : 'eye-off', 16));
-    this.eye.title = this.wanted ? 'Esconder a prévia' : 'Mostrar a prévia';
-    this.eye.setAttribute('aria-label', this.eye.title);
-    this.marks.replaceChildren(...[p.previewSafe && this.eye, h('span.medida', {}, quality(p.info)), h('span.selo', {}, 'Transmitindo')].filter(Boolean));
+    setIcon(this.eye, this.wanted ? 'eye' : 'eye-off', this.wanted ? 'Esconder a prévia' : 'Mostrar a prévia', 18);
+    this.eye.title = this.eye.getAttribute('aria-label');
+    fill(this.marks, [p.previewSafe, quality(p.info)], () => [p.previewSafe && this.eye, h('span.medida', {}, quality(p.info)), h('span.selo', {}, 'Transmitindo')]);
     const n = p.viewers.size;
-    this.middle.replaceChildren(...(seen ? [] : [
+    fill(this.middle, seen ? null : [p.label, p.source, p.hidden, n, p.previewSafe], () => (seen ? [] : [
       icon('monitor-up', 40),
       h('strong', {}, p.label || (p.source === 'window' ? 'Uma janela' : 'A tela inteira')),
       h('span', {}, p.hidden ? 'A janela está minimizada: quem assiste vê uma tela preta.' : n === 1 ? '1 pessoa assistindo' : `${n} pessoas assistindo`),
       !p.previewSafe && h('span', {}, 'Sem prévia da tela inteira neste sistema, para não virar um espelho dentro do outro.'),
-    ].filter(Boolean)));
+    ]));
   }
 
   close() {
@@ -131,8 +144,8 @@ export class MineTile extends Tile {
 
 /** A transmissão de outra pessoa. A conexão com ela só existe enquanto o quadro está aberto. */
 export class StreamTile extends Tile {
-  constructor(key, session, member, { onPick }) {
-    super(key, 'tela', onPick);
+  constructor(key, session, member, on) {
+    super(key, 'tela', on);
     this.session = session;
     this.member = member;
     this.level = 1;
@@ -153,8 +166,8 @@ export class StreamTile extends Tile {
 
   update(member) {
     this.member = member;
-    this.named(member.name, icon('monitor', 14));
-    this.marks.replaceChildren(h('span.medida', {}, quality(member.screen)), h('span.selo', {}, 'Transmitindo'));
+    this.named(member.name, 'monitor');
+    fill(this.marks, quality(member.screen), () => [h('span.medida', {}, quality(member.screen)), h('span.selo', {}, 'Transmitindo')]);
     this.volume.hidden = !member.screen?.audio;
   }
 
@@ -167,8 +180,7 @@ export class StreamTile extends Tile {
     this.video.muted = muted;
     this.slider.value = muted ? 0 : Math.round(this.level * 100);
     this.volume.classList.toggle('mudo', muted);
-    this.mute.replaceChildren(icon(muted ? 'volume-x' : this.level < 0.5 ? 'volume-1' : 'volume-2', 18));
-    this.mute.setAttribute('aria-label', muted ? 'Ligar o som' : 'Silenciar');
+    setIcon(this.mute, muted ? 'volume-x' : this.level < 0.5 ? 'volume-1' : 'volume-2', muted ? 'Ligar o som' : 'Silenciar', 18);
     this.mute.title = this.mute.getAttribute('aria-label');
   }
 
@@ -203,7 +215,7 @@ export class StreamTile extends Tile {
       live: () => (this.blocked ? [h('button.botao.principal', { type: 'button', onclick: () => (this.setVolume(this.level, false), this.render()) }, icon('volume-2', 18), 'Ligar o som')] : []),
       closed: () => [],
     }[w.status];
-    this.middle.replaceChildren(...content());
+    fill(this.middle, [w.status, w.reason, this.blocked, this.member.name], content);
   }
 
   /** Números para o resultado do teste. */

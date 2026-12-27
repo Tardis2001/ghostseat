@@ -40,7 +40,7 @@ de quem transmite.
    codificado, para medir a rede sem depender de placa de vídeo. Testar com CGNAT e 4G.
 2. **Linux.** Janela com o som só dela. Tela inteira com o som do PC sem o Discord.
 3. **Windows.** Assistir, depois captura e som por programa.
-4. **Câmera, emotes, configurações, visual e instaladores.**
+4. **Câmera, configurações, visual e instaladores.** Os emotes ficaram como ideia para depois.
 
 ## Riscos e o que fazer
 

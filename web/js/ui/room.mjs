@@ -2,9 +2,9 @@
 import { BRAND } from '../brand.mjs';
 import { ScreenPublisher } from '../engine.mjs';
 import { networkReport } from '../report.mjs';
-import { confirm, dialog, h, store, toast } from './dom.mjs';
+import { confirm, dialog, fill, h, store, toast } from './dom.mjs';
 import { downloadLink } from './home.mjs';
-import { icon } from './icons.mjs';
+import { icon, setIcon } from './icons.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
 import { askShare } from './share.mjs';
 import { errorText } from './text.mjs';
@@ -37,7 +37,7 @@ export function roomView(api, session, leave) {
     store.set('participantes', people);
     arrange();
   }, '.menor');
-  const back = control('minimize', 'Ver todos', () => pick(null), '.menor');
+  const back = control('layout-grid', 'Ver todos', () => pick(null), '.menor');
   const full = control('maximize', 'Tela cheia', toggleFull, '.menor');
   const test = control('gauge', 'Copiar resultado do teste', onTest, '.menor');
   const status = h('button.botao.simples', { type: 'button', hidden: true, 'aria-label': 'Detalhes da sua transmissão', onclick: () => showPanel(panel.hidden) });
@@ -68,7 +68,7 @@ export function roomView(api, session, leave) {
     for (const [key, m] of wanted) {
       let tile = tiles.get(key);
       if (!tile) {
-        tile = key === 'minha' ? new MineTile(key, { onPick }) : key.endsWith(':tela') ? new StreamTile(key, session, m, { onPick }) : new PersonTile(key, { onPick, onRemove });
+        tile = key === 'minha' ? new MineTile(key, { onPick, onFull }) : key.endsWith(':tela') ? new StreamTile(key, session, m, { onPick, onFull }) : new PersonTile(key, { onPick, onRemove });
         tile.fresh = true;
         tiles.set(key, tile);
         stage.append(tile.el);
@@ -92,6 +92,12 @@ export function roomView(api, session, leave) {
   function onPick(tile) {
     chosen = true;
     pick(focus === tile.key ? null : tile.key);
+  }
+
+  /** Clique duplo: grande e em tela cheia, ou de volta. */
+  function onFull(tile) {
+    if (focus !== tile.key) pick(tile.key);
+    toggleFull();
   }
 
   function pick(key) {
@@ -157,12 +163,11 @@ export function roomView(api, session, leave) {
     else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
     else [...tiles.values()].find((t) => t.key === focus)?.video?.webkitEnterFullscreen?.(); // iPhone: só o próprio vídeo.
   }
-  const onFull = () => {
+  const onFullChange = () => {
     const on = !!document.fullscreenElement;
-    full.replaceChildren(icon(on ? 'minimize' : 'maximize', 22));
-    full.setAttribute('aria-label', on ? 'Sair da tela cheia' : 'Tela cheia');
+    setIcon(full, on ? 'minimize' : 'maximize', on ? 'Sair da tela cheia' : 'Tela cheia');
   };
-  document.addEventListener('fullscreenchange', onFull);
+  document.addEventListener('fullscreenchange', onFullChange);
   const resize = new ResizeObserver(() => arrange({ animate: false }));
   resize.observe(el);
 
@@ -204,6 +209,7 @@ export function roomView(api, session, leave) {
       if (ok) publisher.stop();
       return;
     }
+    if (document.querySelector('dialog[open]')) return;
     const choice = await askShare({ capture: publisher.canCapture });
     if (choice) publisher.start(choice);
   }
@@ -256,10 +262,9 @@ export function roomView(api, session, leave) {
     const { status: s, viewers, info, sound, kbps } = publisher;
     share.classList.toggle('perigo', s === 'live');
     share.classList.toggle('principal', s !== 'live');
-    share.replaceChildren(icon(s === 'live' ? 'circle-stop' : s === 'starting' ? 'x' : 'monitor-up', 22));
-    share.setAttribute('aria-label', s === 'live' ? 'Parar de transmitir' : s === 'starting' ? 'Cancelar' : 'Transmitir');
+    setIcon(share, s === 'live' ? 'circle-stop' : s === 'starting' ? 'x' : 'monitor-up', s === 'live' ? 'Parar de transmitir' : s === 'starting' ? 'Cancelar' : 'Transmitir');
     status.hidden = s !== 'live';
-    status.replaceChildren(h('span.selo', {}, 'Transmitindo'), viewers.size === 1 ? '1 assistindo' : `${viewers.size} assistindo`);
+    fill(status, viewers.size, () => [h('span.selo', {}, 'Transmitindo'), viewers.size === 1 ? '1 assistindo' : `${viewers.size} assistindo`]);
 
     const lines = [];
     const line = (name, warn, ...text) => lines.push(h(`div.linha${warn ? '.aviso' : ''}`, {}, icon(name, 16), h('span', {}, ...text)));
@@ -280,7 +285,7 @@ export function roomView(api, session, leave) {
         }
       }
     }
-    panel.replaceChildren(...lines);
+    fill(panel, lines.map((l) => l.outerHTML), () => lines);
     const warnings = lines.filter((l) => l.classList.contains('aviso')).map((l) => l.textContent).join();
     if (s !== 'live') showPanel(false);
     else if (s !== onPublisher.last || (warnings && warnings !== warned)) showPanel(true, 10_000);
@@ -316,7 +321,7 @@ export function roomView(api, session, leave) {
     destroy() {
       clearTimeout(idle);
       resize.disconnect();
-      document.removeEventListener('fullscreenchange', onFull);
+      document.removeEventListener('fullscreenchange', onFullChange);
       if (document.fullscreenElement) document.exitFullscreen();
       publisher?.stop();
       for (const t of tiles.values()) t.close();

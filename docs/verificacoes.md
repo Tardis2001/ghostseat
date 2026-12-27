@@ -64,8 +64,12 @@ Nobara, KDE Plasma 6.8, RX 9060 XT, Mesa 26.3, GStreamer 1.28.
   com o microfone em uso também ficou, e a pessoa pode incluí-lo se quiser.
 - **EasyEffects** está em uso neste PC. Pegamos o som de cada programa antes dele, então as vozes
   tratadas por ele não entram.
-- **Falta testar com a tela de verdade:** janela, tela inteira, jogo e a janela do aplicativo fora da
-  captura.
+- **Teste real, com a tela inteira e um amigo em outra casa, em chamada no Discord:** ele viu a tela,
+  ouviu o vídeo que tocava no navegador e não ouviu a própria voz voltar.
+- **Não testado em uso real, por escolha do dono:** transmitir só uma janela, e fechar e abrir o
+  Discord no meio. O que cobre isso hoje: as regras têm testes automáticos, e um tocador com o nome do
+  Discord, aberto e fechado no meio de uma captura de verdade, ficou de fora o tempo todo.
+- **Falta medir:** um jogo de verdade.
 
 ## Motor, 27/12/2026
 

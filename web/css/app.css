@@ -8,7 +8,8 @@ a { color: var(--foco); }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 button, input { font: inherit; color: inherit; }
-.icone { flex: none; display: block; }
+/* O clique é sempre do botão, nunca do desenho dentro dele. */
+.icone { flex: none; display: block; pointer-events: none; }
 
 .botao { display: inline-flex; align-items: center; justify-content: center; gap: var(--e-2); min-height: 40px; padding: 0 var(--e-4); border: 0; border-radius: var(--canto-1); background: var(--fundo-3); color: var(--texto); font-weight: 600; font-size: var(--t-2); cursor: pointer; transition: background var(--rapido), transform var(--rapido); text-decoration: none; }
 .botao:hover { background: var(--fundo-4); }
@@ -64,7 +65,9 @@ button, input { font: inherit; color: inherit; }
 .quadro.mini .marcas, .quadro.mini .meio > :not(.giro), .quadro.mini .volume { display: none; }
 .quadro.minha { background: linear-gradient(160deg, #2a2553, var(--fundo-1)); }
 .giro { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--fundo-4); border-top-color: var(--marca); animation: girar 0.9s linear infinite; }
-.redondo { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--veu); color: var(--texto); cursor: pointer; transition: background var(--rapido); }
+.redondo { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--veu); color: var(--texto); cursor: pointer; transition: background var(--rapido); }
+/* Uma folga em volta: errar por pouco ainda acerta. */
+.redondo::before { content: ''; position: absolute; inset: -5px; }
 .redondo:hover { background: var(--fundo-4); }
 
 .volume { position: absolute; right: var(--e-2); bottom: var(--e-2); display: flex; align-items: center; padding: 2px; border-radius: 99px; background: var(--veu); opacity: 0; transition: opacity var(--rapido); }
@@ -72,10 +75,14 @@ button, input { font: inherit; color: inherit; }
 .volume .redondo { background: none; }
 .volume input { width: 0; opacity: 0; margin: 0; accent-color: var(--marca); transition: width var(--suave), opacity var(--suave), margin var(--suave); cursor: pointer; }
 .volume:hover input, .volume:focus-within input, .quadro.foco .volume input { width: 96px; opacity: 1; margin: 0 var(--e-3) 0 var(--e-1); }
-.quadro.foco .volume { bottom: 76px; right: var(--e-4); }
-.quadro.foco .nome { bottom: 80px; left: var(--e-4); }
+.quadro.foco .volume { bottom: 92px; right: var(--e-4); }
+.quadro.foco .nome { bottom: 96px; left: var(--e-4); }
 
 .barra { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: center; gap: var(--e-3); padding: var(--e-5) var(--e-4) var(--e-3); background: linear-gradient(transparent, rgb(8 9 12 / 0.8)); transition: opacity var(--suave), transform var(--suave); }
+/* A faixa é só um fundo: quem recebe clique são os botões dela. */
+.barra, .barra .lado { pointer-events: none; }
+.barra button { pointer-events: auto; }
+.sala.quieta .barra button { pointer-events: none; }
 .barra .lado { flex: 1 1 0; display: flex; align-items: center; gap: var(--e-2); min-width: 0; font-size: var(--t-2); color: var(--texto-2); }
 .barra .lado.fim { justify-content: flex-end; }
 .barra .lado span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

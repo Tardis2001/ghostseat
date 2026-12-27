@@ -1,0 +1,118 @@
+// O que os testes de tela têm em comum: servidor, aplicativos sem janela nem som, e navegador.
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron, chromium } from 'playwright-core';
+
+export const root = fileURLToPath(new URL('..', import.meta.url));
+// APLICATIVO=caminho testa o aplicativo já empacotado.
+const packed = process.env.APLICATIVO;
+const electronPath = packed ?? createRequire(join(root, 'app/package.json'))('electron');
+export const shots = join(root, 'testes/registros');
+mkdirSync(shots, { recursive: true });
+const tmp = mkdtempSync(join(tmpdir(), 'ghostseat-teste-'));
+const quiet = ['--mute-audio', ...(process.platform === 'linux' ? ['--ozone-platform=headless', '--no-sandbox'] : [])];
+const closers = [];
+
+/** Um ponto de encontro só para o teste. */
+export class Server {
+  constructor(port) {
+    this.port = port;
+    this.url = `http://localhost:${port}`;
+  }
+
+  async start() {
+    this.child = spawn(process.execPath, [join(root, 'server/index.mjs')], { env: { ...process.env, PORT: String(this.port), GHOSTSEAT_DADOS: join(tmp, 'dados') }, stdio: ['ignore', 'pipe', 'inherit'] });
+    await new Promise((r) => this.child.stdout.once('data', r));
+    return this;
+  }
+
+  async kill() {
+    this.child.kill('SIGKILL');
+    await new Promise((r) => this.child.once('exit', r));
+  }
+}
+
+export const step = (s) => console.log(`✓ ${s}`);
+
+function listen(page, name) {
+  page.on('pageerror', (e) => console.log(`[${name}] erro: ${e.message}`));
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/Failed to load resource/.test(m.text()) && console.log(`[${name}] ${m.text()}`));
+  return page;
+}
+
+export async function openApp(name, { server, args = [], size, env = {} }) {
+  const a = await _electron.launch({ executablePath: electronPath, args: [...(packed ? [] : [join(root, 'app')]), ...quiet, ...args], env: { ...process.env, GHOSTSEAT_SERVIDOR: server, GHOSTSEAT_PERFIL: join(tmp, name), GHOSTSEAT_IMAGEM_DE_TESTE: 'smpte', ...env } });
+  // Fecha direto: transmitindo, o aplicativo perguntaria antes.
+  closers.push(() => a.evaluate(({ app }) => app.exit(0)).catch(() => {}));
+  const page = listen(await a.firstWindow(), name);
+  if (size) await a.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), size);
+  page.pid = a.process().pid;
+  return page;
+}
+
+let browser;
+export async function openBrowser(name) {
+  if (!browser) {
+    browser = await chromium.launch({ executablePath: process.env.NAVEGADOR ?? '/usr/bin/brave-browser', headless: true, args: ['--mute-audio', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+    closers.push(() => browser.close());
+  }
+  return listen(await (await browser.newContext()).newPage(), name);
+}
+
+export const button = (page, name) => page.getByRole('button', { name, exact: true });
+/** Confirma na pergunta que aparece antes de algo sem volta. */
+export const answer = (page, yes) => page.getByRole('dialog').getByRole('button', { name: yes, exact: true }).click();
+export const playing = (page, n = 1) => page.waitForFunction((want) => [...document.querySelectorAll('.quadro.tela video')].filter((v) => v.videoWidth > 0 && v.currentTime > 0.5 && getComputedStyle(v).opacity > 0.9).length >= want, n, { timeout: 20_000 });
+
+export async function createRoom(page, name, password) {
+  await page.getByLabel('Seu nome').fill(name);
+  if (password) {
+    await button(page, 'Criar com senha').click();
+    await page.getByLabel(/Senha da sala/).fill(password);
+  }
+  await button(page, 'Criar sala').click();
+  return button(page, 'Copiar link').getAttribute('data-link');
+}
+
+export async function joinRoom(page, name, link) {
+  await page.goto(link);
+  await page.getByLabel('Seu nome').fill(name);
+  await button(page, 'Entrar').click();
+  await button(page, 'Copiar link').waitFor();
+}
+
+/** Transmite do jeito que uma pessoa faz: no Linux escolhe na janela, no Windows manda o vídeo de teste. */
+export async function share(page, { source = 'Tela inteira', quality = '720p' } = {}) {
+  await button(page, 'Transmitir').click();
+  const box = page.getByRole('dialog');
+  if (process.platform === 'linux') {
+    await box.getByText(source, { exact: true }).click();
+    await box.getByText(quality, { exact: true }).click();
+    await box.getByRole('button', { name: 'Transmitir' }).click();
+  } else {
+    await box.getByRole('button', { name: 'Mandar o vídeo de teste' }).click();
+  }
+  await button(page, 'Parar de transmitir').waitFor({ timeout: 20_000 });
+}
+
+/** Roda o teste e limpa tudo no fim, dando certo ou não. */
+export async function run(test, ...servers) {
+  try {
+    await test();
+    console.log('\nTudo certo.');
+  } catch (e) {
+    console.error('\nFalhou:', e.message);
+    process.exitCode = 1;
+  }
+  for (const c of closers.reverse()) await c().catch(() => {});
+  for (const s of servers) s.child?.kill();
+  try {
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  } catch {
+    // No Windows, um processo que ainda está fechando segura a pasta. Ela é temporária.
+  }
+}
