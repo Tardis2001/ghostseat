@@ -32,14 +32,29 @@ if (!server) {
 const step = (s) => console.log(`✓ ${s}`);
 const closers = [];
 async function openApp(name, ...extra) {
-  const a = await _electron.launch({ executablePath: electronPath, args: [...(packed ? [] : [join(root, 'app')]), ...quiet, ...extra], env: { ...process.env, GHOSTSEAT_SERVIDOR: server, GHOSTSEAT_PERFIL: join(tmp, name) } });
+  const a = await _electron.launch({ executablePath: electronPath, args: [...(packed ? [] : [join(root, 'app')]), ...quiet, ...extra], env: { ...process.env, GHOSTSEAT_SERVIDOR: server, GHOSTSEAT_PERFIL: join(tmp, name), GHOSTSEAT_IMAGEM_DE_TESTE: 'smpte' } });
   closers.push(() => a.close());
   const page = await a.firstWindow();
   page.on('pageerror', (e) => console.log(`[${name}] erro: ${e.message}`));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(`[${name}] ${m.text()}`));
   return page;
 }
-const playing = (page, n = 1) => page.waitForFunction((want) => [...document.querySelectorAll('.quadro video')].filter((v) => v.videoWidth > 0 && v.currentTime > 0.5).length >= want, n, { timeout: 20_000 });
+const playing = (page, n = 1) => page.waitForFunction((want) => [...document.querySelectorAll('.quadro video')].filter((v) => v.videoWidth > 0 && v.currentTime > 0.5 && getComputedStyle(v).opacity > 0.9).length >= want, n, { timeout: 20_000 });
+/** Transmite do jeito que uma pessoa faz: no Linux escolhe na janela, no Windows manda o vídeo de teste. */
+async function share(page, { source = 'Tela inteira', quality = '720p' } = {}) {
+  await button(page, 'Transmitir').click();
+  const box = page.getByRole('dialog');
+  if (process.platform === 'linux') {
+    await box.getByText(source, { exact: true }).click();
+    await box.getByText(quality, { exact: true }).click();
+    await box.getByRole('button', { name: 'Transmitir' }).click();
+  } else {
+    await box.getByRole('button', { name: 'Mandar o vídeo de teste' }).click();
+  }
+  await button(page, 'Parar de transmitir').waitFor({ timeout: 20_000 });
+}
+/** Confirma na pergunta que aparece antes de algo sem volta. */
+const answer = (page, yes) => page.getByRole('dialog').getByRole('button', { name: yes, exact: true }).click();
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
 try {
@@ -49,7 +64,7 @@ try {
   await ana.getByLabel(/Senha da sala/).fill('gato');
   await button(ana, 'Criar sala').click();
   await button(ana, 'Copiar link').waitFor();
-  const room = await button(ana, 'Copiar link').getAttribute('title');
+  const room = await button(ana, 'Copiar link').getAttribute('data-link');
   await button(ana, 'Copiar link').click();
   await ana.getByText('Link copiado').waitFor();
   step('Ana criou a sala com senha');
@@ -78,18 +93,52 @@ try {
   await web.getByText('Bia (você)').waitFor();
   step('Bia entrou pelo navegador');
 
-  await button(ana, 'Transmitir').click();
+  await share(ana);
   await Promise.all([playing(jonas), playing(web)]);
   await ana.getByText('2 pessoas assistindo').waitFor();
+  assert.equal(await web.locator('.quadro.foco.tela').count(), 1, 'uma transmissão só já deveria abrir grande');
+  await web.screenshot({ path: join(shots, 'navegador-1.png') });
+  if (process.platform === 'linux') {
+    // As barras de teste têm as sete cores. Uma troca de canais já passou despercebida uma vez.
+    const seen = await web.evaluate(() => {
+      const v = document.querySelector('.quadro video');
+      const c = new OffscreenCanvas(v.videoWidth, v.videoHeight).getContext('2d');
+      c.drawImage(v, 0, 0);
+      const names = new Set();
+      for (let x = 8; x < v.videoWidth; x += 16) names.add([...c.getImageData(x, 100, 1, 1).data].slice(0, 3).map((n) => (n > 200 ? 'F' : n < 55 ? '0' : '?')).join(''));
+      return [...names].filter((n) => !n.includes('?')).sort().join(' ');
+    });
+    assert.equal(seen, '00F 0F0 0FF F00 F0F FF0 FFF', `cores: ${seen}`);
+    step('as cores chegam certas');
+  }
   step('Ana transmite, e os dois assistem');
 
-  await button(jonas, 'Transmitir').click();
+  await share(jonas, { quality: '1080p' });
   await Promise.all([playing(ana), playing(web, 2)]);
   step('dois transmitem ao mesmo tempo e se assistem');
   await web.waitForTimeout(3500);
-  for (const [n, p] of Object.entries({ ana, jonas, web })) console.log(`  ${n}:`, (await p.locator('.quadro .detalhe').allTextContents()).join(' | '));
-  await web.screenshot({ path: join(shots, 'navegador.png') });
+  for (const [n, p] of Object.entries({ ana, jonas, web })) console.log(`  ${n}:`, await p.evaluate(() => [...document.querySelectorAll('.quadro video')].map((v) => `${v.videoWidth}x${v.videoHeight}`).join(' ')));
+  await web.screenshot({ path: join(shots, 'navegador-2.png') });
   await ana.screenshot({ path: join(shots, 'aplicativo.png') });
+
+  // Clicar em quem só assiste também amplia, e as transmissões viram miniaturas.
+  await web.locator('.quadro.pessoa', { hasText: 'Bia' }).click();
+  await web.waitForTimeout(500);
+  assert.equal(await web.locator('.quadro.pessoa.foco').count(), 1);
+  assert.equal(await web.locator('.quadro.tela.mini').count(), 2);
+  await web.screenshot({ path: join(shots, 'navegador-3.png') });
+  await web.locator('.quadro.tela').first().click();
+  await web.waitForTimeout(500);
+  await web.screenshot({ path: join(shots, 'navegador-4.png') });
+  const boxOf = (l) => l.boundingBox();
+  const big = await boxOf(web.locator('.quadro.tela.foco'));
+  assert.ok(big.width * big.height > 0.6 * 1280 * 720, 'a transmissão clicada deveria ocupar a maior parte');
+  await button(web, 'Esconder participantes').click();
+  await web.waitForTimeout(400);
+  assert.ok((await boxOf(web.locator('.quadro.tela.foco'))).height > big.height);
+  await button(web, 'Ver todos').click();
+  await playing(web, 2);
+  step('clicar num quadro amplia, e dá para esconder os participantes');
 
   await button(web, 'Transmitir').click();
   const box = web.getByRole('dialog');
@@ -98,6 +147,7 @@ try {
   const shortcut = await box.getByRole('link', { name: 'Abrir no aplicativo' }).getAttribute('href');
   await web.screenshot({ path: join(shots, 'aviso.png') });
   await box.getByRole('button', { name: 'Fechar' }).click();
+  await box.waitFor({ state: 'detached' });
   step('o navegador não transmite e explica por quê');
 
   const dora = await openApp('dora', shortcut.replace(/nome=[^&]*/, 'nome=Dora'));
@@ -105,6 +155,7 @@ try {
   await button(dora, 'Entrar').click();
   await playing(dora, 2);
   await button(dora, 'Sair').click();
+  await answer(dora, 'Sair');
   step('o atalho do navegador abre o aplicativo na mesma sala');
 
   if (child) {
@@ -126,15 +177,19 @@ try {
       if (!ok) await caio.reload(), await caio.getByLabel('Seu nome').fill('Caio');
     }
     await playing(caio, 2);
-    await ana.getByText('Ana (2)', { exact: true }).waitFor();
+    await ana.getByText('Ana (2)', { exact: true }).first().waitFor();
     step(`o servidor caiu e voltou: os vídeos não pararam, e gente nova entrou na mesma sala (${Date.now() - t0} ms)`);
   }
 
   await button(jonas, 'Sair').click();
-  await web.waitForFunction(() => document.querySelectorAll('.quadro').length === 1);
-  await button(ana, 'Parar').click();
+  await answer(jonas, 'Cancelar');
+  await button(jonas, 'Sair').click();
+  await answer(jonas, 'Sair');
+  await web.waitForFunction(() => document.querySelectorAll('.quadro.tela').length === 1);
+  await button(ana, 'Parar de transmitir').click();
+  await answer(ana, 'Parar');
   await web.getByText('Ninguém está transmitindo').waitFor();
-  step('sair e parar limpam os quadros de todos');
+  step('sair e parar perguntam antes, e limpam os quadros de todos');
   console.log('\nTudo certo.');
 } catch (e) {
   console.error('\nFalhou:', e.message);

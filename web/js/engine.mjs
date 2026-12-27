@@ -17,24 +17,45 @@ export class ScreenPublisher extends EventTarget {
     this.status = 'idle';
     this.error = '';
     this.info = null;
+    this.source = '';
+    this.label = '';
+    /** O que entra no som e o que ficou de fora. */
+    this.sound = null;
+    this.hidden = false;
+    this.allowCalls = false;
+    this.kbps = 0;
+    /** Este sistema já sabe capturar a tela? */
+    this.canCapture = bridge.canCapture;
     /** Quem está assistindo agora: id -> números do envio. */
     this.viewers = new Map();
   }
 
-  async start(source) {
+  /** A lista de janelas do sistema está aberta. */
+  get picking() {
+    return this.source !== 'test' && this.canCapture;
+  }
+
+  async start({ source, quality, audio }) {
     if (this.status === 'live' || this.status === 'starting') return;
+    this.source = source;
     this.#set('starting');
     this.#off = bridge.engine.listen((m) => this.#onEngine(m));
     try {
       await bridge.engine.start();
-      bridge.engine.send({ op: 'start', source, ice: this.#session.ice });
+      if (this.status === 'starting') bridge.engine.send({ op: 'start', source, quality, audio, ice: this.#session.ice });
     } catch {
       this.#finish('motor');
     }
   }
 
+  setAllowCalls(on) {
+    this.allowCalls = on;
+    bridge.engine.send({ op: 'calls', allow: on });
+    this.dispatchEvent(new CustomEvent('stats'));
+  }
+
   stop() {
-    if (this.status === 'idle') return;
+    if (this.status === 'idle' || this.status === 'error') return;
     this.#finish('');
   }
 
@@ -59,8 +80,15 @@ export class ScreenPublisher extends EventTarget {
   #onEngine(m) {
     if (m.ev === 'started') {
       this.info = m.info;
+      this.label = m.label ?? '';
       this.#set('live');
-      this.#session.setState({ screen: { w: m.info.w, h: m.info.h, fps: m.info.fps, audio: m.info.audio, kind: 'test' } });
+      this.#session.setState({ screen: { w: m.info.w, h: m.info.h, fps: m.info.fps, audio: m.info.audio, kind: this.source } });
+    } else if (m.ev === 'sound') {
+      this.sound = m.sound;
+      this.dispatchEvent(new CustomEvent('stats'));
+    } else if (m.ev === 'hidden') {
+      this.hidden = m.hidden;
+      this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'answer') {
       this.#session.send(m.peer, 'answer', 'screen', m.call, { sdp: m.sdp });
     } else if (m.ev === 'candidate') {
@@ -70,12 +98,14 @@ export class ScreenPublisher extends EventTarget {
       else if (m.state !== 'lost') this.viewers.delete(m.peer);
       this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'stats') {
+      this.kbps = m.kbps ?? 0;
       for (const p of m.peers) if (this.viewers.has(p.peer)) this.viewers.set(p.peer, { ...this.viewers.get(p.peer), ...p });
       this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'stopped') {
-      this.#finish(m.error ? 'captura' : '');
+      this.#finish(m.error ?? '');
     } else if (m.ev === 'error' && m.state === 'start') {
-      this.#finish('captura');
+      // Fechar a lista de janelas é desistir, não é um erro.
+      this.#finish(m.error === 'cancelado' ? '' : m.error);
     } else if (m.ev === 'exit') {
       this.#finish('motor');
     }
@@ -98,6 +128,10 @@ export class ScreenPublisher extends EventTarget {
     this.#off = null;
     this.viewers.clear();
     this.info = null;
+    this.sound = null;
+    this.hidden = false;
+    this.allowCalls = false;
+    this.kbps = 0;
     bridge.engine.stop();
     this.#session.setState({ screen: null });
     this.#set(error ? 'error' : 'idle', error);

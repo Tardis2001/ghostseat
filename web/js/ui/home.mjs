@@ -64,7 +64,7 @@ export function homeView(api, { message = '' } = {}) {
   password.el.hidden = true;
   const create = h('button.botao.principal.grande', { type: 'button' }, 'Criar sala');
   create.onclick = busy(create, error, 'Criando…', named((v) => api.create(v, password.input.value)));
-  const withPassword = h('button.botao.apagado', { type: 'button', onclick: () => {
+  const withPassword = h('button.botao.simples', { type: 'button', onclick: () => {
     password.el.hidden = false;
     withPassword.hidden = true;
     password.input.focus();
@@ -79,7 +79,7 @@ export function homeView(api, { message = '' } = {}) {
       link.el,
       enter,
       error,
-      !api.isApp && h('p.sub', {}, 'Para criar uma sala ou transmitir, ', h('a', { href: downloadLink() ?? DOWNLOADS.windows, style: { color: 'var(--foco)' } }, 'baixe o aplicativo'), '.'),
+      !api.isApp && h('p.sub', {}, 'Para criar uma sala ou transmitir, ', h('a', { href: downloadLink() ?? DOWNLOADS.windows }, 'baixe o aplicativo'), '.'),
     ));
   queueMicrotask(() => (name.input.value ? null : name.input.focus()));
   return { el };

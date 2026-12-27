@@ -32,6 +32,8 @@ app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 let win = null;
 let link = null;
 let linkReady = false;
+let live = false;
+let asked = false;
 const engine = new Engine((m) => win?.webContents.send('engine', m), packed ? [join(process.resourcesPath, 'motor')] : [join(here, '..', 'motor', 'bin')]);
 
 /** ghostseat://entrar?sala=<link>&nome=<nome> */
@@ -94,8 +96,17 @@ function createWindow() {
     webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   win.removeMenu();
+  win.on('close', (e) => {
+    // Transmitindo, pergunta antes. Se a tela não responder, a segunda tentativa fecha.
+    if (!live || asked) return;
+    e.preventDefault();
+    asked = true;
+    win.webContents.send('closing');
+    setTimeout(() => (asked = false), 4000);
+  });
   win.on('closed', () => {
     win = null;
+    live = false;
     linkReady = false;
   });
   // As telas nunca saem do aplicativo. Um link para fora abre no navegador.
@@ -104,7 +115,7 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.webContents.on('did-start-navigation', (d) => d.isMainFrame && !d.isSameDocument && ((linkReady = false), engine.stop()));
+  win.webContents.on('did-start-navigation', (d) => d.isMainFrame && !d.isSameDocument && ((linkReady = false), (live = false), engine.stop()));
   // Botão direito nos campos: o Electron não traz esse menu pronto.
   win.webContents.on('context-menu', (_e, p) => {
     if (!p.isEditable && !p.selectionText) return;
@@ -124,6 +135,8 @@ ipcMain.on('config', (e) => (e.returnValue = config));
 ipcMain.handle('engine:start', (e) => (ours(e) ? engine.start() : Promise.reject(new Error('origem'))));
 ipcMain.on('engine:send', (e, m) => ours(e) && engine.send(m));
 ipcMain.on('engine:stop', (e) => ours(e) && engine.stop());
+ipcMain.on('live', (e, on) => ours(e) && (live = on === true));
+ipcMain.on('close', (e) => ours(e) && win?.destroy());
 ipcMain.on('link:ready', (e) => {
   if (!ours(e)) return;
   linkReady = true;

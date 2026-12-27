@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-const OPS = new Set(['start', 'stop', 'nat', 'offer', 'candidate', 'drop']);
+const OPS = new Set(['start', 'stop', 'nat', 'offer', 'candidate', 'drop', 'calls']);
 
 export class Engine {
   #child = null;

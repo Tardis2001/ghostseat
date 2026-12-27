@@ -23,9 +23,14 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/setup-go@v7
         with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
-      - name: Motor
-        env: { CGO_ENABLED: '0' }
+      - name: GStreamer
+        if: runner.os == 'Linux'
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      - name: Motor
+        run: |
+          export CGO_ENABLED=${{ runner.os == 'Linux' && '1' || '0' }}
           (cd motor && go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "bin/${{ matrix.motor }}" ./cmd/motor)
           node scripts/licencas-motor.mjs
       - name: Endereço do ponto de encontro

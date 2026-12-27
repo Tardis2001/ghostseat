@@ -70,6 +70,7 @@ func TestTelaInteiraDeixaODiscordDeFora(t *testing.T) {
 		"só o nome do motor de voz":                    {Node{AppName: "WEBRTC VoiceEngine"}, Voice},
 		"flatpak informado pelo pipewire":              {Node{PID: 3, SandboxID: "dev.vencord.Vesktop"}, Voice},
 		"o próprio aplicativo":                         {Node{PID: 102, Binary: "ghostseat"}, Own},
+		"outra cópia, rodando no electron":             {Node{PID: 700, Binary: "electron37", AppName: "Ghostseat"}, Own},
 		"easyeffects":                                  {Node{PID: 600, Binary: "easyeffects"}, Replay},
 		"repasse do pipewire":                          {Node{PID: 300, Group: "loopback-1-2"}, Replay},
 		"spotify":                                      {Node{PID: 300, Binary: "spotify"}, Allowed},

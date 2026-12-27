@@ -116,6 +116,9 @@ func (r Rules) Judge(n Node, recording []Node) Reason {
 		voiceNames.MatchString(n.AppName) || voiceNames.MatchString(n.Name) || voiceNames.MatchString(n.SandboxID) {
 		return Voice
 	}
+	if named(ownNames, n.Binary, n.AppName) {
+		return Own
+	}
 	if n.Group != "" || named(replayNames, n.Binary, n.AppName, n.Name) {
 		return Replay
 	}

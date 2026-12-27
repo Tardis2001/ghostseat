@@ -1,3 +1,10 @@
+@font-face {
+  font-family: Inter;
+  src: url('/fontes/inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 /* O visual inteiro sai daqui: cores, letras, espaços e cantos. Trocar o tema é trocar este arquivo. */
 :root {
   color-scheme: dark;
@@ -33,7 +40,7 @@
   --pessoa-6: #9a72e0;
   --pessoa-7: #d565a6;
 
-  --letra: system-ui, 'Segoe UI', 'Noto Sans', Roboto, sans-serif;
+  --letra: Inter, system-ui, 'Segoe UI', 'Noto Sans', Roboto, sans-serif;
   --t-1: 0.75rem;
   --t-2: 0.875rem;
   --t-3: 1rem;
@@ -52,4 +59,6 @@
   --canto-3: 16px;
   --sombra: 0 12px 40px rgb(0 0 0 / 0.45);
   --rapido: 120ms ease-out;
+  --suave: 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --veu: rgb(8 9 12 / 0.72);
 }

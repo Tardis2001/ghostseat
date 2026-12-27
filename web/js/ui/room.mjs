@@ -1,38 +1,171 @@
+// A sala. Todos os quadros do mesmo tamanho, ou um grande no centro e os outros em miniatura.
 import { BRAND } from '../brand.mjs';
 import { ScreenPublisher } from '../engine.mjs';
 import { networkReport } from '../report.mjs';
-import { Watcher } from '../watcher.mjs';
-import { dialog, h, store, toast } from './dom.mjs';
+import { confirm, dialog, h, store, toast } from './dom.mjs';
 import { downloadLink } from './home.mjs';
+import { icon } from './icons.mjs';
+import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
+import { askShare } from './share.mjs';
 import { errorText } from './text.mjs';
+import { MineTile, PersonTile, StreamTile } from './tiles.mjs';
 
-const initial = (name) => [...name][0].toLocaleUpperCase('pt-BR');
-const avatar = (m) => h('span.bola', { style: { background: `var(--pessoa-${m.color})` }, 'aria-hidden': 'true' }, initial(m.name));
-const people = (n) => (n === 1 ? '1 pessoa assistindo' : `${n} pessoas assistindo`);
+const IDLE_MS = 2600;
+const list = (apps) => apps.map((a) => a.name).join(', ');
 
 export function roomView(api, session, leave) {
   const publisher = ScreenPublisher.available ? new ScreenPublisher(session) : null;
-  /** Transmissões abertas ou fechadas pela pessoa: `id:mídia` -> quadro. */
   const tiles = new Map();
-  const closedByHand = new Set();
+  let focus = null;
+  /** A pessoa já escolheu como ver: não muda sozinho. */
+  let chosen = false;
+  let people = store.get('participantes') ?? true;
   let paused = false;
+  let pausedNote = null;
 
-  const top = h('header.topo');
   const stage = h('main.palco');
-  const empty = h('div.vazio', {}, h('h2', {}, 'Ninguém está transmitindo'), h('p', {}, api.isApp ? 'Clique em Transmitir para começar, ou espere um amigo.' : 'Quando alguém transmitir, aparece aqui.'));
+  const empty = h('p.vazio', {}, api.isApp ? 'Ninguém está transmitindo. Clique em Transmitir para começar.' : 'Ninguém está transmitindo ainda. Quando alguém começar, aparece aqui.');
   const offline = h('div.faixa', { hidden: true, role: 'status' }, 'Sem internet. Tentando voltar…');
+  const control = (name, label, onclick, kind = '') => h(`button.controle${kind}`, { type: 'button', 'aria-label': label, onclick }, icon(name, 22));
 
-  const stream = h('button.botao.principal', { type: 'button', onclick: onStream }, 'Transmitir');
-  const onAir = h('div.noar', { hidden: true }, h('span.aovivo', {}, 'NO AR'), h('span', { role: 'status' }));
-  const copy = h('button.botao', { type: 'button', title: session.link, onclick: () => copyText(session.link, 'Link copiado. Mande para os seus amigos.') }, 'Copiar link');
-  const report = h('button.botao', { type: 'button', onclick: async () => {
-    report.disabled = true;
-    await copyText(await networkReport({ session, publisher, watchers: [...tiles.values()].map((t) => t.watcher).filter(Boolean) }), 'Resultado copiado. Cole na conversa.');
-    report.disabled = false;
-  } }, 'Copiar resultado do teste');
-  const bar = h('footer.barra', {}, onAir, stream, copy, report, h('button.botao.perigo', { type: 'button', onclick: leave }, 'Sair'));
-  if (!api.isApp) stream.classList.replace('principal', 'apagado');
-  const el = h('div.sala', {}, top, stage, bar, offline);
+  const share = control('monitor-up', 'Transmitir', onShare, api.isApp ? '.principal' : '.apagado');
+  const copy = control('link', 'Copiar link', () => copyText(session.link, 'Link copiado. Mande para os seus amigos.'));
+  copy.dataset.link = session.link;
+  const exit = control('log-out', 'Sair', onLeave, '.perigo');
+  const peopleButton = control('users', 'Esconder participantes', () => {
+    people = !people;
+    store.set('participantes', people);
+    arrange();
+  }, '.menor');
+  const back = control('minimize', 'Ver todos', () => pick(null), '.menor');
+  const full = control('maximize', 'Tela cheia', toggleFull, '.menor');
+  const test = control('gauge', 'Copiar resultado do teste', onTest, '.menor');
+  const status = h('button.botao.simples', { type: 'button', hidden: true, 'aria-label': 'Detalhes da sua transmissão', onclick: () => showPanel(panel.hidden) });
+  const bar = h('footer.barra', {}, h('div.lado', {}, status), share, copy, exit, h('div.lado.fim', {}, test, peopleButton, back, full));
+  const panel = h('aside.painel', { hidden: true });
+  const el = h('div.sala', {}, stage, empty, panel, bar, offline);
+
+  // --- quadros ---
+
+  function sync() {
+    if (paused) return;
+    const wanted = [];
+    if (publisher && (publisher.status === 'live' || publisher.status === 'starting')) wanted.push(['minha', null]);
+    for (const m of session.members) if (m.screen && m.id !== session.me) wanted.push([`${m.id}:tela`, m]);
+    for (const m of session.members) wanted.push([m.id, m]);
+    const keys = new Set(wanted.map(([k]) => k));
+
+    for (const [key, tile] of tiles) {
+      if (keys.has(key)) continue;
+      tiles.delete(key);
+      tile.close(false);
+      fadeOut(tile.el);
+      if (focus === key) {
+        focus = null;
+        chosen = false;
+      }
+    }
+    for (const [key, m] of wanted) {
+      let tile = tiles.get(key);
+      if (!tile) {
+        tile = key === 'minha' ? new MineTile(key, { onPick }) : key.endsWith(':tela') ? new StreamTile(key, session, m, { onPick }) : new PersonTile(key, { onPick, onRemove });
+        tile.fresh = true;
+        tiles.set(key, tile);
+        stage.append(tile.el);
+      }
+      if (key === 'minha') tile.update(publisher);
+      else tile.update(m, { me: session.me, owner: session.self?.owner });
+    }
+    // A ordem de `wanted`: transmissões primeiro, pessoas depois.
+    const order = wanted.map(([k]) => [k, tiles.get(k)]);
+    tiles.clear();
+    for (const [k, t] of order) tiles.set(k, t);
+
+    // Uma transmissão só: já abre grande, que é o que a pessoa veio ver.
+    const streams = [...tiles.keys()].filter((k) => k.endsWith(':tela'));
+    if (!chosen && !focus && streams.length === 1) focus = streams[0];
+    if (!chosen && focus && streams.length > 1) focus = null;
+    publisher?.keepOnly(new Set(session.members.map((m) => m.id)));
+    arrange();
+  }
+
+  function onPick(tile) {
+    chosen = true;
+    pick(focus === tile.key ? null : tile.key);
+  }
+
+  function pick(key) {
+    chosen = true;
+    focus = key;
+    arrange();
+  }
+
+  function arrange({ animate = true } = {}) {
+    if (paused) return;
+    const { clientWidth: W, clientHeight: H } = el;
+    if (!W || !H) return;
+    const all = [...tiles.values()];
+    const big = tiles.get(focus);
+    const rest = all.filter((t) => t !== big);
+    const showStrip = !!big && people && rest.length > 0;
+    let places;
+    if (big) {
+      const thumb = Math.min(100, H * 0.18);
+      const thumbs = strip({ x: 12, y: 10, w: W - 24 }, rest.length, thumb);
+      const top = showStrip ? thumbs[0].h + 20 : 0;
+      const area = { x: 0, y: top, w: W, h: H - top };
+      // Um vídeo usa a área inteira, com a proporção dele. Uma pessoa fica num quadro 16:9.
+      const room = big instanceof StreamTile ? area : fit({ x: 24, y: top + 12, w: W - 48, h: area.h - 108 });
+      places = new Map([[big, room], ...rest.map((t, i) => [t, thumbs[i]])]);
+    } else {
+      const boxes = grid({ x: 16, y: 16, w: W - 32, h: H - 116 }, all.length);
+      places = new Map(all.map((t, i) => [t, boxes[i]]));
+    }
+    for (const [tile, box] of places) {
+      const mini = !!big && tile !== big;
+      tile.el.classList.toggle('foco', tile === big);
+      tile.el.classList.toggle('mini', mini || box.w < 170);
+      const hide = mini && !showStrip;
+      tile.el.style.visibility = hide ? 'hidden' : '';
+      tile.el.style.zIndex = tile === big ? 1 : 2;
+      moveTo(tile.el, box, { animate });
+      if (tile.fresh) enter(tile.el);
+      tile.fresh = false;
+    }
+    empty.hidden = all.some((t) => !(t instanceof PersonTile));
+    back.hidden = !big;
+    peopleButton.hidden = !big || rest.length === 0;
+    peopleButton.setAttribute('aria-label', people ? 'Esconder participantes' : 'Mostrar participantes');
+    peopleButton.style.opacity = people ? '' : '0.6';
+    awake();
+  }
+
+  // --- controles que somem ---
+
+  let idle = 0;
+  function awake() {
+    el.classList.remove('quieta');
+    clearTimeout(idle);
+    const watching = tiles.get(focus) instanceof StreamTile && tiles.get(focus).watcher?.status === 'live';
+    if (watching) idle = setTimeout(() => !document.querySelector('dialog[open]') && !bar.matches(':hover, :focus-within') && el.classList.add('quieta'), IDLE_MS);
+  }
+  for (const e of ['pointermove', 'pointerdown', 'keydown']) el.addEventListener(e, awake);
+
+  function toggleFull() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    else [...tiles.values()].find((t) => t.key === focus)?.video?.webkitEnterFullscreen?.(); // iPhone: só o próprio vídeo.
+  }
+  const onFull = () => {
+    const on = !!document.fullscreenElement;
+    full.replaceChildren(icon(on ? 'minimize' : 'maximize', 22));
+    full.setAttribute('aria-label', on ? 'Sair da tela cheia' : 'Tela cheia');
+  };
+  document.addEventListener('fullscreenchange', onFull);
+  const resize = new ResizeObserver(() => arrange({ animate: false }));
+  resize.observe(el);
+
+  // --- ações ---
 
   async function copyText(text, done) {
     try {
@@ -43,31 +176,52 @@ export function roomView(api, session, leave) {
     }
   }
 
-  function onStream() {
+  async function onTest() {
+    test.disabled = true;
+    await copyText(await networkReport({ session, publisher, watchers: [...tiles.values()].map((t) => t.watcher).filter(Boolean) }), 'Resultado copiado. Cole na conversa.');
+    test.disabled = false;
+  }
+
+  async function onRemove(member) {
+    const ok = await confirm({ title: `Tirar ${member.name} da sala?`, text: 'A pessoa sai na hora. Com o link, ela consegue entrar de novo.', yes: 'Tirar da sala' });
+    if (ok) session.remove(member.id).catch((e) => toast(errorText(e)));
+  }
+
+  const live = () => publisher && publisher.status !== 'idle' && publisher.status !== 'error';
+
+  async function onLeave() {
+    const ok = await confirm({ title: 'Sair da sala?', text: live() ? 'A sua transmissão também para.' : '', yes: 'Sair' });
+    if (ok) leave();
+  }
+
+  async function onShare() {
     if (!publisher) return needApp();
-    if (publisher.status === 'live' || publisher.status === 'starting') publisher.stop();
-    else publisher.start('test');
+    if (publisher.status === 'starting') return publisher.stop();
+    if (publisher.status === 'live') {
+      const n = publisher.viewers.size;
+      const ok = await confirm({ title: 'Parar de transmitir?', text: n ? `${n === 1 ? '1 pessoa está' : `${n} pessoas estão`} assistindo.` : '', yes: 'Parar' });
+      if (ok) publisher.stop();
+      return;
+    }
+    const choice = await askShare({ capture: publisher.canCapture });
+    if (choice) publisher.start(choice);
   }
 
   /** O navegador não transmite: abre no aplicativo ou baixa. */
   function needApp() {
     const file = downloadLink();
+    const q = new URLSearchParams({ sala: session.link, nome: store.get('nome') ?? '' });
     const box = dialog(
       h('h2', {}, 'Para transmitir, use o aplicativo'),
       file
         ? [
-            h('a.botao.principal.grande', { href: appLink(), onclick: () => (box.close(), pause()) }, 'Abrir no aplicativo'),
-            h('a.botao.grande', { href: file }, 'Baixar o aplicativo'),
+            h('a.botao.principal.grande', { href: `${BRAND.scheme}://entrar?${q}`, onclick: () => (box.close(), pause()) }, 'Abrir no aplicativo'),
+            h('a.botao.grande', { href: file }, icon('download', 18), 'Baixar o aplicativo'),
             h('p.sub', {}, 'Depois de instalar, volte aqui e clique em “Abrir no aplicativo”.'),
           ]
         : h('p', {}, `Só dá para transmitir pelo computador. Abra este link lá e instale o ${BRAND.name}.`),
-      h('button.botao', { type: 'button', onclick: () => box.close() }, 'Fechar'),
+      h('button.botao.simples', { type: 'button', onclick: () => box.close() }, 'Fechar'),
     );
-  }
-
-  function appLink() {
-    const q = new URLSearchParams({ sala: session.link, nome: store.get('nome') ?? '' });
-    return `${BRAND.scheme}://entrar?${q}`;
   }
 
   /** Aberto no aplicativo: esta página para os vídeos e o som, para não entrar na transmissão. */
@@ -75,187 +229,98 @@ export function roomView(api, session, leave) {
     paused = true;
     for (const t of tiles.values()) t.close();
     tiles.clear();
-    stage.replaceChildren(h('div.vazio', {}, h('h2', {}, 'Aberto no aplicativo'), h('button.botao.principal', { type: 'button', onclick: () => {
+    focus = null;
+    chosen = false;
+    empty.hidden = true;
+    pausedNote = h('div.inicio', {}, h('div.cartao', {}, h('h2', {}, 'Aberto no aplicativo'), h('p.sub', {}, 'Os vídeos e o som pararam aqui.'), h('button.botao.principal.grande', { type: 'button', onclick: () => {
       paused = false;
-      render();
+      pausedNote.remove();
+      sync();
     } }, 'Continuar assistindo aqui')));
+    stage.replaceChildren(pausedNote);
   }
 
-  function render() {
-    top.replaceChildren(...session.members.map((m) => h(`span.pessoa${m.away ? '.ausente' : ''}`, { title: m.away ? 'Sem conexão' : '' },
-      avatar(m),
-      m.id === session.me ? `${m.name} (você)` : m.name,
-      m.client === 'web' && h('span', { title: 'Pelo navegador', role: 'img', 'aria-label': 'pelo navegador' }, '🌐'),
-      m.screen && h('span.aovivo', {}, 'AO VIVO'),
-      session.self?.owner && m.id !== session.me && h('button.tirar', { type: 'button', title: `Tirar ${m.name} da sala`, 'aria-label': `Tirar ${m.name} da sala`, onclick: () => session.remove(m.id).catch((e) => toast(errorText(e))) }, '✕'))));
+  // --- a minha transmissão ---
 
-    if (paused) return;
-    const wanted = new Map();
-    for (const m of session.members) if (m.screen && m.id !== session.me) wanted.set(`${m.id}:screen`, m);
-    for (const [key, tile] of tiles) {
-      if (wanted.has(key)) continue;
-      tile.close(false);
-      tiles.delete(key);
-      closedByHand.delete(key);
-    }
-    for (const [key, m] of wanted) {
-      if (!tiles.has(key)) tiles.set(key, new Tile(session, m, closedByHand.has(key)));
-      tiles.get(key).name(m.name);
-    }
-    const list = [...tiles.values()].map((t) => t.el);
-    if (list.length) {
-      // Só mexe no que mudou: tirar um vídeo da página e pôr de volta faria ele piscar.
-      empty.remove();
-      for (const e of [...stage.children]) if (!list.includes(e)) e.remove();
-      list.forEach((e, i) => stage.children[i] !== e && stage.insertBefore(e, stage.children[i] ?? null));
-    } else {
-      stage.replaceChildren(empty);
-    }
-    stage.style.setProperty('--colunas', Math.ceil(Math.sqrt(list.length || 1)));
-    publisher?.keepOnly(new Set(session.members.map((m) => m.id)));
+  let panelTimer = 0;
+  let warned = '';
+  /** Os detalhes abrem sozinhos quando há um aviso novo, e saem da frente depois. */
+  function showPanel(on, forMs = 0) {
+    clearTimeout(panelTimer);
+    panel.hidden = !on || panel.childElementCount === 0;
+    if (on && forMs) panelTimer = setTimeout(() => (panel.matches(':hover, :focus-within') ? showPanel(true, 3000) : showPanel(false)), forMs);
   }
 
-  function renderPublisher() {
-    const { status } = publisher;
-    stream.textContent = status === 'live' ? 'Parar' : status === 'starting' ? 'Começando…' : 'Transmitir';
-    stream.classList.toggle('perigo', status === 'live');
-    stream.classList.toggle('principal', status !== 'live');
-    onAir.hidden = status !== 'live';
-    onAir.lastChild.textContent = people(publisher.viewers.size);
-    if (status === 'error') toast(errorText(publisher.error));
+  function onPublisher() {
+    const { status: s, viewers, info, sound, kbps } = publisher;
+    share.classList.toggle('perigo', s === 'live');
+    share.classList.toggle('principal', s !== 'live');
+    share.replaceChildren(icon(s === 'live' ? 'circle-stop' : s === 'starting' ? 'x' : 'monitor-up', 22));
+    share.setAttribute('aria-label', s === 'live' ? 'Parar de transmitir' : s === 'starting' ? 'Cancelar' : 'Transmitir');
+    status.hidden = s !== 'live';
+    status.replaceChildren(h('span.selo', {}, 'Transmitindo'), viewers.size === 1 ? '1 assistindo' : `${viewers.size} assistindo`);
+
+    const lines = [];
+    const line = (name, warn, ...text) => lines.push(h(`div.linha${warn ? '.aviso' : ''}`, {}, icon(name, 16), h('span', {}, ...text)));
+    if (s === 'live') {
+      if (!info.hardware) line('gauge', true, 'O processador está fazendo o vídeo, porque a placa de vídeo não ajudou. Um jogo pode ficar mais lento.');
+      if (kbps && kbps < info.kbps * 0.7) line('wifi-off', true, 'A internet está apertada para tanta gente. A imagem ficou mais simples até folgar.');
+      if (info.audio && publisher.source !== 'test' && sound) {
+        const calls = sound.out.filter((a) => a.reason === 'navegador-em-chamada');
+        const voice = sound.out.some((a) => a.reason === 'discord');
+        if (!sound.ok) line('volume-x', true, 'Sem som: não deu para garantir que o Discord ficou de fora.');
+        else {
+          line('volume-2', false, ...(sound.in.length ? ['Som de ', h('b', {}, list(sound.in))] : ['Nenhum programa tocando som agora']), voice ? '. O Discord está fora.' : '.');
+          if (calls.length || publisher.allowCalls) {
+            const box = h('input', { type: 'checkbox', checked: publisher.allowCalls, onchange: () => publisher.setAllowCalls(box.checked) });
+            line('headphones', !publisher.allowCalls, publisher.allowCalls ? 'O navegador está com o microfone em uso. Se for uma chamada, as vozes vão junto.' : `${list(calls)} está com o microfone em uso e pode ser uma chamada. O som dele ficou de fora.`);
+            lines.push(h('label.chave', {}, 'Incluir mesmo assim', box));
+          }
+        }
+      }
+    }
+    panel.replaceChildren(...lines);
+    const warnings = lines.filter((l) => l.classList.contains('aviso')).map((l) => l.textContent).join();
+    if (s !== 'live') showPanel(false);
+    else if (s !== onPublisher.last || (warnings && warnings !== warned)) showPanel(true, 10_000);
+    else if (!lines.length) showPanel(false);
+    warned = warnings;
+    if (s === 'error') toast(errorText(publisher.error));
+    api.setLive?.(s === 'live');
+    if (s !== onPublisher.last) sync();
+    else tiles.get('minha')?.update(publisher);
+    onPublisher.last = s;
   }
 
-  session.addEventListener('members', render);
+  // --- a sala ---
+
+  session.addEventListener('members', sync);
   session.addEventListener('message', ({ detail: m }) => {
     if (m.type === 'watch' || m.type === 'unwatch') {
       if (publisher) publisher.receive(m);
       else session.send(m.from, 'refuse', m.media, m.call);
       return;
     }
-    const tile = tiles.get(`${m.from}:${m.media}`);
-    if (tile?.watcher?.owns(m)) tile.watcher.receive(m);
+    const tile = tiles.get(`${m.from}:tela`);
+    if (tile?.watcher?.owns(m)) tile.watcher.receive(m).then(awake);
     else publisher?.receive(m);
   });
   session.addEventListener('online', ({ detail }) => (offline.hidden = detail));
-  publisher?.addEventListener('status', renderPublisher);
-  publisher?.addEventListener('stats', renderPublisher);
-  render();
+  publisher?.addEventListener('status', onPublisher);
+  publisher?.addEventListener('stats', onPublisher);
+  sync();
 
   return {
     el,
     destroy() {
+      clearTimeout(idle);
+      resize.disconnect();
+      document.removeEventListener('fullscreenchange', onFull);
+      if (document.fullscreenElement) document.exitFullscreen();
       publisher?.stop();
       for (const t of tiles.values()) t.close();
       tiles.clear();
+      api.setLive?.(false);
     },
   };
-}
-
-/** Um quadro: a transmissão de uma pessoa. */
-class Tile {
-  constructor(session, member, closed) {
-    this.session = session;
-    this.member = member;
-    this.video = h('video', { autoplay: true, playsInline: true });
-    this.label = h('span.etiqueta');
-    this.detail = h('span.detalhe', { hidden: true });
-    this.note = h('div.aviso');
-    this.volume = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: 1, 'aria-label': 'Volume' });
-    this.volume.oninput = () => {
-      this.video.volume = Number(this.volume.value);
-      this.video.muted = false;
-    };
-    this.actions = h('div.acoes', {},
-      this.volume,
-      h('button.botao', { type: 'button', onclick: () => this.fullscreen() }, 'Tela cheia'),
-      h('button.botao', { type: 'button', onclick: () => this.pause() }, 'Fechar'));
-    this.el = h('section.quadro', {}, this.video, this.detail, this.note, this.label, this.actions);
-    if (closed) this.pause();
-    else this.open();
-  }
-
-  name(v) {
-    this.label.textContent = v;
-    this.el.setAttribute('aria-label', `Transmissão de ${v}`);
-  }
-
-  fullscreen() {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (this.el.requestFullscreen) this.el.requestFullscreen().catch(() => {});
-    else this.video.webkitEnterFullscreen?.(); // iPhone: só o próprio vídeo.
-  }
-
-  open() {
-    this.watcher = new Watcher(this.session, this.member.id);
-    this.video.srcObject = this.watcher.stream;
-    this.watcher.addEventListener('status', () => this.render());
-    this.video.play().catch(() => {
-      // Sem um clique antes, o navegador só deixa tocar sem som.
-      this.video.muted = true;
-      this.video.play().catch(() => {});
-      this.muted = true;
-      this.render();
-    });
-    this.timer = setInterval(() => this.measure(), 1000);
-    this.render();
-    this.watcher.start().catch((e) => console.warn('assistir:', e));
-  }
-
-  /** Parar de ver também para de receber. */
-  pause() {
-    this.close();
-    this.note.replaceChildren(h('button.botao.principal', { type: 'button', onclick: () => this.open() }, 'Assistir'));
-    this.detail.hidden = true;
-    this.actions.hidden = true;
-  }
-
-  close(tell = true) {
-    clearInterval(this.timer);
-    this.watcher?.stop({ tell });
-    this.watcher = null;
-    this.video.srcObject = null;
-  }
-
-  render() {
-    const w = this.watcher;
-    if (!w) return;
-    this.actions.hidden = w.status !== 'live';
-    const retry = h('button.botao', { type: 'button', onclick: () => w.start() }, 'Tentar de novo');
-    this.note.replaceChildren(...({
-      connecting: [h('p', { role: 'status' }, 'Conectando…')],
-      lost: [h('p', { role: 'status' }, 'A conexão caiu. Voltando…')],
-      slow: [h('p', { role: 'alert' }, w.reason === 'rede'
-        ? `A rede de ${this.member.name} ou a sua não permitiu a conexão direta.`
-        : `${this.member.name} não respondeu. Pode estar sem internet.`), retry],
-      live: this.muted ? [h('button.botao.principal', { type: 'button', onclick: () => {
-        this.muted = false;
-        this.video.muted = false;
-        this.render();
-      } }, 'Ligar o som')] : [],
-      closed: [],
-    })[w.status]);
-  }
-
-  async measure() {
-    const s = await this.watcher?.stats();
-    if (!s?.video || !this.last) return void (this.last = s);
-    const sec = (s.at - this.last.at) / 1000;
-    const d = (k) => (s.video[k] ?? 0) - (this.last.video?.[k] ?? 0);
-    const frames = d('jitterBufferEmittedCount');
-    this.numbers = {
-      took: this.watcher.took,
-      path: s.path,
-      rtt: s.rttMs,
-      fps: Math.round(d('framesDecoded') / sec),
-      mbps: ((d('bytesReceived') * 8) / sec / 1e6).toFixed(1),
-      buffer: frames ? Math.round((d('jitterBufferDelay') / frames) * 1000) : 0,
-      lost: s.video.packetsLost ?? 0,
-      size: `${s.video.frameWidth ?? 0}x${s.video.frameHeight ?? 0}`,
-    };
-    this.watcher.numbers = this.numbers;
-    this.last = s;
-    const n = this.numbers;
-    this.detail.hidden = this.watcher.status !== 'live';
-    this.detail.textContent = `conectou em ${(n.took / 1000).toFixed(1).replace('.', ',')} s · ${n.fps} fps · ${n.mbps.replace('.', ',')} Mbps · ida e volta ${n.rtt ?? '?'} ms`;
-  }
 }

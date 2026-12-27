@@ -136,9 +136,23 @@ func startScreen(ctx context.Context, o ScreenOptions) (Screen, error) {
 	layer = layer.Fit(w, h)
 
 	// A placa que existe pode recusar abrir (memória cheia, sessões demais): tenta a próxima.
-	var last error
+	// Sem aceleração de imagem (uma máquina virtual, por exemplo), refaz pelo processador.
+	type attempt struct {
+		enc Encoder
+		gl  bool
+	}
+	var attempts []attempt
 	for _, e := range encoders {
-		s.enc, s.gl = e, useGL(e, hasElement)
+		if useGL(e, hasElement) {
+			attempts = append(attempts, attempt{e, true})
+		}
+	}
+	for _, e := range encoders {
+		attempts = append(attempts, attempt{e, false})
+	}
+	var last error
+	for _, a := range attempts {
+		s.enc, s.gl = a.enc, a.gl
 		if last = s.build(layer); last == nil {
 			if last = s.run(ctx); last == nil {
 				break
@@ -147,7 +161,7 @@ func startScreen(ctx context.Context, o ScreenOptions) (Screen, error) {
 		if errors.Is(last, ErrEnded) || ctx.Err() != nil {
 			return nil, last
 		}
-		s.log.Warn("codificador não abriu; tentando o próximo", "codificador", e, "err", last)
+		s.log.Warn("não abriu; tentando o próximo jeito", "codificador", a.enc, "na placa", a.gl, "err", last)
 		s.teardown()
 	}
 	if last != nil {

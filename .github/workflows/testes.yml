@@ -11,7 +11,7 @@ concurrency:
 jobs:
   testes:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
@@ -19,6 +19,11 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/setup-go@v7
         with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
+      - name: GStreamer
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-gl
       - name: Procurar segredos no histórico
         run: npm run segredos
       - name: Ponto de encontro
@@ -40,7 +45,7 @@ jobs:
           - { sistema: ubuntu-latest, navegador: /usr/bin/google-chrome, motor: ghostseat-motor }
           - { sistema: windows-latest, navegador: 'C:/Program Files/Google/Chrome/Application/chrome.exe', motor: ghostseat-motor.exe }
     runs-on: ${{ matrix.sistema }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run: { shell: bash }
     steps:
@@ -49,10 +54,17 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/setup-go@v7
         with: { go-version: '1.26', cache-dependency-path: motor/go.sum }
+      - name: GStreamer
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-gl
       - name: Motor
         working-directory: motor
-        env: { CGO_ENABLED: '0' }
-        run: go test ./... && go build -o "bin/${{ matrix.motor }}" ./cmd/motor
+        run: |
+          export CGO_ENABLED=${{ runner.os == 'Linux' && '1' || '0' }}
+          go test ./...
+          go build -o "bin/${{ matrix.motor }}" ./cmd/motor
       - name: Aplicativo
         run: |
           (cd app && npm ci && node node_modules/electron/install.js)

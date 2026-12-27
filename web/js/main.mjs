@@ -1,7 +1,7 @@
 import { BRAND } from './brand.mjs';
 import { Session } from './session.mjs';
 import { errorText } from './ui/text.mjs';
-import { store, toast } from './ui/dom.mjs';
+import { confirm, store, toast } from './ui/dom.mjs';
 import { homeView, joinView } from './ui/home.mjs';
 import { roomView } from './ui/room.mjs';
 
@@ -38,6 +38,8 @@ function show(next) {
 const client = bridge ? 'app' : 'web';
 const api = {
   isApp: !!bridge,
+  /** O aplicativo pergunta antes de fechar no meio de uma transmissão. */
+  setLive: (on) => bridge?.setLive(on),
   parseLink,
   async create(name, password) {
     store.set('nome', name);
@@ -77,6 +79,9 @@ addEventListener('pagehide', () => session?.leave());
 addEventListener('pageshow', (e) => e.persisted && location.reload());
 
 if (bridge) {
+  bridge.onClosing(async () => {
+    if (await confirm({ title: `Fechar o ${BRAND.name}?`, text: 'Você está transmitindo. Quem assiste vai parar de ver.', yes: 'Fechar' })) bridge.close();
+  });
   bridge.onLink((link) => {
     const target = parseLink(link.room);
     if (!target) return toast(errorText('link_invalido'));

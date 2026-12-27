@@ -18,15 +18,31 @@ export function h(spec, props = {}, ...children) {
 export function toast(text) {
   document.querySelector('.faixa')?.remove();
   const el = h('div.faixa', { role: 'status' }, text);
-  document.body.append(el);
+  (document.fullscreenElement ?? document.body).append(el);
   setTimeout(() => el.remove(), 3500);
 }
 
 export function dialog(...children) {
-  const el = h('dialog.janela', { onclose: () => el.remove() }, h('div', {}, children));
-  document.body.append(el);
+  const el = h('dialog.janela', { onclose: () => el.remove(), onclick: (e) => e.target === el && el.close() }, h('div', {}, children));
+  // Na tela cheia, só aparece o que está dentro dela.
+  (document.fullscreenElement ?? document.body).append(el);
   el.showModal();
   return el;
+}
+
+/** Pergunta antes de fazer algo que não volta. Resolve com verdadeiro só no botão de confirmar. */
+export function confirm({ title, text, yes, danger = true }) {
+  return new Promise((resolve) => {
+    let answer = false;
+    const box = dialog(
+      h('h2', {}, title),
+      text && h('p.sub', {}, text),
+      h('div.acoes', {},
+        h('button.botao', { type: 'button', onclick: () => box.close() }, 'Cancelar'),
+        h(`button.botao.${danger ? 'perigo' : 'principal'}`, { type: 'button', autofocus: true, onclick: () => ((answer = true), box.close()) }, yes)),
+    );
+    box.addEventListener('close', () => resolve(answer));
+  });
 }
 
 const KEY = 'ghostseat.';

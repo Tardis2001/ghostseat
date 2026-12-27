@@ -48,8 +48,9 @@ func useGL(e Encoder, has func(string) bool) bool {
 // tamanho. A entrada preta do misturador garante quadros mesmo sem captura, e é a borda de quem não
 // tem a mesma proporção.
 //
-// Na AMD e na Intel, o gldownload entrega a textura por DMA-BUF e o vapostproc a converte na própria
-// placa: a imagem não passa pela memória do computador.
+// A placa já entrega a imagem em NV12, o formato do codificador. Dois motivos: é menos da metade dos
+// dados, e o vapostproc troca as cores de uma imagem RGBA nas placas AMD (medido com Mesa 26.3 e
+// GStreamer 1.28; docs/verificacoes.md).
 func encodePipeline(gl bool, l Layer, e Encoder) (string, error) {
 	enc, err := encoderElement(e, l)
 	if err != nil {
@@ -61,12 +62,12 @@ func encodePipeline(gl bool, l Layer, e Encoder) (string, error) {
 	var b strings.Builder
 	if gl {
 		size := fmt.Sprintf("video/x-raw(memory:GLMemory),format=RGBA,width=%d,height=%d,framerate=%d/1,pixel-aspect-ratio=1/1", l.Width, l.Height, l.FPS)
-		convert := "gldownload ! videoconvert ! video/x-raw,format=I420"
+		convert := "glcolorconvert ! video/x-raw(memory:GLMemory),format=I420 ! gldownload"
 		switch {
 		case e == EncoderNVENC:
 			convert = "cudaupload ! video/x-raw(memory:CUDAMemory)"
 		case e.va():
-			convert = "gldownload ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12"
+			convert = "glcolorconvert ! video/x-raw(memory:GLMemory),format=NV12 ! gldownload ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12"
 		}
 		fmt.Fprintf(&b, "glvideomixer %s ! %s ! queue max-size-buffers=2 leaky=downstream ! %s ", mixer, size, convert)
 	} else {
