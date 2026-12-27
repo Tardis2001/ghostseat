@@ -17,6 +17,12 @@ function onlyH264(transceiver) {
 /** Sem isto o navegador recebe o som em um canal só. */
 const stereo = (sdp) => sdp.replace(/(a=fmtp:(\d+) [^\r\n]*useinbandfec=1)/g, (line, all, pt) => (sdp.includes(`a=rtpmap:${pt} opus`) ? `${all};stereo=1;sprop-stereo=1` : line));
 
+/** O caminho que a conexão escolheu, sem endereços. */
+function pathOf(local, remote) {
+  const ipv6 = (remote?.address ?? '').includes(':');
+  return { local: local?.candidateType, remote: remote?.candidateType, ipv6, lan: !ipv6 && local?.candidateType === 'host' && remote?.candidateType === 'host' };
+}
+
 /**
  * Eventos: `status`. Estados: connecting, live, slow (passou de 10 s sem conectar), lost e closed.
  * Motivo de `slow`: `rede` (houve resposta, mas os PCs não se alcançam) ou `sem_resposta`.
@@ -157,7 +163,7 @@ export class Watcher extends EventTarget {
       video,
       audio,
       rttMs: pair?.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null,
-      path: pair ? { local: local?.candidateType, remote: remote?.candidateType, ipv6: (remote?.address ?? '').includes(':') } : null,
+      path: pair ? pathOf(local, remote) : null,
     };
   }
 

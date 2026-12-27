@@ -402,9 +402,12 @@ func (p *Peer) path() *Path {
 		return nil
 	}
 	out := &Path{Local: pair.Local.Typ.String(), Remote: pair.Remote.Typ.String()}
+	// Dois endereços locais só se alcançam sem passar pela internet. O IPv6 público é exceção: ele
+	// também é "host", esteja a pessoa na mesma casa ou longe.
+	out.LAN = out.Local == "host" && out.Remote == "host"
 	if a, err := netip.ParseAddr(pair.Remote.Address); err == nil {
 		out.IPv6 = a.Is6() && !a.Is4In6()
-		out.LAN = a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast()
+		out.LAN = a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || (out.LAN && !out.IPv6)
 	}
 	return out
 }
