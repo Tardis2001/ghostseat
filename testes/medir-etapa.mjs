@@ -1,90 +1,61 @@
-// Mede o aplicativo empacotado em cada situação, sem janela e sem som.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { _electron } from 'playwright-core';
+// Mede o aplicativo em cada situação, sem janela e sem som, com a imagem de teste codificada de
+// verdade. APLICATIVO=caminho mede o empacotado. Uso: node testes/medir-etapa.mjs
 import { measure } from '../scripts/medir.mjs';
+import { answer, button, createRoom, openApp, playing, run, Server, share } from './apoio.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const tmp = mkdtempSync(join(tmpdir(), 'ghostseat-medir-'));
-const child = spawn(process.execPath, [join(root, 'server/index.mjs')], { env: { ...process.env, PORT: '7812', GHOSTSEAT_DADOS: tmp }, stdio: ['ignore', 'pipe', 'inherit'] });
-await new Promise((r) => child.stdout.once('data', r));
-const apps = [];
-const open = async (name) => {
-  const a = await _electron.launch({ executablePath: process.env.APLICATIVO ?? join(root, 'app/dist/linux-unpacked/ghostseat'), args: ['--ozone-platform=headless', '--mute-audio', '--no-sandbox'], env: { ...process.env, GHOSTSEAT_SERVIDOR: 'http://localhost:7812', GHOSTSEAT_PERFIL: join(tmp, name), GHOSTSEAT_IMAGEM_DE_TESTE: 'smpte' } });
-  apps.push(a);
-  const page = await a.firstWindow();
-  await a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 760));
-  await page.getByLabel('Seu nome').fill(name);
-  return { page, pid: a.process().pid };
-};
-const button = (page, name) => page.getByRole('button', { name, exact: true });
-const join2 = async (p, link) => {
-  await button(p.page, 'Entrar numa sala').click();
-  await p.page.getByLabel('Link da sala').fill(link);
-  await button(p.page, 'Entrar numa sala').click();
-  await button(p.page, 'Copiar link').waitFor();
-};
+const server = await new Server(7812).start();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const share = async (p, quality) => {
-  await button(p.page, 'Transmitir').click();
-  const box = p.page.getByRole('dialog');
-  await box.getByText('Tela inteira', { exact: true }).click();
-  await box.getByText(quality, { exact: true }).click();
-  await box.getByRole('button', { name: 'Transmitir' }).click();
-  await button(p.page, 'Parar de transmitir').waitFor();
+const wake = async (p) => {
+  await p.mouse.move(300, 300);
+  await p.mouse.move(320, 320);
 };
+const start = async (p, quality) => (await wake(p), share(p, { quality }));
 const stop = async (p) => {
-  await button(p.page, 'Parar de transmitir').click();
-  await p.page.getByRole('dialog').getByRole('button', { name: 'Parar' }).click();
-  await button(p.page, 'Transmitir').waitFor();
+  await wake(p);
+  await button(p, 'Parar de transmitir').click();
+  await answer(p, 'Parar');
+  await button(p, 'Transmitir').waitFor();
 };
-const playing = (p, n) => p.page.waitForFunction((w) => [...document.querySelectorAll('.quadro video')].filter((v) => v.currentTime > 1).length >= w, n);
-const rows = {};
-try {
-  const a = await open('A');
-  await button(a.page, 'Criar sala').click();
-  await button(a.page, 'Copiar link').waitFor();
-  const link = await button(a.page, 'Copiar link').getAttribute('data-link');
-  await new Promise((r) => setTimeout(r, 4000));
-  rows['Parado na sala'] = await measure(a.pid);
-  const b = await open('B');
-  const c = await open('C');
-  await join2(b, link);
-  await join2(c, link);
-  // Só importa o gasto de A. Uma imagem com movimento, codificada de verdade.
-  await share(b, '720p');
+
+await run(async () => {
+  const rows = {};
+  const [a, b, c] = [await openApp('a', { server: server.url, size: [1280, 760] }), await openApp('b', { server: server.url, size: [1280, 760] }), await openApp('c', { server: server.url, size: [1280, 760] })];
+  const record = async (name) => (rows[name] = await measure(a.pid, 8));
+  const link = await createRoom(a, 'A');
+  await wait(4000);
+  await record('Parado na sala');
+  for (const [p, n] of [[b, 'B'], [c, 'C']]) {
+    await p.getByLabel('Seu nome').fill(n);
+    await button(p, 'Entrar numa sala').click();
+    await p.keyboard.type(link);
+    await p.keyboard.press('Enter');
+    await p.getByText(`${n} (você)`).waitFor();
+  }
+  await start(b, '720p');
   await playing(a, 1);
-  rows['Assistindo 1 em 720p60'] = await measure(a.pid);
-  await share(c, '720p');
+  await record('Assistindo 1 em 720p60');
+  await start(c, '720p');
   await playing(a, 2);
-  rows['Assistindo 2 em 720p60'] = await measure(a.pid);
-  await share(a, '720p');
+  await record('Assistindo 2');
+  await start(a, '720p');
   await playing(b, 2);
-  await a.page.getByRole('button', { name: 'Esconder a prévia' }).click();
   await wait(3000);
-  rows['Assistindo 2 e transmitindo 720p60 para 2, sem prévia'] = await measure(a.pid);
-  await a.page.getByRole('button', { name: 'Mostrar a prévia' }).click();
+  await record('Assistindo 2 e transmitindo em 720p60 para 2, com prévia');
+  await stop(b);
+  await stop(c);
   await wait(3000);
-  rows['O mesmo, com prévia'] = await measure(a.pid);
-  for (const p of [b, c]) await stop(p);
+  await record('Só transmitindo em 720p60 para 2, com prévia');
+  await wake(a);
+  await button(a, 'Esconder a prévia').click();
   await wait(3000);
-  await a.page.getByRole('button', { name: 'Esconder a prévia' }).click();
-  await wait(2000);
-  rows['Só transmitindo 720p60 para 2, sem prévia'] = await measure(a.pid);
+  await record('Só transmitindo em 720p60 para 2, sem prévia');
   await stop(a);
-  await share(a, '1080p');
+  await start(a, '1080p');
   await playing(b, 1);
-  await wait(3000);
-  rows['Só transmitindo 1080p60 para 2, sem prévia'] = await measure(a.pid);
+  await wait(4000);
+  await record('Só transmitindo em 1080p60 para 2, sem prévia');
   await stop(a);
   await wait(6000);
-  rows['Parado na sala, depois de tudo'] = await measure(a.pid);
+  await record('Parado na sala, depois de tudo');
   console.table(rows);
-} finally {
-  for (const a of apps) await a.evaluate(({ app }) => app.exit(0)).catch(() => {});
-  child.kill();
-  rmSync(tmp, { recursive: true, force: true });
-}
+}, server);

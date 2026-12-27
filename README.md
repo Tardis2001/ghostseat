@@ -3,15 +3,29 @@
 Transmissão de tela direta entre amigos: o vídeo sai do seu PC e vai direto para o PC de quem
 assiste, sem passar por um servidor de vídeo.
 
-**Este é um projeto pessoal, para uso entre amigos.** Está em construção: hoje o que existe é a
-base da conexão. Acompanhe o andamento em [docs/plano.md](docs/plano.md) e o que já foi medido em
-[docs/verificacoes.md](docs/verificacoes.md).
+**Este é um projeto pessoal, para uso entre amigos.** Funciona no Windows 10 e 11 e no Linux com
+Wayland. O que já foi medido e testado está em [docs/verificacoes.md](docs/verificacoes.md).
 
-## O que é
+## Baixar
 
-- Um aplicativo para Windows e Linux, com dois botões: *Criar sala* e *Entrar numa sala*.
-- Quem só quer assistir abre o link no navegador, sem instalar nada.
-- Ninguém cria conta. A voz fica no Discord.
+- **Windows:** [Ghostseat-Setup.exe](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Setup.exe).
+  O Windows avisa que o programa é desconhecido, porque o instalador não tem assinatura paga. Clique
+  em *Mais informações* e em *Executar assim mesmo*.
+- **Linux:** [Ghostseat-Linux.AppImage](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Linux.AppImage).
+  Permita a execução nas propriedades do arquivo e abra. É preciso ter o PipeWire, que já vem nos
+  sistemas atuais.
+- **Só assistir:** abra o link da sala no navegador, também no celular.
+
+## O que faz
+
+- Cria uma sala com um link, com ou sem senha. Ninguém cria conta.
+- Transmite uma **janela**, só com o som dela, ou a **tela inteira**, com o som do PC menos o Discord.
+- Duas ou mais pessoas transmitem ao mesmo tempo e se assistem.
+- Câmera, com uma prévia só para você antes de ligar. O microfone nunca é usado: a voz fica no Discord.
+- Diminui a qualidade sozinho se a internet ou o computador apertarem, e volta quando há folga.
+
+O aplicativo do Discord nunca entra no som. Se ele estiver aberto numa aba do navegador, feche a aba:
+não dá para separar o som dela.
 
 ## Como abrir durante o desenvolvimento
 
@@ -22,20 +36,26 @@ npm start        # ponto de encontro em http://localhost:7800
 npm test         # testes do ponto de encontro
 ```
 
-Para o aplicativo, é preciso também o [Go](https://go.dev) 1.26 ou mais novo:
+Para o aplicativo, é preciso também o [Go](https://go.dev) 1.26 ou mais novo e as bibliotecas de
+desenvolvimento do [GStreamer](https://gstreamer.freedesktop.org) (no Fedora: `gstreamer1-devel` e
+`gstreamer1-plugins-base-devel`):
 
 ```sh
-cd motor && CGO_ENABLED=0 go build -o bin/ghostseat-motor ./cmd/motor
+cd motor && go build -o bin/ghostseat-motor ./cmd/motor
 cd ../app && npm install && npm start
 ```
 
 O aplicativo usa o ponto de encontro do seu próprio PC. Para usar outro, defina
 `GHOSTSEAT_SERVIDOR=https://endereco`.
 
-O teste de ponta a ponta abre dois aplicativos e um navegador, sem janela e sem som:
+Os testes de tela abrem dois aplicativos e um navegador, sem janela e sem som:
 
 ```sh
-cd testes && npm install && node ponta-a-ponta.mjs
+cd testes && npm install
+node ponta-a-ponta.mjs    # criar, entrar, transmitir, assistir, servidor caindo e voltando
+node cliques.mjs          # cliques em qualquer ponto, segurando e em sequência
+node camera.mjs           # câmera, com prévia e confirmação
+node configuracoes.mjs    # limites e redução automática
 ```
 
 ## Como gerar os instaladores
@@ -46,9 +66,13 @@ O GitHub gera os dois quando uma versão é marcada:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
+Cada instalador leva o motor e as peças do GStreamer que ele usa. Antes de publicar, os dois são
+instalados numa máquina limpa e passam pelos testes de tela.
+
 O endereço do ponto de encontro que vai dentro do aplicativo fica no segredo `GHOSTSEAT_SERVIDOR`
 do repositório. Para gerar no seu PC, crie `app/servidor.json` com `{ "url": "https://endereco" }`,
-rode `node scripts/licencas-motor.mjs` e depois `npm run instalador` dentro de `app/`.
+copie o motor para `motor/pacote/`, rode `node scripts/juntar-gstreamer.mjs /usr/lib64 motor/pacote` e
+depois `npm run instalador` dentro de `app/`.
 
 ## Como publicar o ponto de encontro
 

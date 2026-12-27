@@ -34,13 +34,14 @@ de quem transmite.
 - **Motor separado da interface.** Ele abre ao transmitir e fecha depois. Se cair, a sala continua.
 - **Som: na dúvida, silêncio.** Sem garantia de que o Discord ficou de fora, transmite sem som.
 
-## Etapas
+## Andamento
 
-1. **Provar a conexão.** Ponto de encontro no ar e motor enviando um vídeo de teste já
-   codificado, para medir a rede sem depender de placa de vídeo. Testar com CGNAT e 4G.
-2. **Linux.** Janela com o som só dela. Tela inteira com o som do PC sem o Discord.
-3. **Windows.** Assistir, depois captura e som por programa.
-4. **Câmera, configurações, visual e instaladores.** Os emotes ficaram como ideia para depois.
+1. **Provar a conexão.** Feito, inclusive entre casas diferentes e no 4G.
+2. **Linux.** Feito e usado de verdade, com a tela inteira e o Discord em chamada.
+3. **Windows.** Feito. Testado em máquinas do GitHub, sem placa de vídeo de verdade.
+4. **Câmera, configurações, visual e instaladores.** Feito. Os emotes ficaram como ideia.
+
+O que ainda não foi testado de verdade está em [verificacoes.md](verificacoes.md).
 
 ## Riscos e o que fazer
 

@@ -1,18 +1,20 @@
-**Agora transmite a sua tela de verdade, no Linux.**
+**Agora também transmite a tela no Windows**, com o som de cada programa separado e sem o Discord.
 
-- **Janela:** um jogo ou programa, só com o som dele.
-- **Tela inteira:** tudo o que aparece, com o som do PC, menos o Discord e o próprio Ghostseat.
-- 720p ou 1080p a 60 quadros, feito na placa de vídeo. Há um modo leve de 720p a 30.
-- Quem transmite vê uma prévia da própria tela.
-- Sala nova: cada pessoa é um quadro, e um clique amplia. Volume em cada transmissão.
-- Pergunta antes de sair, parar de transmitir ou tirar alguém.
+- **Câmera:** você se vê antes, escolhe qual usar e confirma. O microfone nunca é usado.
+- **Configurações** (engrenagem): Automático, Leve, Equilibrado ou Qualidade, limites de memória,
+  processador e internet, e quanto está sendo usado agora.
+- **Qualidade que se adapta:** quem tem internet lenta recebe uma versão leve, sem atrapalhar os
+  outros. Se o computador apertar, a imagem diminui aos poucos e volta depois, sem cair.
+- **Cliques corrigidos:** o botão da prévia não amplia mais o quadro, e cliques seguidos não se perdem.
+  Clique duplo abre em tela cheia.
+- Logotipo novo, e o aplicativo não depende mais de nada instalado no sistema.
 
 O som do aplicativo do Discord nunca vai junto. Se ele estiver aberto numa aba do navegador, feche a
 aba: não dá para separar o som dela.
 
-**Windows:** já entra, cria sala e assiste. Transmitir a tela no Windows chega na próxima etapa.
-Baixe `Ghostseat-Setup.exe`. O Windows avisa que o programa é desconhecido, porque o instalador não
-tem assinatura paga. Clique em *Mais informações* e em *Executar assim mesmo*.
+**Windows:** baixe `Ghostseat-Setup.exe` e abra. Ele atualiza por cima da versão antiga. O Windows avisa
+que o programa é desconhecido, porque o instalador não tem assinatura paga. Clique em *Mais
+informações* e em *Executar assim mesmo*.
 
-**Linux:** baixe `Ghostseat-Linux.AppImage`, libere a execução nas propriedades do arquivo e abra. Por
-enquanto ele usa o GStreamer do sistema, que já vem no Nobara e no Fedora.
+**Linux:** baixe `Ghostseat-Linux.AppImage`, apague o antigo, permita a execução nas propriedades do
+arquivo e abra.
