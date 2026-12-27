@@ -17,6 +17,31 @@ Automated tests pass on Windows and Linux with the published installers. Real us
 - **The Flatpak picking a screen in the KDE dialog.** The engine is the same one, running outside the sandbox, but a person has not done it yet.
 - **An automatic update between two published versions.** It was tested with versions built for that, on both systems.
 
+## Freezing video, 2026-12-27
+
+The owner saw the picture freeze at random moments with 0.5.0, less at 480p30, with the sound always fine. The engine can
+now simulate a home connection on what it sends (`GHOSTSEAT_TEST_NET`), and a real browser counts the freezes.
+
+| 720p60, 20 seconds | Before | Now |
+| --- | --- | --- |
+| Losing 0.5% of the packets | 7 fps, frozen for 12.2 s | 60 fps, no freeze |
+| Upload of 12 Mbps, small router queue | 60 fps | 60 fps |
+
+- **Cause:** a packet sent again has a number (SSRC) of its own, and pion's pacer refuses numbers it does not know. Every lost packet froze the picture until the next full frame. `engine/internal/send/pacer.go` takes its place.
+- 1080p60 did not even start on a small router queue: a full frame left all at once. The same file spreads it.
+- Not confirmed yet on the connection where it was seen.
+
+## Groups and panel, 2026-12-27
+
+| What | How it was tested |
+| --- | --- |
+| First password, login, wrong tries, other sessions ending | `server.test.mjs` and `panel.mjs` |
+| Keyword in the app and in the browser, full group, lower limit | `panel.mjs`, with the app and three browsers |
+| Seven days, seats, reinstall, removal, erasing after 60 days | `groups.test.mjs`, with a fake clock |
+| Nothing readable on disk | `groups.test.mjs` and `server.test.mjs` |
+| 0.5.0 and this version in the same room, both ways | By hand, with the published Flatpak |
+| The same installation id inside and outside the Flatpak | By hand, on Nobara |
+
 ## Automatic updates and Flatpak, 2026-12-27
 
 | What | How it was tested |

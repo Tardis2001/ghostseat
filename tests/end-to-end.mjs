@@ -132,7 +132,7 @@ await run(async () => {
       if (!ok) await caio.reload(), await caio.getByLabel('Seu nome').fill('Caio');
     }
     await playing(caio, 2);
-    await ana.getByText('Ana (2)', { exact: true }).first().waitFor();
+    await ana.locator('.name', { hasText: 'Ana (2)' }).first().waitFor();
     step(`the server went down and came back: the videos did not stop, and new people joined the same room (${Date.now() - t0} ms)`);
   }
 

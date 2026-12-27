@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { APP_ORIGIN, createApp } from '../server/src/app.mjs';
 import { readFrame } from '../server/src/wake.mjs';
@@ -165,20 +168,119 @@ test('the page opens at the home and at the room link, with protection', async (
   assert.equal((await fetch(`${base}/api/rooms`, { method: 'POST', body: 'x'.repeat(300_000) })).status, 413);
 });
 
-test("the owner's page shows only two numbers, and only with the key", async () => {
-  const usageKey = createHash('sha256').update('test-key').digest('hex');
-  const { post, base } = await start({ usageKey });
-  const a = await post('/api/rooms', { name: 'Ana' });
-  await post('/api/join', { room: a.room, name: 'Bia' });
-  await post('/api/rooms', { name: 'Caio' });
-  const seen = await fetch(`${base}/api/usage`, { method: 'POST', body: JSON.stringify({ key: 'test-key' }) });
-  assert.deepEqual(await seen.json(), { rooms: 2, people: 3 });
-  assert.equal((await post('/api/usage', { key: usageKey })).status, 403, 'the digest cannot work as a key');
-  for (let i = 0; i < 5; i++) await post('/api/usage', { key: `tentativa ${i}` });
-  assert.equal((await post('/api/usage', { key: 'outra' })).status, 429);
-  assert.equal((await fetch(`${base}/painel`)).status, 200);
-  const off = await start();
-  assert.equal((await off.post('/api/usage', { key: '' })).status, 404);
+const SETUP = 'setup-key-of-the-tests';
+const setupDigest = createHash('sha256').update(SETUP).digest('hex');
+/** A browser: keeps the cookies and says where it comes from. */
+function browser(post) {
+  const jar = new Map();
+  return async (path, body = {}, headers = {}) => {
+    const r = await post(path, body, { 'sec-fetch-site': 'same-origin', cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), ...headers });
+    for (const c of r.headers.getSetCookie()) {
+      const [, k, v] = /^([^=]+)=([^;]*)/.exec(c);
+      assert.match(c, /HttpOnly; SameSite=(?:Strict|Lax)/);
+      if (v) jar.set(k, v);
+      else jar.delete(k);
+    }
+    return r;
+  };
+}
+
+test('the panel only opens with the password, which only the setup key can choose', async () => {
+  const { post, base } = await start({ setupDigest });
+  const [owner, other] = [browser(post), browser(post)];
+  const seen = await owner('/api/admin/state', { key: SETUP });
+  assert.deepEqual([seen.signedIn, seen.ready, seen.setup, seen.rooms, seen.groups], [false, false, true, undefined, undefined]);
+  assert.equal((await other('/api/admin/state', { key: 'guess' })).setup, false);
+  assert.equal((await other('/api/admin/setup', { key: setupDigest, password: 'long enough' })).code, 'wrong_key');
+  assert.equal((await owner('/api/admin/setup', { key: SETUP, password: 'short' })).code, 'password_short');
+  assert.equal((await owner('/api/admin/setup', { key: SETUP, password: 'a good password' })).status, 200);
+  assert.equal((await owner('/api/admin/state')).signedIn, true);
+  // The old link is now good for nothing.
+  assert.deepEqual([(await other('/api/admin/state', { key: SETUP })).setup, (await other('/api/admin/setup', { key: SETUP, password: 'another password' })).code], [false, 'wrong_key']);
+  for (const [path, body] of [['group', { op: 'add', name: 'X', keyword: 'forest' }], ['required', { on: true }], ['remove-member', { id: 'x' }], ['password', { old: 'a', password: 'b' }]]) assert.equal((await other(`/api/admin/${path}`, body)).status, 401, path);
+  assert.equal((await owner('/api/admin/group', { op: 'add', name: 'X', keyword: 'forest' }, { 'sec-fetch-site': 'cross-site' })).status, 404, 'another site cannot use the session');
+  await owner('/api/admin/logout');
+  assert.equal((await owner('/api/admin/state')).signedIn, false);
+  assert.equal((await owner('/api/admin/login', { password: 'a good password' })).status, 200);
+  const away = browser(post);
+  await away('/api/admin/login', { password: 'a good password' }, { 'x-forwarded-for': '203.0.113.7' });
+  await owner('/api/admin/password', { old: 'a good password', password: 'a better password' });
+  assert.deepEqual([(await owner('/api/admin/state')).signedIn, (await away('/api/admin/state')).signedIn], [true, false], 'the other sessions end');
+  for (const path of ['/admin', '/painel']) assert.equal((await fetch(base + path)).status, 200); // english-ok
+  assert.match((await fetch(`${base}/admin`)).headers.get('x-robots-tag'), /noindex/);
+  assert.equal((await post('/api/usage', { key: SETUP })).status, 404, 'the old page is gone');
+});
+
+test('guessing the password of the panel is limited', async () => {
+  const { post } = await start({ setupDigest });
+  const owner = browser(post);
+  await owner('/api/admin/setup', { key: SETUP, password: 'a good password' });
+  const other = browser(post);
+  const codes = [];
+  for (let i = 0; i < 6; i++) codes.push((await other('/api/admin/login', { password: `guess number ${i}` })).code);
+  assert.equal(codes[0], 'wrong_password');
+  assert.equal(codes.at(-1), 'slow_down');
+});
+
+test('with groups on, nobody gets in without a keyword, and it is asked once', async () => {
+  const { post } = await start({ setupDigest });
+  const owner = browser(post);
+  await owner('/api/admin/setup', { key: SETUP, password: 'a good password' });
+  assert.equal((await owner('/api/admin/required', { on: true })).code, 'no_groups');
+  const { id } = await owner('/api/admin/group', { op: 'add', name: 'Friends', keyword: 'forest', limit: 2 });
+  const before = await post('/api/rooms', { name: 'Old', client: 'app' }, asApp);
+  assert.equal(before.status, 200, 'off by default');
+  await owner('/api/admin/required', { on: true });
+
+  const refused = await post('/api/rooms', { name: 'Old', client: 'app' }, asApp);
+  assert.deepEqual([refused.status, refused.code, refused.error], [401, 'keyword_needed', 'precisa_codigo']); // english-ok
+  assert.equal((await post('/api/sync', { token: before.token, boot: before.boot, rev: before.rev })).status, 200, 'who was already in a room stays');
+
+  // The app keeps the pass and sends it. A browser keeps it in a cookie.
+  assert.equal((await post('/api/access/enter', { keyword: 'desert', name: 'Ana', client: 'app' }, asApp)).code, 'wrong_keyword');
+  const { pass } = await post('/api/access/enter', { keyword: ' Forest ', name: 'Ana', client: 'app', device: 'a'.repeat(64) }, asApp);
+  const a = await post('/api/rooms', { name: 'Ana', client: 'app', pass }, asApp);
+  assert.equal(a.status, 200);
+  const bia = browser(post);
+  assert.equal((await bia('/api/look', { room: a.room })).keyword, true);
+  const entered = await bia('/api/access/enter', { keyword: 'forest', name: 'Bia' });
+  assert.deepEqual([entered.status, entered.pass], [200, undefined], 'scripts of the page never see the pass');
+  assert.deepEqual([(await bia('/api/access')).needed, (await bia('/api/look', { room: a.room })).keyword], [false, false]);
+  const b = await bia('/api/join', { room: a.room, name: 'Bia' });
+  assert.equal(b.status, 200);
+  assert.equal((await post('/api/access/enter', { keyword: 'forest', name: 'Caio', client: 'app' }, asApp)).code, 'group_full');
+
+  const state = await owner('/api/admin/state');
+  assert.deepEqual([state.rooms, state.groups[0].taken, state.groups[0].members.map((m) => [m.name, m.client, m.online]).sort()], [2, 2, [['Ana', 'app', true], ['Bia', 'web', true]]]);
+
+  // Taken out: leaves the room at once and cannot come back with the same device.
+  await owner('/api/admin/remove-member', { id: state.groups[0].members.find((m) => m.name === 'Bia').id });
+  assert.equal((await post('/api/sync', { token: b.token })).code, 'no_access');
+  assert.equal((await bia('/api/join', { room: a.room, name: 'Bia' })).code, 'keyword_needed');
+  assert.equal((await bia('/api/access/enter', { keyword: 'forest', name: 'Bia' })).code, 'blocked');
+  await owner('/api/admin/group', { op: 'remove', id });
+  assert.equal((await post('/api/sync', { token: a.token })).code, 'no_access');
+  assert.equal((await post('/api/rooms', { name: 'Anyone', client: 'app' }, asApp)).code, 'keyword_needed', 'with no group left, it does not open to everyone');
+});
+
+test('groups and the password survive a restart', async () => {
+  const data = mkdtempSync(join(tmpdir(), 'ghostseat-data-'));
+  const one = await start({ setupDigest, data });
+  const owner = browser(one.post);
+  await owner('/api/admin/setup', { key: SETUP, password: 'a good password' });
+  await owner('/api/admin/group', { op: 'add', name: 'Friends', keyword: 'forest' });
+  await owner('/api/admin/required', { on: true });
+  const { pass } = await one.post('/api/access/enter', { keyword: 'forest', name: 'Ana', client: 'app' }, asApp);
+  const a = await one.post('/api/rooms', { name: 'Ana', client: 'app', pass }, asApp);
+  await one.stop();
+  if (process.platform !== 'win32') for (const f of ['groups.json', 'admin.json']) assert.equal(statSync(join(data, f)).mode & 0o777, 0o600);
+  assert.ok(!readFileSync(join(data, 'admin.json'), 'utf8').includes('good password'));
+  const two = await start({ setupDigest, data });
+  assert.equal((await two.post('/api/sync', { token: a.token })).status, 200);
+  assert.equal((await two.post('/api/rooms', { name: 'Ana', client: 'app', pass }, asApp)).status, 200);
+  assert.equal((await two.post('/api/rooms', { name: 'X', client: 'app' }, asApp)).code, 'keyword_needed');
+  assert.equal((await browser(two.post)('/api/admin/login', { password: 'a good password' })).status, 200);
+  rmSync(data, { recursive: true });
 });
 
 test('whoever drops shows as away within seconds, and comes back to the same place', async () => {
@@ -263,4 +365,15 @@ test('the room timer is the same for who arrives later, and goes on after a rest
   clock += 5000;
   const two = await boot(one.at);
   assert.equal((await two.post('/api/sync', { token: a.token, boot: a.boot })).age, 95_000);
+});
+
+test('without a setup key of its own, the server makes one for the first password', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ghostseat-setup-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const config = { secret: 'x'.repeat(32), data: dir, maxRooms: 5, maxMembers: 5, iceServers: [] };
+  const { setupKey } = createApp(config);
+  assert.ok(setupKey.length >= 32);
+  assert.notEqual(createApp(config).setupKey, setupKey);
+  writeFileSync(join(dir, 'admin.json'), JSON.stringify({ password: 'scrypt.65536.x.x' }));
+  assert.equal(createApp(config).setupKey, '');
 });

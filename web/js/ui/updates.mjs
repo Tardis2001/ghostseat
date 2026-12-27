@@ -3,7 +3,7 @@
 import { h } from './dom.mjs';
 import { icon } from './icons.mjs';
 
-const updates = globalThis.ghostseat?.updates;
+const updates = globalThis.ghostseat?.updates ?? globalThis.ghostseatUpdates;
 /** The version the person chose to leave for later. It is installed when the app closes. */
 let later = null;
 

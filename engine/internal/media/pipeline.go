@@ -91,9 +91,13 @@ func (t Tier) valve() string   { return [...]string{"valve0", "valve1"}[t] }
 func (t Tier) encoder() string { return [...]string{"enc0", "enc1"}[t] }
 func (t Tier) sink() string    { return [...]string{"video0", "video1"}[t] }
 
-// lowOf is the light version of a quality: 480 lines at 30 frames, in the same proportion.
+// lowOf is the light version of a quality: 480 lines at 30 frames, in the same proportion, or 360 when the chosen one
+// is already that small.
 func lowOf(l Layer) Layer {
 	q := Qualities["480p30"]
+	if l.Height <= q.Height {
+		q = Qualities["360p30"]
+	}
 	q.FPS = min(q.FPS, l.FPS)
 	q.Kbps = min(q.Kbps, l.Kbps)
 	return q.Fit(l.Width, l.Height)

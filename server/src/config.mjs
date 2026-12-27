@@ -21,10 +21,13 @@ const OLD = {
 };
 const reader = (env) => (name) => env[`GHOSTSEAT_${name}`] || env[`GHOSTSEAT_${OLD[name]}`] || '';
 
+/** Where everything that has to survive an update is kept. */
+const dataDir = (get) => get('DATA_DIR').replace(/^~(?=\/|$)/, homedir());
+
 function secret(get) {
   if (get('SECRET').length >= 32) return get('SECRET');
   // Outside the program folder, the secret survives an update that replaces the whole folder.
-  const chosen = get('DATA_DIR').replace(/^~(?=\/|$)/, homedir());
+  const chosen = dataDir(get);
   const places = [join(chosen || join(ROOT, '.data'), 'secret'), join(chosen || join(ROOT, '.dados'), 'segredo')];
   try {
     const file = places.find(existsSync);
@@ -48,9 +51,10 @@ export function loadConfig(env = process.env) {
     port: env.PORT || 7800,
     host: env.HOST || undefined,
     secret: secret(get),
+    data: dataDir(get) || join(ROOT, '.data'),
     createCode: get('CREATE_CODE'),
-    // The digest (SHA-256) of the key of the owner's page. Empty: the page is off.
-    usageKey: get('ADMIN_KEY').trim().toLowerCase(),
+    // The digest (SHA-256) of the setup key of the panel. It only opens the choice of the first password.
+    setupDigest: get('ADMIN_KEY').trim().toLowerCase(),
     maxRooms: number(get('MAX_ROOMS'), 40, 1, 1000),
     maxMembers: number(get('MAX_MEMBERS'), 10, 2, 30),
     // The host measuring page, only during tests.

@@ -19,13 +19,14 @@ const closers = [];
 
 /** A signaling server only for the test. */
 export class Server {
-  constructor(port) {
+  constructor(port, env = {}) {
     this.port = port;
+    this.env = env;
     this.url = `http://localhost:${port}`;
   }
 
   async start() {
-    this.child = spawn(process.execPath, [join(root, 'server/index.mjs')], { env: { ...process.env, PORT: String(this.port), GHOSTSEAT_DATA_DIR: join(tmp, 'dados') }, stdio: ['ignore', 'pipe', 'inherit'] });
+    this.child = spawn(process.execPath, [join(root, 'server/index.mjs')], { env: { ...process.env, PORT: String(this.port), GHOSTSEAT_DATA_DIR: join(tmp, 'data'), ...this.env }, stdio: ['ignore', 'pipe', 'inherit'] });
     await new Promise((r) => this.child.stdout.once('data', r));
     return this;
   }
@@ -61,6 +62,21 @@ export async function openApp(name, { server, args = [], size, env = {}, loud = 
     return { x: b.x, y: b.y, w: b.width, h: b.height, above: w.isAlwaysOnTop() };
   });
   page.clipboard = () => a.evaluate(({ clipboard }) => clipboard.readText());
+  return page;
+}
+
+/** The server app, from this folder or from TEST_HOST. `hide()` closes its window and says if it still shows. */
+export async function openHost({ dir, env = {} }) {
+  const file = process.env.TEST_HOST;
+  const a = await _electron.launch({ executablePath: file ?? localElectron, args: [...(file ? [] : [join(root, 'host')]), ...quiet], env: { ...process.env, GHOSTSEAT_PROFILE: dir, ...env } });
+  closers.push(() => a.evaluate(({ app }) => app.exit(0)).catch(() => {}));
+  const page = listen(await a.firstWindow(), 'host');
+  await a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(980, 780)); // Without a screen, it starts at the minimum.
+  page.hide = () => a.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0];
+    w.close();
+    return w.isVisible();
+  });
   return page;
 }
 
@@ -143,7 +159,9 @@ export async function share(page, { source = 'Tela inteira', quality = '720p' } 
   await button(page, 'Transmitir').click();
   const box = page.getByRole('dialog');
   await box.getByText(source, { exact: true }).click();
-  await box.locator(`input[name=quality][value^="${quality}"]`).first().check({ force: true });
+  const [height, fps = quality === '1080p' || quality === '720p' ? '60' : '30'] = quality.split('p').filter(Boolean);
+  await box.locator(`input[name=height][value="${height}"]`).check({ force: true });
+  await box.locator(`input[name=fps][value="${fps}"]`).check({ force: true });
   await box.getByRole('button', { name: 'Transmitir' }).click();
   await button(page, 'Parar transmissão').waitFor({ timeout: 20_000 });
 }

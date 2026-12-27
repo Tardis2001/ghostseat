@@ -3,6 +3,7 @@
 // relay in between, changes only here.
 
 import { log } from './log.mjs';
+import { store } from './ui/dom.mjs';
 
 export class ServerError extends Error {
   constructor(code, status) {
@@ -13,7 +14,7 @@ export class ServerError extends Error {
 }
 
 /** Answers that end the room for this person. The others are temporary. */
-const FINAL = new Set(['removed', 'room_ended', 'bad_token', 'room_full']);
+const FINAL = new Set(['removed', 'no_access', 'room_ended', 'bad_token', 'room_full']);
 
 /**
  * How often to poll. With the bell (WebSocket) on, almost never: it rings when there is
@@ -32,18 +33,46 @@ const sleep = (ms, signal) =>
     signal.addEventListener('abort', done);
   });
 
+/** The pass of a group (server/src/groups.mjs). The browser has it in a cookie that this code cannot read. */
+const passes = globalThis.ghostseat ? { get: (base) => store.get('passes')?.[base], set: (base, v) => store.set('passes', { ...store.get('passes'), [base]: v }) } : null;
+
 export async function call(base, path, body, { signal, timeout = 15_000 } = {}) {
   const limit = AbortSignal.timeout(timeout);
+  if (passes) body = { ...body, client: 'app', pass: passes.get(base) };
   const r = await fetch(`${base}/api/${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
     signal: signal ? AbortSignal.any([signal, limit]) : limit,
-    credentials: 'omit',
+    credentials: passes ? 'omit' : 'same-origin',
   });
   const out = await r.json().catch(() => null);
   if (!r.ok || !out) throw new ServerError(out?.code ?? out?.error ?? 'no_answer', r.status);
   return out;
+}
+
+/** The address typed by a person, if there really is a signaling server there. */
+export async function findServer(text) {
+  const s = String(text ?? '').trim();
+  let url;
+  try {
+    url = new URL(/^[a-z]+:\/\//i.test(s) ? s : `https://${s}`);
+  } catch {
+    throw { code: 'bad_server' };
+  }
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === 'localhost')) throw { code: 'bad_server' };
+  const about = await fetch(`${url.origin}/api/health`, { signal: AbortSignal.timeout(10_000), credentials: 'omit', cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+  if (typeof about?.boot !== 'string') throw { code: 'no_server' };
+  return url.origin;
+}
+
+/** Does this device need a keyword to use this server? */
+export const access = (base) => call(base, 'access', {});
+
+/** Joins the group that has this keyword. The app also says which computer it is, so a reinstall is the same person. */
+export async function enterGroup(base, { keyword, name }) {
+  const { pass } = await call(base, 'access/enter', { keyword, name, device: globalThis.ghostseat?.device(base) });
+  if (pass) passes?.set(base, pass);
 }
 
 export const look = (base, room) => call(base, 'look', { room });

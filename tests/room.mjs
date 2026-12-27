@@ -18,7 +18,8 @@ const listen = (page) => page.evaluate(() => {
     return start.call(this, at);
   };
 });
-const heard = (page) => page.evaluate(() => window.notas.splice(0).join(' '));
+/** After the time sounds wait for one another. */
+const heard = async (page) => (await page.waitForTimeout(250), page.evaluate(() => window.notas.splice(0).join(' ')));
 
 const alive = (pid) => {
   try {
@@ -70,6 +71,7 @@ await run(async () => {
   await ana.screenshot({ path: join(shots, 'room-alone.png') });
   if (await button(ana, 'Ver em grade').isVisible()) await button(ana, 'Ver em grade').click();
   await listen(ana);
+  await heard(ana); // The end of the one that was stopping.
   const bia = await openBrowser('bia');
   await joinRoom(bia, 'Bia', link);
   await names(ana, ['Ana (você)', 'Bia']);
@@ -195,20 +197,50 @@ await run(async () => {
   step(`change the source with its own button, without dropping viewers (stopped for ${Math.max(0, Math.round(lost))} ms)`);
 
   // Changing cameras does not drop anyone's picture.
+  await ana.mouse.move(400, 300 + Math.random() * 40); // The controls may be hidden.
   await button(ana, 'Opções de câmera').click();
   await ana.getByRole('dialog').getByRole('button', { name: 'Aplicar' }).click();
   await bia.waitForTimeout(800);
   assert.equal(await bia.locator('.tile.person.live').count(), 1);
 
+  // Everyone sees who watches each stream.
+  const audienceOf = (page, who) => page.locator(`.tile[aria-label="${who}"] .viewers`).getAttribute('aria-label');
+  await ana.waitForFunction(() => /Bia/.test(document.querySelector('.tile.mine .viewers')?.getAttribute('aria-label')));
+  await bia.waitForFunction(() => [...document.querySelectorAll('.tile.stream .viewers')].every((v) => /Bia \(você\)/.test(v.getAttribute('aria-label'))));
+  assert.match(await audienceOf(ana, 'Sua transmissão'), /^2 espectadores: Bia, Caio$/);
+  step('each stream says how many watch it, and who');
+
+  // Two clicks never open full screen. In full screen, the controls hide even with the mouse still over a button.
+  const tileBox = await bia.locator('.tile.stream').first().boundingBox();
+  await bia.mouse.dblclick(tileBox.x + tileBox.width / 2, tileBox.y + tileBox.height / 2);
+  await bia.waitForTimeout(400);
+  assert.equal(await bia.evaluate(() => !!document.fullscreenElement), false, 'a double click opened full screen');
+  await button(bia, 'Tela cheia').click();
+  await bia.waitForFunction(() => document.fullscreenElement);
+  await bia.waitForFunction(() => document.querySelector('.room.quiet'), null, { timeout: 5000 });
+  await bia.waitForTimeout(400);
+  assert.equal(await bia.evaluate(() => getComputedStyle(document.querySelector('.bar')).opacity), '0');
+  await bia.mouse.move(300, 300);
+  assert.equal(await bia.locator('.room.quiet').count(), 0, 'moving the mouse brings them back');
+  await button(bia, 'Sair da tela cheia').click();
+  if (await button(bia, 'Ver em grade').isVisible()) await button(bia, 'Ver em grade').click();
+  step('full screen only opens with its button, and the controls hide in it');
+
+  // Leaving while streaming is one sound for the others, and one for whoever leaves.
   await heard(ana);
+  await caio.mouse.move(400, 300 + Math.random() * 40); // The controls may be hidden.
   await button(caio, 'Parar transmissão').click();
   await answer(caio, 'Parar');
   await names(ana, ['Sua transmissão', 'Ana (você)', 'Bia', 'Caio']);
   assert.equal(await button(caio, 'Trocar janela ou tela').isVisible(), false, 'it only shows while streaming');
+  await ana.waitForTimeout(600);
+  await caio.mouse.move(400, 300 + Math.random() * 40); // The controls may be hidden.
   await button(caio, 'Sair da sala').click();
   await answer(caio, 'Sair');
   await names(ana, ['Sua transmissão', 'Ana (você)', 'Bia']);
+  await ana.waitForTimeout(300);
   assert.equal(await heard(ana), '740 494 523 349');
+  await ana.mouse.move(400, 300 + Math.random() * 40); // The controls may be hidden.
   await button(ana, 'Configurações').click();
   await ana.getByRole('dialog').getByLabel('Efeitos sonoros').uncheck();
   await ana.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();

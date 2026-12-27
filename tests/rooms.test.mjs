@@ -128,3 +128,15 @@ test('there is a limit of rooms and people', () => {
   rooms.enter(room, { name: 'B', client: 'app' });
   assert.throws(() => rooms.enter(room, { name: 'C', client: 'app' }), { code: 'room_full' });
 });
+
+test('the list says who watches whom, and only people who are there', () => {
+  const rooms = new Rooms();
+  const room = rooms.create();
+  const [a, b] = ['A', 'B'].map((name) => rooms.enter(room, { name, client: 'web' }));
+  const rev = room.rev;
+  rooms.setState(room, b, { watching: [a.id, a.id, b.id, 'someone else', 7] });
+  assert.deepEqual(rooms.list(room).map((m) => m.watching), [[], [a.id]]);
+  assert.ok(room.rev > rev);
+  rooms.setState(room, b, {});
+  assert.deepEqual(b.watching, []);
+});

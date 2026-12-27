@@ -45,7 +45,7 @@ async function release(t, { version = '1.1.0', body = Buffer.from('new version')
   });
   await new Promise((r) => server.listen(0, r));
   const events = [];
-  const source = fileSource({ feed: `http://localhost:${server.address().port}`, key, dir, platform: 'here', version: '1.0.0', install: (f) => events.push(['install', readFileSync(f, 'utf8')]), restart: (f) => events.push(['restart', existsSync(f)]), quit: () => events.push(['quit']) });
+  const source = fileSource({ feed: `http://localhost:${server.address().port}`, key, dir, platform: 'here', version: () => '1.0.0', install: (f) => events.push(['install', readFileSync(f, 'utf8')]), restart: (f) => events.push(['restart', existsSync(f)]), quit: () => events.push(['quit']) });
   const states = [];
   const updates = new Updates({ source, onChange: (s) => states.push(s.status) });
   t.after(() => (updates.quit(), server.closeAllConnections(), server.close(), rmSync(dir, { recursive: true, force: true })));

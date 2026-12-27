@@ -32,8 +32,22 @@ const onControl = (e, tile) => {
   return path.slice(0, path.indexOf(tile)).some((n) => n.matches?.('button, input, .volume'));
 };
 
+/** How many are watching a stream and, with the mouse on it or a click, who they are. */
+function viewersChip() {
+  const count = h('span');
+  const names = h('span.bubble.names', { role: 'tooltip' });
+  const el = h('button.viewers', { type: 'button' }, icon('users', 14), count, names);
+  return { el, set(people) {
+    const n = people.length;
+    if (count.textContent !== String(n)) count.textContent = n;
+    fill(names, people, () => (n ? people.map((name) => h('span', {}, name)) : 'Ninguém está assistindo'));
+    const label = n ? `${audience(n)}: ${people.join(', ')}` : 'Ninguém está assistindo';
+    if (el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label);
+  } };
+}
+
 class Tile {
-  constructor(key, kind, { onPick, onFull }) {
+  constructor(key, kind, { onPick }) {
     this.key = key;
     this.label = h('div.name');
     this.marks = h('div.marks');
@@ -42,9 +56,8 @@ class Tile {
       tabIndex: 0,
       role: 'button',
       // The path of the click, not the target: the clicked button may already have changed when it gets here.
-      // The second click of a double one does not undo the first.
+      // The second click of a double one does not undo the first. Full screen only opens with its button.
       onclick: (e) => e.detail < 2 && !onControl(e, this.el) && onPick(this),
-      ondblclick: (e) => !onControl(e, this.el) && onFull?.(this),
       onkeydown: (e) => {
         if (e.target !== this.el || (e.key !== 'Enter' && e.key !== ' ')) return;
         e.preventDefault();
@@ -68,8 +81,8 @@ class Tile {
 
 /** A person: their initial in a circle, or the camera when it is on. */
 export class PersonTile extends Tile {
-  constructor(key, session, { onPick, onFull, onRemove }) {
-    super(key, 'person', { onPick, onFull });
+  constructor(key, session, { onPick, onRemove }) {
+    super(key, 'person', { onPick });
     this.session = session;
     this.ball = h('span.ball', { 'aria-hidden': 'true' });
     this.video = h('video', { autoplay: true, playsInline: true, muted: true });
@@ -119,6 +132,7 @@ export class MineTile extends Tile {
   constructor(key, on) {
     super(key, 'mine', on);
     this.video = h('video', { autoplay: true, playsInline: true, muted: true });
+    this.audience = viewersChip();
     this.wanted = store.get('preview') ?? true;
     this.eye = h('button.round', { type: 'button', onclick: () => {
       this.wanted = !this.wanted;
@@ -164,7 +178,7 @@ export class MineTile extends Tile {
     this.el.classList.toggle('live', seen);
     setIcon(this.eye, this.wanted ? 'eye' : 'eye-off', this.wanted ? 'Ocultar prévia' : 'Mostrar prévia', 18);
     this.eye.title = this.eye.getAttribute('aria-label');
-    fill(this.marks, [p.previewSafe, quality(p.info)], () => [p.previewSafe && this.eye, h('span.quality', {}, quality(p.info)), h('span.badge', {}, 'Transmitindo')]);
+    fill(this.marks, [p.previewSafe, quality(p.info)], () => [this.audience.el, p.previewSafe && this.eye, h('span.quality', {}, quality(p.info)), h('span.badge', {}, 'Transmitindo')]);
     const n = p.viewers.size;
     fill(this.middle, seen ? null : [p.label, p.source, p.hidden, n, p.previewSafe], () => (seen ? [] : [
       icon('monitor-up', 40),
@@ -188,6 +202,7 @@ export class StreamTile extends Tile {
     this.remove = removeButton(() => on.onRemove(this.member));
     this.session = session;
     this.member = member;
+    this.audience = viewersChip();
     this.level = 1;
     this.muted = false;
     this.blocked = false;
@@ -218,7 +233,7 @@ export class StreamTile extends Tile {
 
   show() {
     const { member, owner } = this;
-    fill(this.marks, [quality(member.screen), !!owner, this.wanted], () => [this.wanted && this.eye, h('span.quality', {}, quality(member.screen)), h('span.badge', {}, 'Transmitindo'), owner && this.remove]);
+    fill(this.marks, [quality(member.screen), !!owner, this.wanted], () => [this.audience.el, this.wanted && this.eye, h('span.quality', {}, quality(member.screen)), h('span.badge', {}, 'Transmitindo'), owner && this.remove]);
     this.volume.hidden = !member.screen?.audio || !this.wanted;
     this.gone();
   }
@@ -271,7 +286,10 @@ export class StreamTile extends Tile {
   open() {
     this.watcher = new Watcher(this.session, this.member.id);
     this.video.srcObject = this.watcher.stream;
-    this.watcher.addEventListener('status', () => this.render());
+    this.watcher.addEventListener('status', () => {
+      this.render();
+      this.el.dispatchEvent(new CustomEvent('seeing'));
+    });
     this.video.play().catch((e) => {
       if (e.name !== 'NotAllowedError') return;
       // Without a click first, the browser only lets it play without sound.

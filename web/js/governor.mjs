@@ -9,7 +9,7 @@ const CALM_MAX = 5 * 60_000;
 
 /** Which qualities come below the chosen one: first the size of the picture, last the frames. */
 export function ladder(quality) {
-  const start = { '1080p60': ['720p60', '480p60', '480p30'], '720p60': ['480p60', '480p30'], '480p60': ['480p30'], '720p30': ['480p30'] };
+  const start = { '1080p60': ['720p60', '480p60', '480p30'], '1080p30': ['720p30', '480p30'], '720p60': ['480p60', '480p30'], '480p60': ['480p30'], '720p30': ['480p30'], '360p60': ['360p30'] };
   return start[quality] ?? [];
 }
 

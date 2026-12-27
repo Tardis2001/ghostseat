@@ -14,6 +14,7 @@ capturas/
 node_modules/
 .dados/
 dist/
+dist-*/
 build/
 motor/bin/
 motor/pacote/

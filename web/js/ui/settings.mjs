@@ -1,24 +1,16 @@
 // The settings screen. Nobody needs to open it to use the app.
 import { BRAND } from '../brand.mjs';
-import { current, CUSTOM, custom, effect, label, MAX_BITRATE, MINIMUM, MODES, save } from '../settings.mjs';
+import { current, CUSTOM, custom, effect, label, MAX_BITRATE, MINIMUM, MODES, QUALITIES, save } from '../settings.mjs';
 import { copyLogButton } from './copylog.mjs';
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
+import { row, toggle } from './controls.mjs';
+import { serverRow } from './server.mjs';
 import { play, setSounds, soundsOn } from './sounds.mjs';
 import { spoken, updateControl } from './updates.mjs';
 
 const bridge = globalThis.ghostseat;
 const number = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-
-/** A row: name and description on the left, control on the right. In a narrow window, the control goes below. */
-function row(name, note, control) {
-  const text = h('span.sub', {}, note);
-  text.hidden = !note;
-  // A button inside a <label> would lose its own name to it.
-  return { el: h(control instanceof HTMLButtonElement ? 'div.row' : 'label.row', {}, h('span.what', {}, name, text), h('span.row-control', {}, control)), note: (t) => ((text.hidden = !t), text.textContent !== t && (text.textContent = t)) };
-}
-
-const toggle = (props) => h('input.toggle', { type: 'checkbox', ...props });
 
 /**
  * A limit on a slider. `off` is the name of the end where there is no limit: the right one, or the left one
@@ -55,7 +47,7 @@ function choice(name, options, note, onChange) {
 
 /** What is also there on the browser page. */
 function common(close) {
-  const sounds = toggle({ checked: soundsOn(), onchange: () => (setSounds(sounds.checked), play('entrou')) });
+  const sounds = toggle({ checked: soundsOn(), onchange: () => (setSounds(sounds.checked), play('joined')) });
   return {
     title: h('div.title', {}, h('h2', {}, 'Configurações'), h('button.round', { type: 'button', 'aria-label': 'Fechar', onclick: close }, icon('x', 18))),
     sounds: h('section', {}, h('h3', {}, 'Sons'), row('Efeitos sonoros', 'Avisos de entrada, saída, transmissão e câmera. Não são transmitidos.', sounds).el),
@@ -70,7 +62,7 @@ function openWebSettings() {
 }
 
 /** `onUsage` and `now` tell what only the room knows: the usage and the upload now. */
-export function openSettings({ onChange, onUsage, now }) {
+export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   if (!bridge) return openWebSettings();
   let { mode, limits } = current();
   const modes = h('div.profiles', { role: 'radiogroup', 'aria-label': 'Perfil' });
@@ -92,7 +84,7 @@ export function openSettings({ onChange, onUsage, now }) {
   const ram = Math.max(2000, Math.min(8000, Math.floor((bridge.memMB || 8000) / 2 / 100) * 100));
   const gpu = toggle({ onchange: () => change('gpu')(gpu.checked) });
   const fields = {
-    maxSend: choice('Resolução da transmissão', ['1080p60', '720p60', '720p30', '480p30'].map((q) => [q, label(q)]), 'Resolução e FPS máximos ao transmitir.', change('maxSend')),
+    maxSend: choice('Resolução da transmissão', QUALITIES.toReversed().map((q) => [q, label(q)]), 'Resolução e FPS máximos ao transmitir.', change('maxSend')),
     maxWatch: choice('Resolução ao assistir', [['normal', 'Original'], ['light', '480p 30 FPS']], '480p reduz o uso de download e GPU.', change('maxWatch')),
     bitrateMbps: slider('Taxa de bits', { min: MINIMUM.bitrateMbps, max: MAX_BITRATE, step: 0.5, unit: ' Mbps', off: 'Automática', offFirst: true, note: 'Máximo por espectador. Diminui em conexões lentas.', onChange: change('bitrateMbps') }),
     uploadMbps: slider('Limite de upload', { min: MINIMUM.uploadMbps, max: 50, step: 0.5, unit: ' Mbps', off: 'Sem limite', onChange: change('uploadMbps') }),
@@ -145,6 +137,7 @@ export function openSettings({ onChange, onUsage, now }) {
     title,
     h('section', {}, h('h3', {}, 'Perfil'), modes, advanced),
     sounds,
+    !inRoom && h('section', {}, h('h3', {}, 'Conexão'), serverRow()),
     h('section', {}, h('h3', {}, 'Atualizações'), version.el),
     help,
     h('p.sub', {}, `${BRAND.name}. Licença AGPL-3.0. Inclui partes do Openlive. `, h('button.link', { type: 'button', onclick: () => bridge.openRepo() }, 'Código e créditos')),

@@ -5,6 +5,7 @@ The parts and the protocol are in the [README](../README.md#how-it-works). This 
 - **The viewer starts the conversation.** It saves a round trip through the signaling server.
 - **Short HTTP polls first, WebSocket only as a bell.** The shared host allows 10 requests at a time and cuts each at 55 s, so long polling would freeze the site. Everything about talking to the server is in one module (`web/js/session.mjs`).
 - **Rooms in memory.** Each person holds an encrypted seat token. After a restart, the first one to come back recreates the room, with the same password and seats. No database.
+- **Groups in one small JSON file.** It is written whole and swapped, so a crash never leaves half a file. A few dozen people do not need a database, and one more thing to install would drive away whoever hosts it.
 - **Only the app streams.** The server refuses streams from a browser by the origin of the request, not just by hiding the button.
 - **The engine is a separate process.** It opens when a stream starts and closes after. If it crashes, the room stays.
 - **Sound: when in doubt, silence.** Without certainty that Discord is out, the stream goes without sound.

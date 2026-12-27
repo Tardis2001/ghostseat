@@ -46,6 +46,15 @@ microphone is never requested.
 
 - The whole room, only smaller and responsive. Opens at the top right corner of the Discord window and remembers where it was left.
 
+## Groups and panel
+
+- Everyone types a keyword on first use, joins that group and takes one of its seats, 10 by default. A full group lets nobody else in. Off until the owner turns it on.
+- A seat belongs to the device, not to the name. The app and the browser on the same computer count as two.
+- Access lasts 7 days and every visit renews it. Nobody is dropped in the middle of a room. After that the person is inactive, frees the seat and types the keyword again. Inactive people show apart and are erased after 60 days.
+- Changing the keyword or lowering the limit takes nobody out. Removing someone offers to change the keyword at that moment, and does not expire.
+- No recovery code, no outside account and no fingerprinting. One line on the screen says what the server keeps.
+- The panel has a single login, only for the owner. It updates by itself, never erases what is being typed, and says when the connection is lost.
+
 ## Ideas for later
 
 - Emotes. They were in the first specification and left by the owner's choice.

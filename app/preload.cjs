@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('ghostseat', {
   setLive: (on) => ipcRenderer.send('live', !!on),
   onClosing: (fn) => listen('closing', fn),
   close: () => ipcRenderer.send('close'),
+  /** This computer, as a hash that is different for each server (app/device.mjs). */
+  device: (base) => ipcRenderer.sendSync('device', String(base)),
   /** In a room, updates wait. */
   setRoom: (on) => ipcRenderer.send('room', !!on),
   updates: {

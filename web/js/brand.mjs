@@ -9,6 +9,14 @@ export const BRAND = {
   repo: 'https://github.com/wycktor-dev/ghostseat',
 };
 
+/** The program that hosts a signaling server (host/). */
+export const SERVER_APP = {
+  name: `${BRAND.name} Server`,
+  slug: `${BRAND.slug}-server`,
+  file: `${BRAND.name}-Server`,
+  flatpak: `${BRAND.flatpak}Server`,
+};
+
 const latest = `${BRAND.repo}/releases/latest/download`;
 /** Fixed names, without the version number: the download link is always the same. */
 export const DOWNLOADS = {

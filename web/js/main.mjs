@@ -1,14 +1,15 @@
 import { BRAND } from './brand.mjs';
 import { hide, log } from './log.mjs';
-import { Session } from './session.mjs';
+import { access, Session } from './session.mjs';
 import { errorText } from './ui/text.mjs';
 import { confirm, store, toast } from './ui/dom.mjs';
-import { homeView, joinView } from './ui/home.mjs';
+import { homeView, joinView, keywordView, waitingView } from './ui/home.mjs';
 import { roomView } from './ui/room.mjs';
+import { askServer, currentServer } from './ui/server.mjs';
 
 const bridge = globalThis.ghostseat;
 const root = document.getElementById('app');
-const here = bridge ? bridge.server : location.origin;
+const here = bridge ? currentServer() : location.origin;
 let view = null;
 let session = null;
 
@@ -48,7 +49,12 @@ const api = {
   async create(name, password) {
     hide(name, password);
     store.set('name', name);
-    enter(await Session.create(here, { name, password, client }), here);
+    const s = await Session.create(here, { name, password, client }).catch((e) => {
+      if (e.code !== 'keyword_needed') throw e;
+      // The access ran out since the last time, or was removed.
+      show(keywordView(api, here, () => api.create(store.get('name'), password)));
+    });
+    if (s) enter(s, here);
   },
   async join(target, name, password) {
     hide(name, password);
@@ -66,6 +72,16 @@ const api = {
     show(joinView(api, target));
   },
 };
+
+/** The first screen. When the server does not answer, it opens anyway: the keyword is asked when it is needed. */
+async function open() {
+  const waiting = waitingView();
+  show(waiting);
+  const needed = await Promise.race([access(here).then((r) => r.needed, () => false), new Promise((r) => setTimeout(r, 2500, false))]);
+  if (view !== waiting) return; // A link opened a room meanwhile.
+  if (needed) show(keywordView(api, here, () => api.home()));
+  else api.home();
+}
 
 function enter(s) {
   session = s;
@@ -94,6 +110,12 @@ if (bridge) {
     if (await confirm({ title: `Fechar o ${BRAND.name}?`, text: 'Sua transmissão será encerrada.', yes: 'Fechar' })) bridge.close();
   });
   bridge.onLink((link) => {
+    if (link.server !== undefined) {
+      // Never in the middle of a room, and never without asking: any page can call this link.
+      if (session) toast('Saia da sala para alterar o servidor.');
+      else if (!document.querySelector('dialog[open]')) askServer(link.server);
+      return;
+    }
     const target = parseLink(link.room);
     if (!target) return toast(errorText('bad_link'));
     const name = link.name || store.get('name');
@@ -104,9 +126,10 @@ if (bridge) {
     if (!name || target.base !== here) return api.openRoom(target);
     api.join(target, name).catch(() => api.openRoom(target));
   });
-  api.home();
+  open();
 } else {
   const target = parseLink(location.href);
   if (target) api.openRoom(target);
-  else api.home(location.pathname.startsWith('/s/') ? errorText('bad_link') : '');
+  else if (location.pathname.startsWith('/s/')) api.home(errorText('bad_link'));
+  else open();
 }

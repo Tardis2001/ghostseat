@@ -26,30 +26,44 @@ mkdirSync(`${root}app/icons`, { recursive: true });
 writeFileSync(`${root}app/icons/icon.png`, await draw(512));
 for (const s of [192, 512]) writeFileSync(`${root}web/images/icon-${s}.png`, await draw(s));
 copyFileSync(`${root}brand/icon-small.svg`, `${root}web/images/favicon.svg`);
-for (const s of [16, 24, 32, 48, 64, 128, 256, 512]) {
-  mkdirSync(`${root}packaging/flatpak/icons`, { recursive: true });
-  writeFileSync(`${root}packaging/flatpak/icons/${s}.png`, await draw(s));
+
+// The server app is the same ghost with a server in the corner. In the tray there is only room for the ghost.
+const SERVER = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></svg>';
+const drawServer = (size) => {
+  const badge = Math.round(size * 0.44);
+  return paint(size, size, `<div style="position:relative;width:${size}px;height:${size}px"><img src="${size > 32 ? BIG : SMALL}" width="${size}" height="${size}"><div style="position:absolute;right:0;bottom:0;width:${badge}px;height:${badge}px;border-radius:26%;background:#6a58ee;padding:${Math.round(badge * 0.18)}px;box-sizing:border-box">${SERVER}</div></div>`, { omitBackground: true });
+};
+writeFileSync(`${root}web/images/tray.png`, await draw(32));
+mkdirSync(`${root}host/icons`, { recursive: true });
+writeFileSync(`${root}host/icons/icon.png`, await drawServer(512));
+for (const [folder, paintSize] of [['icons', (s) => draw(s)], ['icons-server', drawServer]]) {
+  mkdirSync(`${root}packaging/flatpak/${folder}`, { recursive: true });
+  for (const s of [16, 24, 32, 48, 64, 128, 256, 512]) writeFileSync(`${root}packaging/flatpak/${folder}/${s}.png`, await paintSize(s));
 }
 
-// An .ico with the sizes Windows uses. Each image inside is a PNG.
-const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
-const images = [];
-for (const s of sizes) images.push(await draw(s));
-const head = Buffer.alloc(6 + 16 * sizes.length);
-head.writeUInt16LE(1, 2);
-head.writeUInt16LE(sizes.length, 4);
-let at = head.length;
-images.forEach((img, i) => {
-  const o = 6 + 16 * i;
-  head.writeUInt8(sizes[i] % 256, o);
-  head.writeUInt8(sizes[i] % 256, o + 1);
-  head.writeUInt16LE(1, o + 4);
-  head.writeUInt16LE(32, o + 6);
-  head.writeUInt32LE(img.length, o + 8);
-  head.writeUInt32LE(at, o + 12);
-  at += img.length;
-});
-writeFileSync(`${root}app/icons/icon.ico`, Buffer.concat([head, ...images]));
+/** An .ico with the sizes Windows uses. Each image inside is a PNG. */
+async function ico(paintSize) {
+  const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
+  const images = [];
+  for (const s of sizes) images.push(await paintSize(s));
+  const head = Buffer.alloc(6 + 16 * sizes.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(sizes.length, 4);
+  let at = head.length;
+  images.forEach((img, i) => {
+    const o = 6 + 16 * i;
+    head.writeUInt8(sizes[i] % 256, o);
+    head.writeUInt8(sizes[i] % 256, o + 1);
+    head.writeUInt16LE(1, o + 4);
+    head.writeUInt16LE(32, o + 6);
+    head.writeUInt32LE(img.length, o + 8);
+    head.writeUInt32LE(at, o + 12);
+    at += img.length;
+  });
+  return Buffer.concat([head, ...images]);
+}
+writeFileSync(`${root}app/icons/icon.ico`, await ico((s) => draw(s)));
+writeFileSync(`${root}host/icons/icon.ico`, await ico(drawServer));
 
 // The cover of the README, and the same picture for GitHub's social preview (1280x640, under 1 MB).
 writeFileSync(`${root}brand/cover.jpg`, await paint(1280, 640, `<img src="${url('source/cover.jpg', 'image/jpeg')}" width="1280" height="640">`, { type: 'jpeg', quality: 90 }));

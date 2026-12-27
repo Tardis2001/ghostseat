@@ -137,10 +137,14 @@ export function roomView(api, session, leave) {
     for (const [key, m] of wanted) {
       let tile = tiles.get(key);
       if (!tile) {
-        tile = key === 'mine' ? new MineTile(key, { onPick, onFull }) : key.endsWith(':screen') ? new StreamTile(key, session, m, { onPick, onFull, onRemove }) : new PersonTile(key, session, { onPick, onFull, onRemove });
+        tile = key === 'mine' ? new MineTile(key, { onPick }) : key.endsWith(':screen') ? new StreamTile(key, session, m, { onPick, onRemove }) : new PersonTile(key, session, { onPick, onRemove });
         tile.fresh = true;
         // Stopping and resuming changes what each person sends: work out the size of each tile again.
-        tile.el.addEventListener('watching', () => arrange({ animate: false }));
+        tile.el.addEventListener('watching', () => {
+          arrange({ animate: false });
+          tellWatching();
+        });
+        tile.el.addEventListener('seeing', tellWatching);
         tiles.set(key, tile);
         stage.append(tile.el);
       }
@@ -150,6 +154,7 @@ export function roomView(api, session, leave) {
         if (tile instanceof PersonTile) tile.camera(m.id === session.me ? camera : null);
       }
     }
+    showViewers();
     // The order of `wanted`. Whoever was already there does not move relative to the others.
     const order = wanted.map(([k]) => [k, tiles.get(k)]);
     tiles.clear();
@@ -165,15 +170,28 @@ export function roomView(api, session, leave) {
     arrange();
   }
 
+  /** Tells the room which streams really show here. */
+  let told = '';
+  function tellWatching() {
+    const watching = [...tiles.values()].filter((t) => t instanceof StreamTile && t.watcher?.status === 'live').map((t) => t.member.id).sort();
+    if (watching.join() === told) return;
+    told = watching.join();
+    session.setState({ watching });
+  }
+
+  function showViewers() {
+    for (const t of tiles.values()) {
+      const id = t instanceof StreamTile ? t.member.id : t instanceof MineTile ? session.me : null;
+      if (!id) continue;
+      // Versions up to 0.5 do not tell what they watch, but whoever streams knows who is connected.
+      const direct = id === session.me ? publisher.viewers : null;
+      t.audience.set(session.members.filter((m) => m.id !== id && (m.watching?.includes(id) || direct?.has(m.id))).map((m) => (m.id === session.me ? `${m.name} (você)` : m.name)));
+    }
+  }
+
   function onPick(tile) {
     chosen = true;
     pick(focus === tile.key ? null : tile.key);
-  }
-
-  /** Double click: large and in full screen, or back. */
-  function onFull(tile) {
-    if (focus !== tile.key) pick(tile.key);
-    toggleFull();
   }
 
   function pick(key) {
@@ -251,7 +269,9 @@ export function roomView(api, session, leave) {
     el.classList.remove('quiet');
     clearTimeout(idle);
     const watching = tiles.get(focus) instanceof StreamTile && tiles.get(focus).watcher?.status === 'live';
-    if (watching) idle = setTimeout(() => !document.querySelector('dialog[open]') && !bar.matches(':hover, :focus-within') && el.classList.add('quiet'), IDLE_MS);
+    // A mouse that stopped over a button hides it too: whoever just clicked on full screen left it there. Only the
+    // keyboard holds the controls, or the person would not see where they are.
+    if (watching || document.fullscreenElement) idle = setTimeout(() => (document.querySelector('dialog[open]') || el.querySelector(':focus-visible') ? awake() : el.classList.add('quiet')), IDLE_MS);
   }
   for (const e of ['pointermove', 'pointerdown', 'keydown']) el.addEventListener(e, awake);
 
@@ -262,6 +282,7 @@ export function roomView(api, session, leave) {
   }
   const onFullChange = () => {
     const on = !!document.fullscreenElement;
+    awake();
     setIcon(full, on ? 'minimize' : 'maximize', on ? 'Sair da tela cheia' : 'Tela cheia');
   };
   document.addEventListener('fullscreenchange', onFullChange);
@@ -284,6 +305,7 @@ export function roomView(api, session, leave) {
   function onSettings() {
     if (document.querySelector('dialog[open]')) return;
     openSettings({
+      inRoom: true,
       onChange: (limits) => resources.setLimits(limits),
       onUsage: (fn) => {
         const tell = () => fn(resources.usage);
@@ -420,6 +442,7 @@ export function roomView(api, session, leave) {
     if (s !== 'live' && onPublisher.last === 'live') play('stopped');
     if (s !== onPublisher.last) sync();
     else tiles.get('mine')?.update(publisher);
+    showViewers();
     onPublisher.last = s;
   }
 

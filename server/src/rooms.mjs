@@ -119,8 +119,11 @@ export class Rooms {
     return this.#now() - room.createdAt;
   }
 
-  /** Puts someone in the room. `id` only comes from a seat token: it is the same person coming back. */
-  enter(room, { id, name, client, order }) {
+  /**
+   * Puts someone in the room. `id` only comes from a seat token: it is the same person coming back. `holder` is who
+   * holds the pass of a group (groups.mjs), when the server asks for one.
+   */
+  enter(room, { id, name, client, order, holder = null }) {
     if (id && room.removed.has(id)) throw new RoomError('removed', 403);
     const back = id && room.members.get(id);
     if (back) {
@@ -134,8 +137,10 @@ export class Rooms {
       n: this.#nameNumber(room, name, order?.n),
       color: this.#color(room, order?.color),
       client,
+      holder,
       screen: null,
       camera: false,
+      watching: [],
       seen: this.#now(),
       away: false,
       hung: false,
@@ -205,6 +210,12 @@ export class Rooms {
       screen = { w: int(w, 7680), h: int(h, 4320), fps: int(fps, 240), audio: audio === true, kind: kind === 'window' || kind === 'test' ? kind : 'screen' };
     }
     const camera = state.camera === true;
+    // Whose streams this person is watching, so everyone sees who watches what.
+    const watching = (Array.isArray(state.watching) ? state.watching : []).filter((id) => id !== member.id && room.members.has(id)).slice(0, room.members.size);
+    if (watching.join() !== member.watching.join()) {
+      member.watching = [...new Set(watching)];
+      this.#changed(room);
+    }
     if (JSON.stringify(screen) !== JSON.stringify(member.screen) || camera !== member.camera) {
       member.screen = screen;
       member.camera = camera;
@@ -214,7 +225,7 @@ export class Rooms {
 
   /** Delivers a message from one person to another in the same room. */
   send(room, from, msg) {
-    if (!msg || typeof msg !== 'object' || !MESSAGE_TYPES.has(msg.type) || !MEDIA.has(msg.media)) throw new RoomError('recado_invalido');
+    if (!msg || typeof msg !== 'object' || !MESSAGE_TYPES.has(msg.type) || !MEDIA.has(msg.media)) throw new RoomError('bad_message');
     // The server also blocks screen streaming from the browser, not just the button.
     if (msg.type === 'answer' && msg.media === 'screen' && from.client !== 'app') throw new RoomError('stream_only_in_app', 403);
     // `n` grows with each message: a repeated send, after a network drop, does not arrive twice.
@@ -255,6 +266,26 @@ export class Rooms {
     this.onWake(id);
   }
 
+  /** Who holds a pass and is in a room now. */
+  holders() {
+    const out = new Set();
+    for (const room of this.#rooms.values()) for (const m of room.members.values()) if (m.holder && !m.away) out.add(m.holder);
+    return out;
+  }
+
+  /** The owner of the server took these people out of their group: they leave every room at once. */
+  expel(holders) {
+    const gone = new Set(holders);
+    for (const room of [...this.#rooms.values()]) {
+      for (const m of [...room.members.values()]) {
+        if (!gone.has(m.holder)) continue;
+        room.removed.add(m.id);
+        this.leave(room, m.id);
+        this.onWake(m.id);
+      }
+    }
+  }
+
   list(room) {
     return [...room.members.values()].map((m) => ({
       id: m.id,
@@ -264,6 +295,7 @@ export class Rooms {
       owner: m.id === room.ownerId,
       screen: m.screen,
       camera: m.camera,
+      watching: m.watching,
       away: m.away,
     }));
   }

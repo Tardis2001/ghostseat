@@ -46,6 +46,7 @@ All of them update by themselves, except the browser, which is always current.
 | Signaling server | `server/` | Plain Node.js, no dependencies, no database. Creates rooms, checks passwords, relays the connection data and serves the page. **No video ever goes through it.** |
 | Interface | `web/` | One interface in plain JavaScript, used by the browser and by the app. |
 | App | `app/` | Electron. Shows the interface, runs the engine, updates itself. |
+| Server app | `host/` | Electron. The signaling server and its panel in a window, for whoever wants to host one. |
 | Engine | `engine/` | Go, with [pion](https://github.com/pion/webrtc) and GStreamer, and parts of [Openlive](https://github.com/henriquefps/openlive)'s helper. Captures, encodes once per quality and sends a copy to each viewer. |
 
 ```mermaid
@@ -78,10 +79,12 @@ JSON over HTTPS, all `POST` under `/api/`:
 | Call | What it does |
 | --- | --- |
 | `rooms` | Creates a room and returns the seat token, the link and the short code |
+| `access`, `access/enter` | Says if this device needs a keyword, and takes the keyword of a group |
 | `look` | Says if a room exists and has a password |
 | `join` | Enters a room and returns a seat token |
 | `sync` | The only call that repeats. Sends state and outgoing messages, returns the member list when it changed and the new messages |
 | `leave`, `remove` | Leaves, or takes someone out (only who created the room) |
+| `admin/*` | The owner's panel, behind a session cookie |
 
 `GET /api/wake` is a WebSocket that carries no data. It only rings when there is news, so `sync` runs every 10 s
 instead of every 0.5 to 2 s. If the host closes WebSockets, everything still works a little slower.
@@ -89,6 +92,17 @@ instead of every 0.5 to 2 s. If the host closes WebSockets, everything still wor
 Rooms live in memory. Each person holds a **seat token**, encrypted by the server with AES-GCM, with everything needed
 to rebuild the room. When the server restarts, the first one to come back recreates it, with the same password and the
 same seats. Streams do not notice.
+
+### Groups and the owner's panel
+
+By default anyone with the address can use a server. The owner can close it: at `/admin`, create groups, each with a
+keyword and a number of seats, and turn on the switch that requires one. From then on, everyone types a keyword once.
+
+- The right keyword gives the device a **pass** that lasts 7 days and is renewed at each visit. The browser keeps it in an `HttpOnly` cookie, and the app in its settings. The server stores only its SHA-256.
+- A seat belongs to the device. The app also sends a hash of the system's installation id, made for that server only, so a reinstall gets the same seat back. After 7 days away the seat is free, and after 60 the record is erased.
+- Removing someone ends their room at once and blocks that pass and that computer.
+- The panel has one account. The password is stored as a salted scrypt hash, sessions are `HttpOnly` and `SameSite=Strict`, and wrong tries are limited. The first password needs a one-time link: the server prints it when it starts, or it comes from `node scripts/admin-key.mjs`.
+- Everything is in `groups.json` and `admin.json`, in the data folder, readable only by the user running the server. Keywords are encrypted there. Forgot the password? Delete `admin.json` and restart.
 
 ### Capture
 
@@ -128,10 +142,13 @@ cd tests && npm install          # screen tests: real apps and a browser, with n
 | --- | --- |
 | `end-to-end.mjs` | Create, join, stream, watch, and a server that dies and comes back |
 | `room.mjs`, `clicks.mjs`, `dialogs.mjs` | Tiles, buttons that answer over their whole area, dialogs that never resize on their own |
+| `panel.mjs` | Keyword in the app and in the browser, and the owner's panel from the first password to removing someone |
+| `host.mjs` | The server app: port, address, panel without a login, and a client that changes to it |
 | `settings.mjs`, `camera.mjs` | Limits, automatic reduction, camera |
 | `floating-window.mjs` | Floating window beside a fake Discord, inside an invisible KWin |
 | `sound-split.mjs` | Discord and the app itself stay out of the captured sound, in a private PipeWire |
 | `flatpak-update.mjs`, `file-update.mjs` | Install one version, update to the next, open again |
+| `slow-network.mjs` | The picture does not freeze when a simulated home connection loses packets |
 | `hide-and-show.mjs`, `crash.mjs`, `av-sync.mjs` | Picture after hiding, crash of the app, audio and video delay |
 
 ### Releases
@@ -145,12 +162,14 @@ Repository secrets: `GHOSTSEAT_SERVER` (server address placed in the app), `GHOS
 
 ## Host your own server
 
-Any host that runs Node.js 20 or later works: shared hosting, a VPS or your own PC. There is nothing to install.
+The easy way is **Ghostseat Server** (`host/`): open it and your PC is serving, with the panel in the window. It also
+runs on a VPS without a screen and on shared hosting with Node.js 20 or later. Step by step, with domain and HTTPS, in
+[docs/hosting.md](docs/hosting.md).
 
 - Start command: `npm start`.
 - Every option is in [.env.example](.env.example), and none is required.
 - Browsers only allow cameras and direct connections on HTTPS, so put it behind a host or a reverse proxy that gives you a certificate.
-- Keep the data folder outside the program folder if the host replaces everything on each deploy. The key that protects open rooms lives there.
+- Keep the data folder outside the program folder if the host replaces everything on each deploy. The key that protects open rooms, the groups and the panel's password live there.
 
 Measured on a small shared plan, one process handles far more people than friends need: 400 connected people used less
 than 1% of a core and 90 MB. The limits that matter are the host's own.

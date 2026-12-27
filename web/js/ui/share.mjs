@@ -1,11 +1,9 @@
 // Picking what to share. On Linux the system itself shows the list of windows.
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
-import { label } from '../settings.mjs';
+import { capQuality, effort, HEIGHTS, UPLOAD } from '../settings.mjs';
 
 const option = (group, value, checked, ...content) => h('label.option', {}, h('input', { type: 'radio', name: group, value, checked }), ...content);
-
-const HARD = { '1080p60': 3, '720p60': 2, '720p30': 1, '480p30': 0 };
 
 /**
  * Resolves with the choice, or null if the person gave up. `limits` are the ones in the settings, `best` is a promise
@@ -72,9 +70,8 @@ function sourceList(sources, onPick) {
 
 function choose({ last, ownPicker, sources, limits, best, now }, finish) {
   const source = last.source === 'screen' ? 'screen' : 'window';
-  const allowed = ['720p60', '1080p60', '720p30'].filter((q) => HARD[q] <= HARD[limits.maxSend]);
-  const usual = allowed.includes('720p60') ? '720p60' : allowed[0] ?? '480p30';
-  const picked = allowed.includes(last.quality) ? last.quality : usual;
+  const fits = (q) => capQuality(q, limits.maxSend) === q;
+  const picked = capQuality(last.quality in UPLOAD ? last.quality : '720p60', limits.maxSend);
   const sound = h('input', { id: 'transmitir-som', type: 'checkbox', checked: last.audio !== false });
   const about = h('span.bubble', { id: 'sobre-o-som', role: 'tooltip' }, 'O som do aplicativo do Discord não é transmitido. Se o Discord estiver aberto no navegador, o som da chamada também será transmitido.');
   const info = h('button.info', { type: 'button', 'aria-label': 'Sobre o som', 'aria-describedby': 'sobre-o-som' }, icon('info', 16), about);
@@ -85,24 +82,35 @@ function choose({ last, ownPicker, sources, limits, best, now }, finish) {
   best.then((b) => {
     strongest = b;
     // Without an earlier choice, start at what the computer can take.
-    if (b && !last.quality && !touched && HARD[b] < HARD[usual]) (form.querySelector(`input[value="${HARD[b] >= 1 ? '720p30' : '480p30'}"]`) ?? {}).checked = true;
-    warn();
+    if (b && !last.quality && !touched && effort(b) < effort(quality())) check(b);
+    explain();
   }, () => {});
-  /** The warning takes the place of the description of each quality: the dialog keeps its size when the test ends. */
-  function warn() {
-    for (const [q, el] of notes) {
-      const heavy = !!strongest && HARD[q] > HARD[strongest];
-      el.textContent = heavy ? 'Pode travar neste computador' : QUALITY[q];
-      el.classList.toggle('warn', heavy);
-    }
+
+  // Two short choices instead of a list of eight. Above the limit of the settings, the option shows but does not work.
+  const radios = (group, values, text) => h('div.options.short', { role: 'radiogroup', 'aria-label': text }, values.map((v) => option(group, String(v), false, h('strong', {}, group === 'height' ? `${v}p` : `${v} FPS`))));
+  const heights = radios('height', HEIGHTS, 'Resolução');
+  const rates = radios('fps', [30, 60], 'Quadros por segundo');
+  const cost = h('p.sub.held', { role: 'status' });
+  const chosen = (el) => el.querySelector('input:checked')?.value;
+  const quality = () => `${chosen(heights)}p${chosen(rates)}`;
+  function check(q) {
+    const [height, fps] = q.split('p');
+    heights.querySelector(`[value="${height}"]`).checked = true;
+    rates.querySelector(`[value="${fps}"]`).checked = true;
+    for (const i of heights.querySelectorAll('input')) i.disabled = !fits(`${i.value}p30`);
   }
-  const QUALITY = {
-    '720p60': 'Recomendado',
-    '1080p60': 'Usa mais upload',
-    '720p30': 'Usa menos CPU e GPU',
-    '480p30': 'Limite definido nas configurações',
-  };
-  const notes = new Map((allowed.length ? allowed : ['480p30']).map((q) => [q, h('span.sub', {}, QUALITY[q])]));
+  /** One line for the choice, always in the same place. */
+  function explain() {
+    const slow = rates.querySelector('[value="60"]');
+    slow.disabled = !fits(`${chosen(heights)}p60`);
+    if (slow.disabled && slow.checked) rates.querySelector('[value="30"]').checked = true;
+    const q = quality();
+    const heavy = !!strongest && effort(q) > effort(strongest);
+    cost.textContent = heavy ? 'Pode travar neste computador.' : `Usa cerca de ${String(UPLOAD[q]).replace('.', ',')} Mbps de upload por espectador.${q === '720p60' ? ' Recomendado.' : ''}`;
+    cost.classList.toggle('bad', heavy);
+  }
+  check(picked);
+  explain();
   const form = h('form', { style: { display: 'contents' } },
     h('h2', {}, now ? 'Trocar janela ou tela' : 'O que você quer transmitir?'),
     now && h('p.sub', {}, 'A transmissão atual continua até você confirmar.'),
@@ -110,14 +118,15 @@ function choose({ last, ownPicker, sources, limits, best, now }, finish) {
       option('source', 'window', source === 'window', icon('app-window', 28), h('strong', {}, 'Janela'), h('span.sub', {}, 'Um jogo ou aplicativo, com o som dele')),
       option('source', 'screen', source === 'screen', icon('monitor', 28), h('strong', {}, 'Tela inteira'), h('span.sub', {}, 'Toda a tela, com o som do computador'))),
     list?.el,
-    h('div.options.three', { role: 'radiogroup', 'aria-label': 'Qualidade' }, [...notes].map(([q, note]) => option('quality', q, q === picked, h('strong', {}, label(q)), note))),
+    h('div.quality-pick', {}, heights, rates),
+    cost,
     h('div.switch-row', {}, h('span.with-info', {}, h('label', { htmlFor: 'transmitir-som' }, 'Transmitir o som'), info), sound),
     h('div.actions', {}, h('button.btn', { type: 'button', onclick: () => finish(null) }, 'Cancelar'), go),
   );
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const data = new FormData(form);
-    const choice = { source: data.get('source'), quality: data.get('quality'), audio: sound.checked };
+    const choice = { source: data.get('source'), quality: quality(), audio: sound.checked };
     store.set('share', choice);
     const s = list?.get();
     if (list && !s) return;
@@ -125,6 +134,7 @@ function choose({ last, ownPicker, sources, limits, best, now }, finish) {
   });
   form.addEventListener('change', () => {
     touched = true;
+    explain();
     list?.setKind(new FormData(form).get('source'));
   });
   list?.setKind(source);

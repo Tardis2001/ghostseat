@@ -9,7 +9,9 @@
   "main": "main.mjs",
   "scripts": {
     "start": "electron .",
-    "installer": "electron-builder --config electron-builder.config.mjs"
+    "installer": "electron-builder --config electron-builder.config.mjs",
+    "server": "electron ../host",
+    "server-installer": "electron-builder --config ../host/electron-builder.config.mjs"
   },
   "devDependencies": {
     "electron": "45.8.2",

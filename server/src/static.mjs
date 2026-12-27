@@ -22,6 +22,8 @@ export const PAGE_HEADERS = {
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; " +
     "media-src 'self' blob: mediastream:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
+  // Rooms and the owner's panel are nobody else's business. A robots.txt would only announce the addresses.
+  'x-robots-tag': 'noindex, nofollow, noarchive',
   // The room link is the invite: it cannot leak to other sites.
   'referrer-policy': 'no-referrer',
   'permissions-policy': 'camera=(self), microphone=(), geolocation=(), display-capture=()',

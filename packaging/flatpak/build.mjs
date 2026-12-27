@@ -1,5 +1,5 @@
 // Packs the unpacked Linux build into a signed Flatpak repository, with the file people install from.
-// Usage: node packaging/flatpak/build.mjs --app app/dist/linux-unpacked --site <dir> --url https://... --version 1.2.3 [--gpg-home <dir>]
+// Usage: node packaging/flatpak/build.mjs --app app/dist/linux-unpacked --site <dir> --url https://... --version 1.2.3 [--gpg-home <dir>] [--product server]
 //
 // <dir>/flatpak is the repository and <dir>/ghostseat.flatpakref the file to install. Each release makes a new
 // repository with one version: Flatpak still downloads only the files that changed.
@@ -11,14 +11,18 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { BRAND } from '../../web/js/brand.mjs';
+import { BRAND, SERVER_APP } from '../../web/js/brand.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RUNTIME = '26.08';
-const { values: opt } = parseArgs({ options: { app: { type: 'string' }, site: { type: 'string' }, url: { type: 'string' }, version: { type: 'string' }, 'gpg-home': { type: 'string' } } });
+const { values: opt } = parseArgs({ options: { app: { type: 'string' }, site: { type: 'string' }, url: { type: 'string' }, version: { type: 'string' }, 'gpg-home': { type: 'string' }, product: { type: 'string' } } });
 if (!opt.app || !opt.site || !opt.url || !opt.version) throw new Error('missing --app, --site, --url or --version');
 
-const ID = BRAND.flatpak;
+const server = opt.product === 'server';
+const { name: NAME, slug: SLUG, flatpak: ID } = server ? SERVER_APP : BRAND;
+const ABOUT = server
+  ? ['Servidor de salas do Ghostseat', 'Hospeda as salas do Ghostseat neste computador, com um painel para controlar quem entra. O vídeo não passa pelo servidor.'] // english-ok
+  : ['Transmissão de tela entre amigos', 'Transmissão de tela direta entre amigos, sem o vídeo passar por um servidor.']; // english-ok
 const run = (...args) => execFileSync('flatpak', args, { stdio: 'inherit' });
 const repo = join(opt.site, 'flatpak');
 const gpg = (...args) => execFileSync('gpg', ['--homedir', opt['gpg-home'], '--batch', ...args]);
@@ -31,18 +35,18 @@ try {
   // Nothing is compiled here, so the runtime stands in for the SDK, which is a 660 MB download.
   run('build-init', '--base=org.electronjs.Electron2.BaseApp', `--base-version=${RUNTIME}`, dir, ID, 'org.freedesktop.Platform', 'org.freedesktop.Platform', RUNTIME);
   const files = join(dir, 'files');
-  cpSync(opt.app, join(files, 'ghostseat'), { recursive: true });
+  cpSync(opt.app, join(files, SLUG), { recursive: true });
 
+  const fill = (name) => readFileSync(join(here, name), 'utf8').replaceAll('@ID@', ID).replaceAll('@NAME@', NAME).replaceAll('@SLUG@', SLUG).replaceAll('@SUMMARY@', ABOUT[0]).replaceAll('@ABOUT@', ABOUT[1]).replaceAll('@SCHEME@', BRAND.scheme).replaceAll('@REPO@', BRAND.repo).replaceAll('@VERSION@', opt.version).replaceAll('@DATE@', new Date().toISOString().slice(0, 10));
   mkdirSync(join(files, 'bin'), { recursive: true });
-  cpSync(join(here, 'launch.sh'), join(files, 'bin', 'ghostseat'));
-  chmodSync(join(files, 'bin', 'ghostseat'), 0o755);
+  writeFileSync(join(files, 'bin', SLUG), fill('launch.sh'));
+  chmodSync(join(files, 'bin', SLUG), 0o755);
 
   const put = (path, text) => {
     mkdirSync(dirname(join(files, path)), { recursive: true });
     writeFileSync(join(files, path), text);
   };
-  const fill = (name) => readFileSync(join(here, name), 'utf8').replaceAll('@ID@', ID).replaceAll('@NAME@', BRAND.name).replaceAll('@SCHEME@', BRAND.scheme).replaceAll('@REPO@', BRAND.repo).replaceAll('@VERSION@', opt.version).replaceAll('@DATE@', new Date().toISOString().slice(0, 10));
-  put(`share/applications/${ID}.desktop`, fill('app.desktop'));
+  put(`share/applications/${ID}.desktop`, server ? fill('app.desktop').replace(' %u', '').replace(/^MimeType=.*\n/m, '').replace('AudioVideo;', '') : fill('app.desktop'));
   const about = fill('app.metainfo.xml');
   put(`share/metainfo/${ID}.metainfo.xml`, about);
   // The same, in the shape app stores and `flatpak info` read the version from.
@@ -50,21 +54,22 @@ try {
   for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
     const to = join(files, 'share/icons/hicolor', `${size}x${size}`, 'apps');
     mkdirSync(to, { recursive: true });
-    cpSync(join(here, 'icons', `${size}.png`), join(to, `${ID}.png`));
+    cpSync(join(here, server ? 'icons-server' : 'icons', `${size}.png`), join(to, `${ID}.png`));
   }
 
-  run('build-finish', dir, '--command=ghostseat',
+  run('build-finish', dir, `--command=${SLUG}`,
     '--share=network', '--share=ipc', '--socket=wayland', '--socket=fallback-x11', '--socket=pulseaudio',
-    '--device=all', // Camera and graphics card.
+    server ? '--device=dri' : '--device=all', // Camera and graphics card.
+    ...(server ? ['--talk-name=org.kde.StatusNotifierWatcher', '--talk-name=org.freedesktop.Notifications'] : []),
     // The capture engine runs outside the sandbox: it needs to see which program each sound comes from,
-    // to keep Discord out, and to ask KWin where the windows are.
+    // to keep Discord out, and to ask KWin where the windows are. The server app updates itself through it.
     '--talk-name=org.freedesktop.Flatpak');
   run('build-export', ...sign, '--update-appstream', repo, dir, 'stable');
   run('build-update-repo', ...sign, `--title=${BRAND.name}`, '--default-branch=stable', '--generate-static-deltas', repo);
-  writeFileSync(join(opt.site, `${BRAND.slug}.flatpakref`), `[Flatpak Ref]
+  writeFileSync(join(opt.site, `${SLUG}.flatpakref`), `[Flatpak Ref]
 Name=${ID}
 Branch=stable
-Title=${BRAND.name}
+Title=${NAME}
 Url=${opt.url}/flatpak
 SuggestRemoteName=${BRAND.slug}
 IsRuntime=false

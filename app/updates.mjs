@@ -50,9 +50,34 @@ async function sha256(file) {
   return hash.digest('hex');
 }
 
+/** Downloads a file whose size and checksum are already known. It only gets its name after it is checked. */
+export async function download(url, file, { size, sha256: want, progress = () => {}, signal }) {
+  if (existsSync(file) && (await sha256(file)) === want) return;
+  mkdirSync(dirname(file), { recursive: true });
+  const part = `${file}.part`;
+  rmSync(file, { force: true });
+  const r = await fetch(url, { signal, cache: 'no-store' });
+  if (!r.ok) throw new Error(`${basename(file)}: ${r.status}`);
+  let got = 0;
+  await pipeline(Readable.fromWeb(r.body), async function* (chunks) {
+    for await (const c of chunks) {
+      got += c.length;
+      if (got > size) throw new Error('too big');
+      progress(Math.floor((got / size) * 100));
+      yield c;
+    }
+  }, createWriteStream(part), { signal });
+  if ((await sha256(part)) !== want) {
+    rmSync(part, { force: true });
+    throw new Error('bad checksum');
+  }
+  renameSync(part, file);
+}
+
 /**
  * Versions published as files. `platform` picks the entry in the list. `install` receives the checked file as
- * soon as it arrives, `restart` when the person asks for it, and `quit` when the app closes.
+ * soon as it arrives, `restart` when the person asks for it, and `quit` when the app closes. `version()` is the one
+ * running now.
  */
 export function fileSource({ feed, key, dir, platform, version, install, restart, quit }) {
   let ready = null;
@@ -67,31 +92,14 @@ export function fileSource({ feed, key, dir, platform, version, install, restart
       const signature = await (await get('update.json.sig', signal)).text();
       const m = readManifest(bytes, signature, key);
       const file = m.files[platform];
-      return file && newer(m.version, version) ? { version: m.version, ...file } : null;
+      return file && newer(m.version, version()) ? { version: m.version, ...file } : null;
     },
     async bring({ name, size, sha256: want }, progress, signal) {
       if (basename(name) !== name || !/^[0-9a-f]{64}$/.test(want)) throw new Error('bad manifest');
       mkdirSync(dir, { recursive: true });
-      const [file, part] = [join(dir, name), join(dir, `${name}.part`)];
+      const file = join(dir, name);
       for (const f of readdirSync(dir)) if (f !== name) rmSync(join(dir, f), { recursive: true, force: true });
-      if (!existsSync(file) || (await sha256(file)) !== want) {
-        rmSync(file, { force: true });
-        const r = await get(name, signal);
-        let got = 0;
-        await pipeline(Readable.fromWeb(r.body), async function* (chunks) {
-          for await (const c of chunks) {
-            got += c.length;
-            if (got > size) throw new Error('too big');
-            progress(Math.floor((got / size) * 100));
-            yield c;
-          }
-        }, createWriteStream(part), { signal });
-        if ((await sha256(part)) !== want) {
-          rmSync(part, { force: true });
-          throw new Error('bad checksum');
-        }
-        renameSync(part, file);
-      }
+      await download(`${feed}/${name}`, file, { size, sha256: want, progress, signal });
       await install?.(file);
       ready = file;
     },
@@ -216,6 +224,12 @@ export class Updates {
     if (this.state.status !== 'ready' || this.#leaving) return;
     this.#leaving = true;
     await this.#source.restart();
+  }
+
+  /** The new version took over without this program closing: start looking for the one after it. */
+  again() {
+    this.#set({ status: 'idle', version: '' });
+    this.#later(EVERY_MS);
   }
 
   /** The app is closing. */

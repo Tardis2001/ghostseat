@@ -1,0 +1,12 @@
+{
+  "name": "ghostseat-server",
+  "productName": "Ghostseat Server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Signaling server for Ghostseat, with a panel",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "main.mjs",
+  "author": "wycktor-dev",
+  "homepage": "https://github.com/wycktor-dev/ghostseat"
+}

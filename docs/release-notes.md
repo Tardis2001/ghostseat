@@ -1,31 +1,28 @@
-**First beta. New interface, automatic updates and a Flatpak for Linux.**
+**Video that does not freeze on a lost packet, every quality from 360p to 1080p, groups with a keyword, and an app to host your own server.**
 
 ### New
 
-- **Automatic updates** on Windows and Linux. The new version arrives in the background, never while you are in a room, and waits for you to restart. If you leave it for later, it is applied when you close the app.
-- **Linux: install with one command.** The Flatpak updates itself and brings your settings from the AppImage.
-- **Stop watching** a stream without leaving the room, and come back whenever you want. Each stream is independent.
-- **Floating window** with the whole room inside: every tile and every button, in any size.
-- **Settings** rebuilt: Automatic, Light, Quality and Custom profiles, sliders, and a manual bitrate limit.
-- **Room timer** in the top left corner, the same for everyone.
-- New icon.
+- **Every quality** from 360p to 1080p, each one at 30 or 60 FPS.
+- **Who is watching.** Each stream shows how many people watch it, and who they are.
+- **Groups.** The owner of a server can ask for a keyword on first use. Each group has its own keyword and a number of seats, and access lasts while the person keeps coming back at least once every 7 days.
+- **Owner's panel** at `/admin`, behind a login: create, edit and remove groups, take one person out, change a keyword, and see rooms and people live.
+
+- **Ghostseat Server.** Open it and your computer is a server for your friends, with the panel in the window. There is also a version without a screen for a VPS. Guide in [docs/hosting.md](https://github.com/wycktor-dev/ghostseat/blob/main/docs/hosting.md).
+- **Choose the server** in the settings of the app.
 
 ### Better
 
-- Buttons show the current state: a crossed-out camera means the camera is off.
-- Changing the shared window or screen has its own button, next to the one that stops the stream.
-- The invite with the room code floats in the top right corner and leaves when someone joins.
-- Dialogs no longer grow on their own while something loads, and they close with an animation.
-- The sound of the browser always goes along with the screen. The Discord **app** never does. A call open in a browser tab cannot be separated from the browser.
-- Every text was rewritten.
-
-### Known issue
-
-- **Windows:** if the app crashes in the middle of a stream, `ghostseat-motor.exe` can stay open for a while. Closing it in the Task Manager is safe. Already fixed for the next version.
+- **Video that froze while the sound went on.** Packets lost on the way were never sent again. Now they are, and each frame leaves spread over a few milliseconds instead of all at once.
+- In full screen, the controls hide when the mouse stops, wherever it is. A double click no longer opens full screen.
+- Things that happen together make a single sound: leaving while streaming only plays the sound of leaving.
+- **Windows:** the capture engine always closes with the app, even after a crash.
+- The whole code is now in English, and so are the environment variables of the server. The old names still work.
 
 ### Install
 
-**Windows:** download `Ghostseat-Setup.exe` and open it. Windows warns about an unknown publisher, because the installer has no paid signature. Choose *More info* and then *Run anyway*. This is the last time you install it by hand.
+Already on 0.5.0? It updates by itself. Otherwise:
+
+**Windows:** download `Ghostseat-Setup.exe` and open it. Windows warns about an unknown publisher, because the installer has no paid signature. Choose *More info* and then *Run anyway*.
 
 **Linux:**
 

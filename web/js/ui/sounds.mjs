@@ -13,19 +13,38 @@ const TUNES = {
   cameraOff: [[880, 0, 0.07], [587.3, 0.06, 0.13]],
 };
 const LOUD = 0.09;
-/** Many people joining at once does not become a siren. */
-const APART_MS = 250;
+/** The ones that say more come first. Things that happen together make a single sound: the first in this list. */
+const RANK = ['left', 'joined', 'stopped', 'shared', 'cameraOff', 'camera'];
+/** How long to wait for something more important, and how long a sound keeps the ones below it quiet. */
+const GATHER_MS = 90;
+const APART_MS = 450;
 
 let ctx = null;
-let last = { name: '', at: 0 };
+let last = { name: '', at: -Infinity };
+let next = '';
 
 export const soundsOn = () => store.get('sounds') ?? true;
 export const setSounds = (on) => store.set('sounds', on);
 
+/** Leaving while streaming plays only the sound of leaving. Many people joining at once does not become a siren. */
 export function play(name) {
-  const now = performance.now();
-  if (!soundsOn() || !TUNES[name] || (last.name === name && now - last.at < APART_MS)) return;
-  last = { name, at: now };
+  if (!soundsOn() || !TUNES[name]) return;
+  if (next) {
+    if (RANK.indexOf(name) < RANK.indexOf(next)) next = name;
+    return;
+  }
+  next = name;
+  setTimeout(() => {
+    const chosen = next;
+    next = '';
+    const now = performance.now();
+    if (now - last.at < APART_MS && RANK.indexOf(chosen) >= RANK.indexOf(last.name)) return;
+    last = { name: chosen, at: now };
+    sound(chosen);
+  }, GATHER_MS);
+}
+
+function sound(name) {
   try {
     ctx ??= new AudioContext();
     // Without a click first, the browser holds the sound. Playing late would be worse than not playing.

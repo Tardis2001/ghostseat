@@ -1,17 +1,16 @@
 import { BRAND, DOWNLOADS, INSTALL_LINUX } from '../brand.mjs';
 import { hide, log } from '../log.mjs';
-import { look } from '../session.mjs';
+import { enterGroup, look } from '../session.mjs';
 import { copyText } from './copylog.mjs';
-import { dialog, h, store } from './dom.mjs';
+import { dialog, field, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 import { openSettings } from './settings.mjs';
 import { errorText } from './text.mjs';
 import { updateNotice } from './updates.mjs';
 
-const field = (label, props) => {
-  const input = h('input', props);
-  return { el: h('label.field', {}, h('span', {}, label), input), input };
-};
+const keywordField = () => field('Palavra-chave', { maxLength: 80, autocomplete: 'off', autocapitalize: 'none', spellcheck: false });
+/** What the server keeps about each person (server/src/groups.mjs, `enter`). */
+const kept = () => h('p.sub.fine', {}, 'O servidor guarda seu nome, seu grupo, o último acesso e um identificador deste dispositivo.');
 
 const brand = () => h('div.brand', {}, h('img', { src: '/images/icon-192.png', alt: '', width: 96, height: 96 }), h('h1', {}, BRAND.name));
 
@@ -59,7 +58,7 @@ export function homeView(api, { message = '' } = {}) {
     const target = api.parseLink(link.input.value);
     if (!target) throw { code: 'bad_link' };
     return api.join(target, v).catch((e) => {
-      if (e.code !== 'password_needed') throw e;
+      if (e.code !== 'password_needed' && e.code !== 'keyword_needed') throw e;
       store.set('name', v);
       api.openRoom(target);
     });
@@ -97,30 +96,70 @@ export function homeView(api, { message = '' } = {}) {
       link.el,
       enter,
       error,
-      !api.isApp && h('p.sub', {}, 'Para criar salas e transmitir, ', installButton('link', 'baixe o aplicativo'), '.'),
+      !api.isApp && h('p.sub', {}, 'Para criar salas e transmitir, ', installButton('link', 'baixe o aplicativo'), '. Já instalou? ', h('a', { href: `${BRAND.scheme}://server?url=${encodeURIComponent(location.origin)}` }, 'Usar no aplicativo'), '.'),
     ));
   queueMicrotask(() => (name.input.value ? null : name.input.focus()));
   return { el, destroy: notice.close };
 }
 
-/** For whoever opened the link: only the name is missing and, if there is one, the password. */
+/** The first screen while the server says whether this device needs a keyword. */
+export const waitingView = () => ({ el: h('main.home', {}, h('div.spinner.late', { role: 'status', 'aria-label': 'Carregando' })) });
+
+/** First time on a server that asks for a keyword. `done` goes on with what the person was doing. */
+export function keywordView(api, base, done) {
+  const name = field('Seu nome', { value: store.get('name') ?? '', maxLength: 24, autocomplete: 'nickname', placeholder: 'Como você aparece na sala' });
+  const keyword = keywordField();
+  const error = h('p.error', { role: 'alert' });
+  const enter = h('button.btn.primary.large', { type: 'submit' }, 'Entrar no grupo');
+  const form = h('form.card', {},
+    brand(),
+    h('p.sub', {}, 'Digite a palavra-chave que você recebeu para usar este servidor.'),
+    name.el, keyword.el, enter, error, kept());
+  form.onsubmit = busy(enter, error, 'Entrando…', async () => {
+    await admit(base, name, keyword);
+    await done();
+  });
+  queueMicrotask(() => (name.input.value ? keyword : name).input.focus());
+  return { el: h('main.home', {}, form) };
+}
+
+/** Uses the keyword typed. Once accepted it stays locked: the next step can fail without asking for it again. */
+async function admit(base, name, keyword) {
+  const v = name.input.value.trim();
+  if (!v) throw { code: 'name_missing' };
+  if (!keyword.input.value.trim()) throw { code: 'keyword_needed' };
+  hide(v, keyword.input.value);
+  await enterGroup(base, { keyword: keyword.input.value, name: v });
+  store.set('name', v);
+  keyword.input.disabled = true;
+}
+
+/** For whoever opened the link: only the name is missing and, if there are any, the keyword and the password. */
 export function joinView(api, target) {
   const name = field('Seu nome', { value: store.get('name') ?? '', maxLength: 24, autocomplete: 'nickname', required: true });
+  const keyword = keywordField();
   const password = field('Senha da sala', { type: 'password', maxLength: 64, autocomplete: 'off' });
-  password.el.classList.add('expand');
-  password.el.hidden = true;
+  const note = kept();
+  for (const f of [keyword, password]) f.el.classList.add('expand');
+  for (const el of [keyword.el, password.el, note]) el.hidden = true;
   const error = h('p.error', { role: 'alert' });
   const enter = h('button.btn.primary.large', { type: 'submit' }, 'Entrar');
   const form = h('form.card', {},
     brand(),
     h('p.sub', {}, 'Você recebeu um convite para esta sala.'),
-    name.el, password.el, enter, error);
+    name.el, keyword.el, password.el, enter, error, note);
   form.onsubmit = busy(enter, error, 'Entrando…', async () => {
     const v = name.input.value.trim();
     if (!v) throw { code: 'name_missing' };
+    if (!keyword.el.hidden && !keyword.input.disabled) await admit(target.base, name, keyword);
     try {
       await api.join(target, v, password.input.value);
     } catch (e) {
+      if (e.code === 'keyword_needed' && keyword.el.hidden) {
+        keyword.el.hidden = note.hidden = false;
+        keyword.input.focus();
+        return;
+      }
       if (e.code === 'password_needed' && password.el.hidden) {
         password.el.hidden = false;
         password.input.focus();
@@ -140,7 +179,9 @@ export function joinView(api, target) {
   };
   look(target.base, target.room).then((r) => {
     if (!r.exists) error.textContent = errorText('room_not_found');
-    if (waiting.isConnected) password.el.hidden = !r.password;
+    if (!waiting.isConnected) return;
+    password.el.hidden = !r.password;
+    keyword.el.hidden = note.hidden = !r.keyword;
   }, () => {}).then(ready);
   setTimeout(ready, 2500);
   return { el };

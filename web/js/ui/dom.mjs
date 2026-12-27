@@ -14,6 +14,12 @@ export function h(spec, props = {}, ...children) {
   return el;
 }
 
+/** A label on top of a text field. */
+export function field(label, props) {
+  const input = h('input', props);
+  return { el: h('label.field', {}, h('span', {}, label), input), input };
+}
+
 const filled = new WeakMap();
 /**
  * Rebuilds the content only when `key` changes. Swapping a button while the person is clicking makes the browser lose

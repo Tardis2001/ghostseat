@@ -3,7 +3,15 @@
 import { store } from './ui/dom.mjs';
 
 /** From the lightest to the heaviest. */
-export const QUALITIES = ['480p30', '480p60', '720p30', '720p60', '1080p60'];
+export const HEIGHTS = [360, 480, 720, 1080];
+export const QUALITIES = HEIGHTS.flatMap((h) => [`${h}p30`, `${h}p60`]);
+/** The upload of each one per viewer, in Mbps, the same as the engine's (engine/internal/media/quality.go). */
+export const UPLOAD = { '360p30': 0.7, '360p60': 1, '480p30': 1.2, '480p60': 2, '720p30': 2.5, '720p60': 4, '1080p30': 6, '1080p60': 8 };
+/** How much work each one gives to the computer: pixels per second. */
+export const effort = (quality) => {
+  const [height, fps] = quality.split('p').map(Number);
+  return height * height * fps;
+};
 
 /** 720p60 → 720p 60 FPS */
 export const label = (quality) => String(quality).replace(/^(\d+p)(\d+)$/, '$1 $2 FPS');

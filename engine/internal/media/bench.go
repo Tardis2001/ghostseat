@@ -9,7 +9,7 @@ import (
 )
 
 // benchOrder are the qualities tested, from the heaviest to the lightest.
-var benchOrder = []string{"1080p60", "720p60", "720p30", "480p30"}
+var benchOrder = []string{"1080p60", "1080p30", "720p60", "720p30", "480p30", "360p30"}
 
 // Benchmark encodes a moving picture for a little over a second in each quality, until it finds the highest one
 // this computer can sustain. It does not show or capture anything.

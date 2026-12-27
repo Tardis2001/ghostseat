@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"os"
 	"sync"
 	"time"
 
@@ -217,8 +218,7 @@ func (p *Peer) newAPI() (*webrtc.API, error) {
 			gcc.SendSideBWEMinBitrate(200_000),
 			// With room for the bitrate to go up during the stream, up to the highest value in the settings.
 			gcc.SendSideBWEMaxBitrate(max(target*2, 30_000_000)),
-			// No packet pacing: each frame leaves as soon as it is ready.
-			gcc.SendSideBWEPacer(gcc.NewNoOpPacer()),
+			gcc.SendSideBWEPacer(newPacer(target/1000)),
 		)
 	})
 	if err != nil {
@@ -241,6 +241,13 @@ func (p *Peer) newAPI() (*webrtc.API, error) {
 	se.SetICETimeouts(4*time.Second, 20*time.Second, 2*time.Second)
 	if p.hub.cfg.Setting != nil {
 		p.hub.cfg.Setting(&se)
+	}
+	if spec := os.Getenv("GHOSTSEAT_TEST_NET"); spec != "" && p.id != Preview {
+		n, err := newSlowNet(spec)
+		if err != nil {
+			return nil, fmt.Errorf("GHOSTSEAT_TEST_NET: %w", err)
+		}
+		se.SetNet(n)
 	}
 	return webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir), webrtc.WithSettingEngine(se)), nil
 }

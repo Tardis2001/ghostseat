@@ -1,13 +1,15 @@
 import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, powerMonitor, protocol, screen, session, shell } from 'electron';
 import { totalmem } from 'node:os';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deviceFor } from './device.mjs';
 import { Engine } from './engine.mjs';
+import { quoted, shuttingDown, updateSource } from './install.mjs';
 import { adoptAppImage, host, sandbox } from './sandbox.mjs';
-import { fileSource, flatpakSource, replaceFile, Updates } from './updates.mjs';
+import { Updates } from './updates.mjs';
 import { readUsage } from './usage.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -48,13 +50,14 @@ let live = false;
 let asked = false;
 const engine = new Engine((m) => win?.webContents.send('engine', m), (line) => win?.webContents.send('log', line), packed ? [join(process.resourcesPath, 'engine')] : [join(here, '..', 'engine', 'bin')], app.getPath('userData'));
 
-/** ghostseat://join?room=<link>&name=<name> */
+/** ghostseat://join?room=<link>&name=<name>, or ghostseat://server?url=<address> */
 function openLink(raw) {
   try {
     const u = new URL(raw);
     if (u.protocol !== `${BRAND.scheme}:`) return;
     const get = (...names) => names.map((n) => u.searchParams.get(n)).find((v) => v != null) ?? ''; // The old names come from pages up to 0.5.
-    link = { room: get('room', 'sala'), name: get('name', 'nome').slice(0, 24) };
+    if (u.host === 'server') link = { server: get('url') };
+    else link = { room: get('room', 'sala'), name: get('name', 'nome').slice(0, 24) };
   } catch {
     return;
   }
@@ -94,7 +97,7 @@ function registerAppImage() {
 Type=Application
 Name=${BRAND.name}
 Comment=Transmissão de tela direta entre amigos
-Exec="${file.replace(/(["`$\\\\])/g, '\\\\$1')}" %u
+Exec=${quoted(file)} %u
 Icon=${BRAND.slug}
 Terminal=false
 Categories=AudioVideo;Network;
@@ -116,41 +119,8 @@ StartupWMClass=${BRAND.slug}
 
 // --- updates (updates.mjs) ---
 
-/** The system is shutting down: this is no time to install anything. */
-let shutdown = false;
-
-function updateSource() {
-  // A copy under test only updates itself when the test says from where.
-  const feed = process.env.GHOSTSEAT_UPDATE_FEED;
-  if (!packed || (process.env.GHOSTSEAT_PROFILE && !feed)) return null;
-  if (sandbox) return flatpakSource({ host, sandbox });
-  const appImage = process.platform === 'linux' && process.env.APPIMAGE;
-  if (!appImage && process.platform !== 'win32') return null;
-  const setup = (file, ...args) => spawn(file, ['--updated', '/S', ...args], { detached: true, stdio: 'ignore' }).unref();
-  return fileSource({
-    feed: feed || `${BRAND.repo}/releases/latest/download`,
-    key: process.env.GHOSTSEAT_UPDATE_KEY || readFileSync(join(here, 'update-key.pub'), 'utf8'),
-    dir: join(app.getPath('userData'), 'updates'),
-    platform: process.platform,
-    version: app.getVersion(),
-    ...(appImage
-      ? { install: (file) => replaceFile(file, appImage), restart: () => (openAppImage(appImage), app.quit()) }
-      : { restart: (file) => (setup(file, '--force-run'), app.exit(0)), quit: (file) => shutdown || setup(file) }),
-  });
-}
-
-/**
- * Opens the new AppImage as soon as this copy closes. Not app.relaunch: Chromium starts programs without the
- * right to gain privileges, and then the AppImage cannot mount itself and hangs.
- */
-function openAppImage(file) {
-  const env = { ...process.env };
-  for (const k of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD']) delete env[k];
-  const script = 'old=$1; shift; while kill -0 "$old" 2>/dev/null; do sleep 0.1; done; exec "$0" "$@"';
-  spawn('sh', ['-c', script, file, String(process.pid), ...process.argv.slice(1)], { env, detached: true, stdio: 'ignore' }).unref();
-}
-
-const updates = new Updates({ source: updateSource(), onChange: (s) => win?.webContents.send('updates', s), log: (line) => win?.webContents.send('log', line) });
+const source = updateSource({ app, sandbox, host, brand: BRAND, key: readFileSync(join(here, 'update-key.pub'), 'utf8') });
+const updates = new Updates({ source, onChange: (s) => win?.webContents.send('updates', s), log: (line) => win?.webContents.send('log', line) });
 
 async function serve(request) {
   const url = new URL(request.url);
@@ -193,7 +163,7 @@ function createWindow() {
     setTimeout(() => (asked = false), 4000);
   });
   // Windows is shutting down or switching users: asking would only delay it.
-  for (const e of ['query-session-end', 'session-end']) win.on(e, () => (asked = shutdown = true));
+  for (const e of ['query-session-end', 'session-end']) win.on(e, () => (asked = shuttingDown()));
   win.on('closed', () => {
     updates.setBusy(false);
     win = null;
@@ -207,7 +177,8 @@ function createWindow() {
     if (url.startsWith('https://')) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Changing the server opens the same page again (web/js/ui/server.mjs).
+  win.webContents.on('will-navigate', (e) => e.url !== `${ORIGIN}/` && e.preventDefault());
   win.webContents.on('did-start-navigation', (d) => d.isMainFrame && !d.isSameDocument && ((linkReady = false), (live = false), engine.stop()));
   // Right click in the fields: Electron does not bring this menu.
   win.webContents.on('context-menu', (_e, p) => {
@@ -255,6 +226,7 @@ function watchUsage(on) {
 }
 
 const ours = (e) => e.senderFrame?.url.startsWith(`${ORIGIN}/`);
+ipcMain.on('device', (e, base) => (e.returnValue = ours(e) ? deviceFor(base) : null));
 ipcMain.on('config', (e) => (e.returnValue = config));
 ipcMain.handle('engine:start', (e) => (ours(e) ? engine.start() : Promise.reject(new Error('origem'))));
 ipcMain.on('engine:send', (e, m) => ours(e) && engine.send(m));

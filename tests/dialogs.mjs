@@ -61,7 +61,12 @@ await run(async () => {
     await (found ? box.locator('.source').first() : box.getByText('Nenhuma janela aberta')).waitFor();
     await ana.waitForTimeout(500);
     await still(ana, `Share, with the list ${name}`);
-    if (best) assert.equal(await box.getByText('Pode travar neste computador').count(), 3);
+    if (best) {
+      assert.equal(await box.locator('input[name=height]:checked').getAttribute('value'), '480', 'it starts at what the computer can take');
+      await box.getByText('1080p', { exact: true }).click();
+      await box.getByText('Pode travar neste computador').waitFor();
+      await still(ana, 'Share, with a heavy quality');
+    }
     await box.getByText('Tela inteira', { exact: true }).click();
     await box.getByText('Nenhuma tela encontrada').waitFor();
     await still(ana, 'Share, when changing the kind');
