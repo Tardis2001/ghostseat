@@ -71,6 +71,34 @@ Nobara, KDE Plasma 6.8, RX 9060 XT, Mesa 26.3, GStreamer 1.28.
   Discord, aberto e fechado no meio de uma captura de verdade, ficou de fora o tempo todo.
 - **Falta medir:** um jogo de verdade.
 
+## Windows, 27/12/2026
+
+Medido em máquinas do GitHub com Windows Server 2025, sem placa de vídeo e com uma placa de som
+virtual. **Nenhum teste foi num Windows 10 ou 11 com placa NVIDIA, AMD ou Intel.**
+
+- **Som por programa.** Capturado direto do Windows (WASAPI, um programa por vez com os filhos dele) e
+  misturado por nós. Com dois programas tocando tons diferentes, um deles chamado `Discord.exe`: o da
+  música chegou a -12 dB e o do Discord a -124 dB, que é silêncio. No modo janela, só o som dela.
+- **Discord como filho de outro programa.** Um programa que já estava tocando abriu um `DiscordPTB.exe`
+  no meio: o programa inteiro foi calado antes de o Discord ser ouvido, porque o Windows entrega os
+  filhos junto.
+- **Uma pasta aberta** (explorer) não tem som próprio: quase todo programa é filho dela.
+- **Captura.** A tela e uma janela do Bloco de Notas chegaram codificadas a 30 quadros, pelo
+  processador. A troca de qualidade no meio levou 25 ms.
+- **Codificadores.** A ordem é NVIDIA, AMD, Intel, o genérico do Windows (só quando roda na placa) e o
+  processador. Os três primeiros não puderam ser testados: se um recusar abrir, o motor passa ao próximo.
+- **Armadilha do compilador.** O pacote do GStreamer traz bibliotecas antigas do MinGW. Misturadas com as
+  do compilador, o programa nem abre ("pseudo relocation out of range").
+
+## Qualidade que se adapta, 27/12/2026
+
+- **Duas versões.** A escolhida pela pessoa e uma leve, de 480p a 30 quadros e 1,2 Mbps. A leve só é
+  codificada quando alguém precisa: internet lenta, quadro em miniatura ou a opção de assistir leve.
+- **Trocar a qualidade** no meio da transmissão leva cerca de 50 ms, na mesma conexão.
+- **Com o limite de processador apertado de propósito**, a transmissão foi de 1080p para 720p sem parar.
+- **Taxa das placas AMD no Linux.** O codificador entregava 20% a mais do que o pedido. Corrigido: 8 Mbps
+  pedidos, 7,96 medidos.
+
 ## Motor, 27/12/2026
 
 - Go com pion, compilado sem GStreamer nesta etapa. Linux e Windows saem do mesmo código.

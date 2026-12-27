@@ -15,6 +15,15 @@ Serviu de estudo. As soluções que observamos estão em [docs/referencias.md](d
 Nenhum trecho de código foi copiado até agora. Se algum for, o aviso da licença MIT entra aqui e
 no arquivo.
 
+## GStreamer, pion e Electron
+
+- [GStreamer](https://gstreamer.freedesktop.org) (LGPL-2.1 ou mais nova) captura e codifica. Os
+  instaladores levam só as peças usadas, com o x264 (GPL-2.0 ou mais nova), o OpenH264 (BSD) e o Opus
+  (BSD). A lista está em `LICENCAS-DO-GSTREAMER.txt`, dentro do aplicativo.
+- [pion](https://github.com/pion/webrtc) e [go-gst](https://github.com/go-gst/go-gst) (MIT), no motor.
+  As licenças de todas as bibliotecas dele estão em `LICENCAS-DO-MOTOR.txt`.
+- [Electron](https://www.electronjs.org) (MIT), na janela. As licenças acompanham o aplicativo.
+
 ## Lucide
 
 <https://lucide.dev>. Ícones das telas (`web/js/ui/icons.mjs`).
