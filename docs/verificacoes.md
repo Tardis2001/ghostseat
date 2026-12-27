@@ -66,11 +66,12 @@ Vídeo de teste em 720p60, cerca de 4 Mbps, sala pela hospedagem real.
 | 27/12/2026 | Aplicativo no Linux, rede comum | Chrome no Windows, outra casa | Sim, direto por IPv4 | 0,5 a 0,7 s | 59 fps | 22 ms | 0% |
 | 27/12/2026 | Aplicativo no Windows, outra casa, sem IPv6 | Aplicativo no Linux, rede comum | Sim, direto por IPv4 | 0,4 a 0,6 s | 59 fps | 18 a 23 ms | 0% |
 | 27/12/2026 | Aplicativo no Linux, rede comum | Aplicativo no Windows, outra casa | Sim, direto por IPv4 | 0,4 a 1,6 s | 59 fps | 19 a 27 ms | 0% |
+| 27/12/2026 | Aplicativo no Linux, rede comum | Navegador do celular no 4G, Wi-Fi desligado | Sim | não anotado | não anotado | não anotado | não anotado |
 
-As duas últimas linhas foram ao mesmo tempo: os dois transmitindo, cada um para duas janelas, e se
+As duas linhas com o aplicativo no Windows foram ao mesmo tempo: os dois transmitindo, cada um para duas janelas, e se
 assistindo. A espera antes de mostrar a imagem ficou em 12 ms no Linux e 46 ms no Windows.
 
-Faltam: 4G ou 5G e alguém com CGNAT.
+Falta: alguém com internet de casa atrás de CGNAT, e os números do 4G.
 
 **Erro achado neste teste:** o campo do link recusava todas as teclas. Os testes preenchiam o campo
 por programa e não perceberam. Corrigido na 0.1.1, e agora eles digitam e colam pelo teclado.
