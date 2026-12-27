@@ -26,14 +26,14 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   const files = loadStatic(web);
 
   const token = (room, m) =>
-    tokens.seal({ r: room.code, s: room.short, p: room.password, o: room.ownerId, m: m.id, b: m.base, n: m.n, c: m.color, k: m.client, t: now() });
+    tokens.seal({ r: room.code, s: room.short, a: room.createdAt, p: room.password, o: room.ownerId, m: m.id, b: m.base, n: m.n, c: m.color, k: m.client, t: now() });
 
   /** Quem é, pelo comprovante. Refaz a sala quando o processo reiniciou no meio. */
   function seat(raw) {
     const t = tokens.open(raw);
     if (!t) throw new RoomError('comprovante_invalido', 401);
     if (now() - t.t > TOKEN_AGE) throw new RoomError('sala_acabou', 410);
-    const room = rooms.get(t.r) ?? rooms.create({ code: t.r, short: t.s, password: t.p, ownerId: t.o });
+    const room = rooms.get(t.r) ?? rooms.create({ code: t.r, short: t.s, createdAt: t.a, password: t.p, ownerId: t.o });
     const member = rooms.enter(room, { id: t.m, name: t.b, client: t.k, order: { n: t.n, color: t.c } });
     return { room, member };
   }
@@ -42,6 +42,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     boot,
     room: room.code,
     short: room.short,
+    age: rooms.age(room),
     me: m.id,
     token: token(room, m),
     ice: config.iceServers,
@@ -131,6 +132,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       if (!known) {
         out.token = token(room, member);
         out.short = room.short;
+        out.age = rooms.age(room);
       }
       return out;
     },

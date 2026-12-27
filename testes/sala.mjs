@@ -42,6 +42,9 @@ await run(async () => {
         const box = (e) => e.getBoundingClientRect();
         const out = [];
         for (const t of document.querySelectorAll('.vazio:not([hidden])')) for (const q of document.querySelectorAll('.quadro')) if (box(q).bottom > box(t).top && box(q).right > box(t).left && box(q).left < box(t).right) out.push(`${t.className} atrás de um quadro`);
+        const c = box(document.querySelector('.relogio'));
+        if (c.left > 20 || c.top > 20) out.push('relógio fora do canto');
+        for (const q of document.querySelectorAll('.quadro.pessoa, .quadro.mini')) if (box(q).left < c.right && box(q).top < c.bottom) out.push('relógio em cima de um quadro');
         const card = document.querySelector('.convite:not([hidden])');
         if (card) {
           if (Math.abs(innerWidth - box(card).right - 16) > 2 || Math.abs(box(card).top - 16) > 2) out.push('convite fora do canto de cima');
@@ -91,6 +94,9 @@ await run(async () => {
   await caio.keyboard.type(code.toLowerCase());
   await caio.keyboard.press('Enter');
   await names(ana, ['Ana (você)', 'Bia', 'Caio']);
+  // O relógio é o mesmo para todos, também para quem chegou depois.
+  const clocks = await Promise.all([ana, bia, caio].map((p) => p.evaluate(() => document.querySelector('.relogio').textContent.split(':').reduce((t, n) => t * 60 + Number(n), 0))));
+  assert.ok(clocks[0] > 5 && Math.max(...clocks) - Math.min(...clocks) <= 1, `relógios diferentes: ${clocks}`);
 
   // Quem transmite troca a inicial pela transmissão, no mesmo lugar.
   await heard(ana);

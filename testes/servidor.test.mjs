@@ -242,3 +242,25 @@ test('quem tenta adivinhar o código curto é barrado, e o link continua valendo
   assert.equal((await post('/api/look', { room: a.short }, from('192.0.2.200'))).error, 'devagar');
   assert.equal((await post('/api/look', { room: a.room }, from('192.0.2.200'))).exists, true);
 });
+
+test('o tempo da sala é o mesmo para quem chega depois, e continua depois de um reinício', async () => {
+  let clock = 1_800_000_000_000;
+  const boot = async (port = 0) => {
+    const app = createApp({ secret: SECRET, createCode: '', maxRooms: 40, maxMembers: 10, iceServers: [] }, { now: () => clock });
+    await new Promise((r) => app.server.listen(port, '127.0.0.1', r));
+    const at = app.server.address().port;
+    const post = async (path, body) => (await fetch(`http://127.0.0.1:${at}${path}`, { method: 'POST', body: JSON.stringify(body), headers: { connection: 'close' } })).json();
+    const stop = () => new Promise((r) => (app.server.close(r), app.server.closeAllConnections()));
+    open.push(stop);
+    return { post, stop, at };
+  };
+  const one = await boot();
+  const a = await one.post('/api/rooms', { name: 'Ana' });
+  assert.equal(a.age, 0);
+  clock += 90_000;
+  assert.equal((await one.post('/api/join', { room: a.room, name: 'Bia' })).age, 90_000);
+  await one.stop();
+  clock += 5000;
+  const two = await boot(one.at);
+  assert.equal((await two.post('/api/sync', { token: a.token, boot: a.boot })).age, 95_000);
+});

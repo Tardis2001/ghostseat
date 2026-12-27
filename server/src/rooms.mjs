@@ -102,16 +102,21 @@ export class Rooms {
     this.#shorts.delete(room.short);
   }
 
-  create({ code = newRoomCode(), short = null, password = null, ownerId = null } = {}) {
+  create({ code = newRoomCode(), short = null, password = null, ownerId = null, createdAt = this.#now() } = {}) {
     if (this.#rooms.size >= this.maxRooms) this.sweep();
     if (this.#rooms.size >= this.maxRooms) throw new RoomError('muitas_salas', 503);
     if (this.#rooms.has(code)) throw new RoomError('sala_existe', 409);
     // Uma sala que volta depois de um reinício fica com o mesmo código, a não ser que outra já o tenha.
     while (!short || this.#shorts.has(short)) short = newShortCode();
-    const room = { code, short, password, ownerId, members: new Map(), removed: new Set(), rev: 1, createdAt: this.#now() };
+    const room = { code, short, password, ownerId, members: new Map(), removed: new Set(), rev: 1, createdAt: Math.min(createdAt, this.#now()) };
     this.#rooms.set(code, room);
     this.#shorts.set(short, room);
     return room;
+  }
+
+  /** Há quanto tempo a sala está aberta, em ms. Continua a conta depois de um reinício. */
+  age(room) {
+    return this.#now() - room.createdAt;
   }
 
   /** Põe alguém na sala. `id` só vem de um comprovante: é a mesma pessoa voltando. */

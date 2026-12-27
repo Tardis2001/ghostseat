@@ -25,4 +25,12 @@ const OFFLINE = 'Sem conexão com o ponto de encontro. Confira a sua internet e 
 /** O código curto em dois grupos, mais fácil de ditar: K7M 2QX. */
 export const spell = (short) => (short ?? '').toUpperCase().replace(/^(...)(...)$/, '$1 $2');
 
+/** Duração como num relógio de chamada: 0:07, 12:34, 1:02:03. */
+export function duration(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const two = (n) => String(n).padStart(2, '0');
+  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
 export const errorText = (e) => ERRORS[typeof e === 'string' ? e : e?.code] ?? OFFLINE;

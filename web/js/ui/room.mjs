@@ -15,13 +15,15 @@ import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs'
 import { openSettings } from './settings.mjs';
 import { askShare } from './share.mjs';
 import { changes, play } from './sounds.mjs';
-import { errorText, spell } from './text.mjs';
+import { duration, errorText, spell } from './text.mjs';
 import { MineTile, PersonTile, quality, StreamTile } from './tiles.mjs';
 import { askCamera } from './webcam.mjs';
 
 const IDLE_MS = 2600;
 /** Quadros mais baixos que isto recebem a versão leve do vídeo. */
 const SMALL = 300;
+/** A faixa de cima, onde fica o relógio. */
+const TOP = 46;
 const list = (apps) => apps.map((a) => a.name).join(', ');
 
 export function roomView(api, session, leave) {
@@ -43,6 +45,14 @@ export function roomView(api, session, leave) {
     h('span', {}, 'Chame os seus amigos'),
     h('button.codigao', { type: 'button', title: 'Copiar o código', 'aria-label': 'Copiar o código do convite', onclick: copyCode }, inviteCode),
     h('span.sub', {}, 'Dite o código ou ', h('button.linkado', { type: 'button', onclick: copyLink }, 'copie o link'), '.'));
+  // O tempo da sala, igual para todos: conta desde que ela foi criada.
+  const clock = h('div.relogio', { role: 'timer', 'aria-label': 'Tempo da sala', hidden: session.openedAt == null });
+  const tick = () => {
+    clock.hidden = session.openedAt == null;
+    if (!clock.hidden) clock.textContent = duration(performance.now() - session.openedAt);
+  };
+  tick();
+  const ticking = setInterval(tick, 1000);
   const empty = h('p.vazio', {}, api.isApp ? 'Ninguém está transmitindo. Clique em Transmitir para começar.' : 'Ninguém está transmitindo ainda. Quando alguém começar, aparece aqui.');
   const offline = h('div.faixa', { hidden: true, role: 'status' }, 'Sem internet. Tentando voltar…');
   const control = (name, label, onclick, kind = '') => h(`button.controle${kind}`, { type: 'button', 'aria-label': label, onclick }, icon(name, 22));
@@ -82,7 +92,7 @@ export function roomView(api, session, leave) {
   const bar = h('footer.barra', {}, h('div.lado', {}, code, copy, status), cams, h('div.grupo', {}, sharing, gear), exit, h('div.lado.fim', {}, peopleButton, back, small, full));
   hoverMenu(sharing, shareMore, [{ icon: 'replace', label: 'Trocar o que está transmitindo', onclick: onChangeSource }, { icon: 'circle-stop', label: 'Parar de transmitir', onclick: onShare }], () => publisher?.status === 'live' && !publisher.changing);
   const panel = h('aside.painel', { hidden: true });
-  const el = h('div.sala', {}, stage, invite, empty, panel, bar, offline, miniBar, grip);
+  const el = h('div.sala', {}, stage, clock, invite, empty, panel, bar, offline, miniBar, grip);
 
   function copyLink() {
     copyText(session.link, 'Link copiado. Mande para os seus amigos.');
@@ -191,14 +201,16 @@ export function roomView(api, session, leave) {
     let places;
     if (big) {
       const thumb = Math.min(100, H * 0.18);
-      const thumbs = strip({ x: 12, y: 10, w: W - 24 }, rest.length, thumb);
+      // As pontas ficam livres para o relógio.
+      const side = W > 620 ? 96 : 12;
+      const thumbs = strip({ x: side, y: 10, w: W - 2 * side }, rest.length, thumb);
       const top = showStrip ? thumbs[0].h + 20 : 0;
       const area = { x: 0, y: top, w: W, h: H - top };
       // Um vídeo usa a área inteira, com a proporção dele. Uma pessoa fica num quadro 16:9.
-      const place = video ? area : fit({ x: 24, y: top + 12, w: W - 48, h: area.h - 12 - below });
+      const place = video ? area : fit({ x: 24, y: top + (showStrip ? 12 : TOP), w: W - 48, h: area.h - (showStrip ? 12 : TOP) - below });
       places = new Map([[big, place], ...rest.map((t, i) => [t, thumbs[i]])]);
     } else {
-      const boxes = grid({ x: 16, y: 16, w: W - 32, h: H - 16 - below }, all.length);
+      const boxes = grid({ x: 16, y: TOP, w: W - 32, h: H - TOP - below }, all.length);
       places = new Map(all.map((t, i) => [t, boxes[i]]));
     }
     for (const [tile, box] of places) {
@@ -494,6 +506,7 @@ export function roomView(api, session, leave) {
     destroy() {
       play('saiu');
       clearTimeout(idle);
+      clearInterval(ticking);
       mini?.toggle(false);
       removeEventListener('keydown', onEscape);
       setSummary(null);

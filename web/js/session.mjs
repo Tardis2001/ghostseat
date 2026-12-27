@@ -74,6 +74,8 @@ export class Session extends EventTarget {
     this.room = welcome.room;
     /** O código curto, para ditar. */
     this.short = welcome.short ?? '';
+    /** Quando a sala abriu, no relógio desta página: o do computador pode estar errado. Null: não se sabe. */
+    this.openedAt = Number.isFinite(welcome.age) ? performance.now() - welcome.age : null;
     this.me = welcome.me;
     this.ice = welcome.ice;
     this.members = welcome.members;
@@ -209,6 +211,7 @@ export class Session extends EventTarget {
     }
     if (r.token) this.#token = r.token;
     if (r.short) this.short = r.short;
+    if (Number.isFinite(r.age)) this.openedAt = performance.now() - r.age;
     if (r.members) {
       this.#rev = r.rev;
       this.members = r.members;
