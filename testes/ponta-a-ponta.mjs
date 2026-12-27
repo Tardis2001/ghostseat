@@ -30,8 +30,8 @@ if (!server) {
 
 const step = (s) => console.log(`✓ ${s}`);
 const closers = [];
-async function openApp(name) {
-  const a = await _electron.launch({ executablePath: electronPath, args: [...(packed ? [] : [join(root, 'app')]), ...quiet], env: { ...process.env, GHOSTSEAT_SERVIDOR: server, GHOSTSEAT_PERFIL: join(tmp, name) } });
+async function openApp(name, ...extra) {
+  const a = await _electron.launch({ executablePath: electronPath, args: [...(packed ? [] : [join(root, 'app')]), ...quiet, ...extra], env: { ...process.env, GHOSTSEAT_SERVIDOR: server, GHOSTSEAT_PERFIL: join(tmp, name) } });
   closers.push(() => a.close());
   const page = await a.firstWindow();
   page.on('pageerror', (e) => console.log(`[${name}] erro: ${e.message}`));
@@ -89,9 +89,20 @@ try {
   await ana.screenshot({ path: join(shots, 'aplicativo.png') });
 
   await button(web, 'Transmitir').click();
-  await web.getByText('Para transmitir, use o aplicativo').waitFor();
-  await button(web, 'Fechar').click().catch(() => {});
+  const box = web.getByRole('dialog');
+  await box.getByText('Para transmitir, use o aplicativo').waitFor();
+  assert.match(await box.getByRole('link', { name: 'Baixar o aplicativo' }).getAttribute('href'), /releases\/latest\/download\/Ghostseat-/);
+  const shortcut = await box.getByRole('link', { name: 'Abrir no aplicativo' }).getAttribute('href');
+  await web.screenshot({ path: join(shots, 'aviso.png') });
+  await box.getByRole('button', { name: 'Fechar' }).click();
   step('o navegador não transmite e explica por quê');
+
+  const dora = await openApp('dora', shortcut.replace(/nome=[^&]*/, 'nome=Dora'));
+  await dora.getByLabel('Senha da sala').fill('gato');
+  await button(dora, 'Entrar').click();
+  await playing(dora, 2);
+  await button(dora, 'Sair').click();
+  step('o atalho do navegador abre o aplicativo na mesma sala');
 
   if (child) {
     child.kill('SIGKILL');

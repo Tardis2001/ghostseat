@@ -83,7 +83,9 @@ if (bridge) {
     const name = link.name || store.get('nome');
     session?.leave();
     session = null;
-    if (!name) return api.openRoom(target);
+    // Um site qualquer pode chamar este atalho: num ponto de encontro que não é o nosso, a
+    // pessoa confirma antes de entrar.
+    if (!name || target.base !== here) return api.openRoom(target);
     api.join(target, name).catch(() => api.openRoom(target));
   });
   api.home();
