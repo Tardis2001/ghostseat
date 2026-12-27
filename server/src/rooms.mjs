@@ -59,12 +59,15 @@ export class Rooms {
   /** Avisa que há novidade para alguém. */
   onWake = () => {};
 
-  constructor({ now = Date.now, maxRooms = 40, maxMembers = 10, awayMs = 40_000, dropMs = 150_000 } = {}) {
+  constructor({ now = Date.now, maxRooms = 40, maxMembers = 10, awayMs = 40_000, dropMs = 150_000, hungAwayMs = 6000, hungDropMs = 60_000 } = {}) {
     this.#now = now;
     this.maxRooms = maxRooms;
     this.maxMembers = maxMembers;
     this.awayMs = awayMs;
     this.dropMs = dropMs;
+    // Com a campainha caída, a pessoa consulta a cada 2 segundos: um silêncio curto já diz que ela caiu.
+    this.hungAwayMs = hungAwayMs;
+    this.hungDropMs = hungDropMs;
   }
 
   get size() {
@@ -103,6 +106,7 @@ export class Rooms {
       camera: false,
       seen: this.#now(),
       away: false,
+      hung: false,
       seq: 0,
       box: [],
       boxBytes: 0,
@@ -134,8 +138,24 @@ export class Rooms {
     return free[randomInt(free.length)];
   }
 
+  /** A campainha da pessoa caiu. Se ela não consultar logo, é porque caiu também. */
+  hungUp(id) {
+    for (const room of this.#rooms.values()) {
+      const m = room.members.get(id);
+      if (m) return void (m.hung = true);
+    }
+  }
+
+  /** Quantas salas e pessoas há agora, sem dizer quais. */
+  count() {
+    let people = 0;
+    for (const room of this.#rooms.values()) for (const m of room.members.values()) if (!m.away) people++;
+    return { rooms: this.#rooms.size, people };
+  }
+
   touch(room, member) {
     member.seen = this.#now();
+    member.hung = false;
     if (member.away) {
       member.away = false;
       this.#changed(room);
@@ -227,8 +247,8 @@ export class Rooms {
     for (const room of this.#rooms.values()) {
       for (const m of [...room.members.values()]) {
         const quiet = now - m.seen;
-        if (quiet > this.dropMs) this.leave(room, m.id);
-        else if (quiet > this.awayMs && !m.away) {
+        if (quiet > (m.hung ? this.hungDropMs : this.dropMs)) this.leave(room, m.id);
+        else if (quiet > (m.hung ? this.hungAwayMs : this.awayMs) && !m.away) {
           m.away = true;
           this.#changed(room);
         }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { after, test } from 'node:test';
 import { APP_ORIGIN, createApp } from '../server/src/app.mjs';
 import { readFrame } from '../server/src/wake.mjs';
@@ -162,4 +163,47 @@ test('a página abre no início e no link da sala, com proteção', async () => 
   assert.equal((await fetch(`${base}/../server/index.mjs`)).status, 404);
   assert.equal((await fetch(`${base}/api/xyz`)).status, 404);
   assert.equal((await fetch(`${base}/api/rooms`, { method: 'POST', body: 'x'.repeat(300_000) })).status, 413);
+});
+
+test('a página do dono mostra só dois números, e só com a chave', async () => {
+  const usageKey = createHash('sha256').update('chave-de-teste').digest('hex');
+  const { post, base } = await start({ usageKey });
+  const a = await post('/api/rooms', { name: 'Ana' });
+  await post('/api/join', { room: a.room, name: 'Bia' });
+  await post('/api/rooms', { name: 'Caio' });
+  const seen = await fetch(`${base}/api/usage`, { method: 'POST', body: JSON.stringify({ key: 'chave-de-teste' }) });
+  assert.deepEqual(await seen.json(), { rooms: 2, people: 3 });
+  assert.equal((await post('/api/usage', { key: usageKey })).status, 403, 'o resumo não pode servir de chave');
+  for (let i = 0; i < 5; i++) await post('/api/usage', { key: `tentativa ${i}` });
+  assert.equal((await post('/api/usage', { key: 'outra' })).status, 429);
+  assert.equal((await fetch(`${base}/painel`)).status, 200);
+  const off = await start();
+  assert.equal((await off.post('/api/usage', { key: '' })).status, 404);
+});
+
+test('quem cai aparece como ausente em segundos, e volta sem trocar de lugar', async () => {
+  let clock = 1_000_000;
+  const app = createApp({ secret: SECRET, createCode: '', maxRooms: 40, maxMembers: 10, iceServers: [] }, { now: () => clock });
+  const { rooms } = app;
+  const room = rooms.create();
+  const a = rooms.enter(room, { name: 'Ana', client: 'app' });
+  const b = rooms.enter(room, { name: 'Bia', client: 'web' });
+  rooms.hungUp(b.id);
+  clock += 2000;
+  rooms.touch(room, a);
+  rooms.touch(room, b);
+  rooms.hungUp(b.id);
+  clock += 7000;
+  rooms.touch(room, a);
+  rooms.sweep();
+  assert.deepEqual(rooms.list(room).map((m) => m.away), [false, true]);
+  assert.deepEqual(rooms.count(), { rooms: 1, people: 1 });
+  rooms.touch(room, b);
+  rooms.sweep();
+  assert.equal(rooms.list(room)[1].away, false);
+  rooms.hungUp(b.id);
+  clock += 61_000;
+  rooms.touch(room, a);
+  rooms.sweep();
+  assert.equal(room.members.size, 1);
 });

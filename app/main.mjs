@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, protocol, screen, session, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, powerMonitor, protocol, screen, session, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -145,6 +145,8 @@ function createWindow() {
     win.webContents.send('closing');
     setTimeout(() => (asked = false), 4000);
   });
+  // O Windows está desligando ou trocando de usuário: perguntar só atrasaria.
+  for (const e of ['query-session-end', 'session-end']) win.on(e, () => (asked = true));
   win.on('closed', () => {
     win = null;
     live = false;
@@ -234,6 +236,10 @@ app.whenReady().then(() => {
   if (first) openLink(first);
   createWindow();
 });
+
+// O sistema está desligando, ou alguém mandou fechar por fora: vai direto. A pergunta é só para o X.
+app.on('before-quit', () => (asked = true));
+app.whenReady().then(() => powerMonitor.on('shutdown', () => app.quit()));
 
 app.on('window-all-closed', () => app.quit());
 app.on('quit', () => engine.stop());

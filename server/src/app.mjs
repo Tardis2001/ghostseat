@@ -1,6 +1,6 @@
 // O ponto de encontro: cria salas, confere senha e repassa os dados de conexão.
 // O vídeo nunca passa por aqui.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { ROOT } from './config.mjs';
@@ -125,6 +125,18 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       return { ok: true };
     },
 
+    /** Só para o dono do servidor: dois números, sem nomes, salas nem endereços. */
+    async 'POST /api/usage'(req, body) {
+      if (!/^[0-9a-f]{64}$/.test(config.usageKey ?? '')) throw new RoomError('nao_existe', 404);
+      limit('uso', req.who, 30);
+      const given = createHash('sha256').update(String(body.key ?? '').slice(0, 200)).digest();
+      if (!timingSafeEqual(given, Buffer.from(config.usageKey, 'hex'))) {
+        limit('uso-errado', req.who, 5);
+        throw new RoomError('chave_errada', 403);
+      }
+      return rooms.count();
+    },
+
     async 'GET /api/health'() {
       return { ok: true, boot, up: Math.round((now() - startedAt) / 1000) };
     },
@@ -137,7 +149,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     if (req.method !== 'GET' && req.method !== 'HEAD') return void res.writeHead(405).end();
     // A sala e o início são a mesma página: o JavaScript dela lê o endereço.
     const page = path === '/' || /^\/s\/[^/]*$/.test(path);
-    const file = files.get(page ? '/index.html' : path);
+    const file = files.get(page ? '/index.html' : path === '/painel' ? '/painel.html' : path);
     if (!file) return void res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Não encontrado');
     sendStatic(req, res, file);
   }
@@ -176,7 +188,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   rooms.onWake = attachWake(server, (raw) => {
     const t = tokens.open(raw);
     return t && rooms.get(t.r)?.members.has(t.m) ? t.m : null;
-  });
+  }, { onGone: (id) => rooms.hungUp(id) });
   // Um pouco acima do que os proxies costumam usar, para não cortar uma conexão em uso.
   server.keepAliveTimeout = 65_000;
   const timer = setInterval(() => {

@@ -1,16 +1,19 @@
-**Agora também transmite a tela no Windows**, com o som de cada programa separado e sem o Discord.
+**Correções do primeiro teste ao vivo, e a sala mais parecida com uma chamada do Discord.**
 
-- **Câmera:** você se vê antes, escolhe qual usar e confirma. O microfone nunca é usado.
-- **Configurações** (engrenagem): Automático, Leve, Equilibrado ou Qualidade, limites de memória,
-  processador e internet, e quanto está sendo usado agora.
-- **Qualidade que se adapta:** quem tem internet lenta recebe uma versão leve, sem atrapalhar os
-  outros. Se o computador apertar, a imagem diminui aos poucos e volta depois, sem cair.
-- **Cliques corrigidos:** o botão da prévia não amplia mais o quadro, e cliques seguidos não se perdem.
-  Clique duplo abre em tela cheia.
-- Logotipo novo, e o aplicativo não depende mais de nada instalado no sistema.
+- **Imagem em blocos:** esconder e mostrar uma transmissão não quebra mais a imagem.
+- **Atraso:** depois de um engasgo do computador, som e imagem voltam ao normal em segundos. Antes podiam
+  ficar mais de meio segundo atrasados por quase um minuto.
+- **Qualidade:** a imagem volta a ficar nítida mais depressa depois de um soluço da internet.
+- **Trocar a tela ou janela** sem parar a transmissão: passe o mouse no botão de transmitir.
+- **Barra de baixo** na ordem do Discord, com uma setinha para escolher a câmera e Sair separado.
+- **Um quadro por pessoa:** quem transmite aparece só com a transmissão e o nome. Os seus próprios quadros
+  ficam um pouco apagados, só para você.
+- **Clique no quadro ampliado** para diminuir, com a mãozinha do mouse.
+- **Som de um navegador em chamada:** a escolha de incluir aparece já na janela de transmitir.
+- **Sons** para entrar, sair, transmitir e câmera. Dá para desligar nas Configurações.
+- Quem cai aparece como ausente em segundos, e desligar o PC não fica preso numa pergunta.
 
-O som do aplicativo do Discord nunca vai junto. Se ele estiver aberto numa aba do navegador, feche a
-aba: não dá para separar o som dela.
+Para trocar a tela sem parar e para a imagem não quebrar, quem **transmite** precisa desta versão.
 
 **Windows:** baixe `Ghostseat-Setup.exe` e abra. Ele atualiza por cima da versão antiga. O Windows avisa
 que o programa é desconhecido, porque o instalador não tem assinatura paga. Clique em *Mais

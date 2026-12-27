@@ -42,6 +42,8 @@ export function loadConfig(env = process.env) {
     host: env.HOST || undefined,
     secret: secret(env),
     createCode: env.GHOSTSEAT_CODIGO_CRIACAO || '',
+    // O resumo (SHA-256) da chave da página do dono. Vazio: a página fica desligada.
+    usageKey: (env.GHOSTSEAT_PAINEL ?? '').trim().toLowerCase(),
     maxRooms: number(env.GHOSTSEAT_MAX_SALAS, 40, 1, 1000),
     maxMembers: number(env.GHOSTSEAT_MAX_PESSOAS, 10, 2, 30),
     // Página de medições da hospedagem, só durante os testes.

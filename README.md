@@ -56,7 +56,11 @@ node ponta-a-ponta.mjs    # criar, entrar, transmitir, assistir, servidor caindo
 node cliques.mjs          # cliques em qualquer ponto, segurando e em sequência
 node camera.mjs           # câmera, com prévia e confirmação
 node configuracoes.mjs    # limites e redução automática
+node sala.mjs             # quadros, ordem, troca de fonte, sons e fechar pelo sistema
+node esconder.mjs         # a imagem volta inteira depois de escondida
 node sem-som.mjs          # o aviso quando o som não pode começar (só no Linux)
+node sincronia.mjs        # o atraso do som e da imagem, com um clarão e um bipe (só no Linux)
+node chamada.mjs          # um navegador em chamada fica de fora (só no Linux)
 ```
 
 ## Como gerar os instaladores
@@ -74,6 +78,12 @@ O endereço do ponto de encontro que vai dentro do aplicativo fica no segredo `G
 do repositório. Para gerar no seu PC, crie `app/servidor.json` com `{ "url": "https://endereco" }`,
 copie o motor para `motor/pacote/`, rode `node scripts/juntar-gstreamer.mjs /usr/lib64 motor/pacote` e
 depois `npm run instalador` dentro de `app/`.
+
+## Como ver o uso
+
+`/painel` mostra ao dono quantas salas estão abertas e quantas pessoas há nelas, e mais nada. Crie a chave
+com `node scripts/painel.mjs https://endereco` e defina no servidor o `GHOSTSEAT_PAINEL` que ele mostrar.
+Sem isso, a página fica desligada.
 
 ## Como publicar o ponto de encontro
 

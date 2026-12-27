@@ -38,8 +38,8 @@ export function readFrame(buf) {
   return { op, data, size: at + 4 + len };
 }
 
-/** `whois(comprovante)` devolve o identificador da pessoa, ou null. */
-export function attachWake(server, whois, { max = 500 } = {}) {
+/** `whois(comprovante)` devolve o identificador da pessoa, ou null. `onGone(id)`: a campainha dela caiu. */
+export function attachWake(server, whois, { max = 500, onGone = () => {} } = {}) {
   const sockets = new Map();
   let open = 0;
 
@@ -90,7 +90,9 @@ export function attachWake(server, whois, { max = 500 } = {}) {
       open--;
       clearTimeout(hello);
       clearInterval(ping);
-      if (sockets.get(id) === socket) sockets.delete(id);
+      if (sockets.get(id) !== socket) return;
+      sockets.delete(id);
+      onGone(id);
     });
   });
 

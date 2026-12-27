@@ -19,6 +19,19 @@ Vieram depois da especificação, em 27/12/2026. Entram junto com o acabamento.
 - **Cliques:** um botão responde em qualquer ponto dele, nunca aciona o quadro de trás, e cliques
   seguidos não se perdem. `testes/cliques.mjs` confere isso.
 
+## Do primeiro teste ao vivo, 27/12/2026
+
+- **Barra de baixo** na ordem das chamadas do Discord: câmera com uma setinha para escolher qual, transmitir
+  com opções, e sair, vermelho, separado. Copiar link fica no canto esquerdo e tela cheia no direito.
+- **Um quadro por pessoa.** Quem transmite tem só a transmissão, com o nome nela. Quem não transmite tem a
+  inicial. A câmera, se ligada, fica ao lado da transmissão. A ordem não muda quando alguém começa ou para.
+- **Os próprios quadros** ficam um pouco apagados, só para a pessoa.
+- **Mãozinha do mouse** no quadro ampliado, e clicar nele diminui.
+- **Incluir o som de um navegador em chamada** já na janela de transmitir. Começa sempre desmarcado.
+- **Trocar a tela ou janela** sem parar a transmissão, num menu que abre em cima do botão.
+- **Sons curtos** para entrar, sair, transmitir e câmera, feitos por nós, com opção de desligar.
+- **Página do dono** com dois números: salas abertas e pessoas conectadas.
+
 ## Ideias para depois
 
 - **Emotes.** Estavam na especificação e saíram desta versão por escolha do dono.

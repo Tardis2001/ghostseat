@@ -9,14 +9,39 @@ Os testes automáticos passam no Windows e no Linux, com os instaladores publica
 - **Windows 10 ou 11 com placa NVIDIA, AMD ou Intel.** O instalador, a captura e o som só rodaram numa
   máquina do GitHub, sem placa de vídeo.
 - **Discord de verdade em chamada no Windows.** O teste usou um programa de som chamado `Discord.exe`.
-- **Uma câmera de verdade.** O teste usa uma câmera falsa do navegador.
+- **Uma câmera de verdade no Windows.** No Linux, ela funcionou.
 - **Um jogo** e quantos quadros ele perde, em qualquer sistema.
 - **Um PC fraco** (i3, 8 GB, vídeo integrado).
 - **Quatro pessoas por 30 minutos** e **uma hora seguida**. O maior teste foi de 20 minutos, com três.
 - **Uma casa com CGNAT** dos dois lados. Duas casas comuns e um celular no 4G conectaram direto.
 - **O atraso exato** entre as duas telas, e a comparação com OBS e Backseat.
-- **No Linux:** só uma janela, e fechar e abrir o Discord no meio (o dono preferiu não testar). Também o
-  item de menu do AppImage e esconder a janela do Ghostseat da própria captura.
+- **No Linux:** fechar e abrir o Discord no meio (o dono preferiu não testar), o item de menu do AppImage e
+  esconder a janela do Ghostseat da própria captura.
+
+## Primeiro teste ao vivo com a 0.3.1, 27/12/2026
+
+O dono usou o aplicativo no Linux, com participantes de teste no mesmo PC. Não prova rede.
+
+- **Passou:** escolher a tela e a janela no KDE, 720p a 60 quadros sem travar, câmera de verdade junto com a
+  tela, o som do navegador chegando e o de outro programa ficando de fora no modo janela.
+- **Imagem em blocos.** Quem escondia um vídeo e mostrava de novo, com mais alguém vendo a mesma versão,
+  recebia quadros que dependiam de outros não enviados. Corrigido, e `testes/esconder.mjs` reproduz.
+- **Atraso que não passava.** Depois de um engasgo do PC, o motor mandava de uma vez o som parado. Quem
+  assiste entendia como rede ruim e segurava som e imagem. Medido com `testes/sincronia.mjs`:
+
+| | Imagem | Som |
+| --- | --- | --- |
+| Normal | 52 ms | 90 ms |
+| Depois de três engasgos de 0,7 s, antes | 588 ms | 769 ms |
+| Depois de três engasgos de 0,7 s, agora | 152 ms | 161 ms |
+
+  Antes, o som levava 20 segundos para voltar ao normal e a imagem, 50. Os números são de captura de som até
+  o navegador, no mesmo PC, e não contam a captura da tela pelo KDE nem o monitor.
+- **Qualidade que demorava a voltar.** A conta de banda do WebRTC cai na hora e sobe devagar. Numa
+  simulação dela, a imagem levava 41 segundos para voltar a 80% depois de um soluço, e agora leva 2,5. Numa
+  rede lenta de verdade, o número de excessos não mudou. Falta ver isso numa internet real.
+- **Trocar de fonte** leva 50 ms no motor, na mesma conexão. A janela de escolha do KDE no meio da
+  transmissão ainda não foi usada por uma pessoa.
 
 ## Hospedagem (plano de site com Node.js), 27/12/2026
 

@@ -1,10 +1,12 @@
 // A sala como ela deve parecer: quem transmite tem um quadro só, a ordem não pula, os próprios quadros
 // ficam apagados, o menu troca a fonte sem parar, e os sons. Uso: node testes/sala.mjs
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { answer, button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, shots, step } from './apoio.mjs';
 
 const server = await new Server(7822).start();
+const pad = process.platform === 'win32' ? spawn('notepad.exe', { stdio: 'ignore' }) : null;
 const tiles = (page) => page.evaluate(() => [...document.querySelectorAll('.quadro')].filter((q) => !q.inert).sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft).map((q) => q.getAttribute('aria-label')));
 const names = (page, want) => page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll('.quadro')].filter((q) => !q.inert).sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft).map((q) => q.getAttribute('aria-label'))) === w, JSON.stringify(want), { timeout: 8000 }).catch(async () => assert.deepEqual(await tiles(page), want));
 /** Conta as notas tocadas, sem precisar de uma saída de som. */
@@ -17,6 +19,14 @@ const listen = (page) => page.evaluate(() => {
   };
 });
 const heard = (page) => page.evaluate(() => window.notas.splice(0).join(' '));
+
+const alive = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
 
 await run(async () => {
   const ana = await openApp('ana', { server: server.url, size: [1280, 800], args: ['--use-fake-device-for-media-stream'] });
@@ -81,6 +91,8 @@ await run(async () => {
   await ana.screenshot({ path: join(shots, 'sala-menu.png') });
   await item.click();
   await ana.getByRole('dialog').getByText('Janela', { exact: true }).click();
+  // No Windows a lista é do aplicativo: escolhe a primeira.
+  if (process.platform === 'win32') await ana.locator('.fonte').first().click({ timeout: 10_000 });
   const before = await state();
   const t0 = Date.now();
   await ana.getByRole('dialog').getByRole('button', { name: 'Trocar' }).click();
@@ -118,6 +130,14 @@ await run(async () => {
   await button(ana, 'Desligar câmera').click();
   await names(ana, ['Sua transmissão', 'Bia']);
   assert.equal(await heard(ana), '', 'tocou com os sons desligados');
-  // Quem criou a sala tira alguém também pelo quadro da transmissão.
   step('os sons acompanham a sala e podem ser desligados');
+
+  // O sistema mandou fechar: transmitindo ou não, fecha sem perguntar, e some da sala logo.
+  const t1 = Date.now();
+  process.kill(ana.pid, 'SIGTERM');
+  await bia.waitForFunction(() => document.querySelectorAll('.quadro').length === 1 || document.querySelector('.quadro.ausente'), null, { timeout: 12_000 });
+  for (let i = 0; i < 40 && alive(ana.pid); i++) await bia.waitForTimeout(250);
+  assert.equal(alive(ana.pid), false, 'o aplicativo ficou aberto');
+  step(`fechar pelo sistema não pergunta, e a sala percebe (${((Date.now() - t1) / 1000).toFixed(1)} s)`);
 }, server);
+pad?.kill();
