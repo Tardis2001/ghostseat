@@ -1,104 +1,174 @@
+![Ghostseat](brand/cover.jpg)
+
 # Ghostseat
 
-Transmissão de tela direta entre amigos: o vídeo sai do seu PC e vai direto para o PC de quem
-assiste, sem passar por um servidor de vídeo.
+Peer-to-peer screen sharing for a small group of friends. Open a room, send a 6-character code, and everyone
+can stream and watch at the same time. The video goes straight from one PC to the others: no media server, no
+account, nothing recorded.
 
-**Este é um projeto pessoal, para uso entre amigos.** Funciona no Windows 10 e 11 e no Linux com
-Wayland. O que já foi medido e testado está em [docs/verificacoes.md](docs/verificacoes.md).
+It is made to sit next to a Discord call. The voice stays on Discord, and Ghostseat keeps the Discord app out
+of the sound it captures, so nobody hears themselves back.
 
-## Baixar
+> **Beta.** A personal project, used by friends. The interface is in Brazilian Portuguese.
+> What has and has not been tested for real is in [docs/verificacoes.md](docs/verificacoes.md).
 
-- **Windows:** [Ghostseat-Setup.exe](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Setup.exe).
-  O Windows avisa que o programa é desconhecido, porque o instalador não tem assinatura paga. Clique
-  em *Mais informações* e em *Executar assim mesmo*.
-- **Linux:** [Ghostseat-Linux.AppImage](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Linux.AppImage).
-  Permita a execução nas propriedades do arquivo e abra. É preciso ter o PipeWire, que já vem nos
-  sistemas atuais.
-- **Só assistir:** abra o link da sala no navegador, também no celular.
+## Install
 
-## O que faz
-
-- Cria uma sala com um link e um código de 6 letras e números, fácil de ditar. A senha é opcional, e
-  ninguém cria conta.
-- Vira uma janelinha por cima das outras, no canto superior direito do Discord.
-- Transmite uma **janela**, só com o som dela, ou a **tela inteira**, com o som do PC menos o Discord.
-- Duas ou mais pessoas transmitem ao mesmo tempo e se assistem.
-- Câmera, com uma prévia só para você antes de ligar. O microfone nunca é usado: a voz fica no Discord.
-- Diminui a qualidade sozinho se a internet ou o computador apertarem, e volta quando há folga.
-
-O aplicativo do Discord nunca entra no som. Se ele estiver aberto numa aba do navegador, feche a aba:
-não dá para separar o som dela.
-
-## Como abrir durante o desenvolvimento
-
-É preciso ter o [Node.js](https://nodejs.org) 20 ou mais novo.
+**Linux** (Wayland and PipeWire):
 
 ```sh
-npm start        # ponto de encontro em http://localhost:7800
-npm test         # testes do ponto de encontro
+flatpak install --user https://wycktor-dev.github.io/ghostseat/ghostseat.flatpakref
 ```
 
-Para o aplicativo, é preciso também o [Go](https://go.dev) 1.26 ou mais novo e as bibliotecas de
-desenvolvimento do [GStreamer](https://gstreamer.freedesktop.org) (no Fedora: `gstreamer1-devel` e
-`gstreamer1-plugins-base-devel`):
+Without Flatpak, use the [AppImage](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Linux.AppImage).
+
+**Windows 10 and 11:** [Ghostseat-Setup.exe](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Setup.exe).
+The installer has no paid signature, so Windows warns about an unknown publisher: *More info*, then *Run anyway*.
+
+**Only watching:** open the room link in any modern browser, phones included.
+
+All of them update by themselves, except the browser, which is always current.
+
+## What it does
+
+- Rooms with a link, a short code and an optional password.
+- Streams a **window** with only its own sound, or the **whole screen** with the sound of the computer, minus the Discord app.
+- Several people stream at once. Each viewer picks what to watch, stream by stream.
+- Camera with a private preview. The microphone is never requested.
+- An always-on-top floating window that opens at the corner of the Discord window.
+- Encodes on the graphics card (VA-API, NVENC, AMF, QSV) with a software fallback, and lowers the quality when the
+  connection or the computer cannot keep up.
+
+## How it works
+
+| Part | Folder | What it is |
+| --- | --- | --- |
+| Signaling server | `server/` | Plain Node.js, no dependencies, no database. Creates rooms, checks passwords, relays the connection data and serves the page. **No video ever goes through it.** |
+| Interface | `web/` | One interface in plain JavaScript, used by the browser and by the app. |
+| App | `app/` | Electron. Shows the interface, runs the engine, updates itself. |
+| Engine | `motor/` | Go, with [pion](https://github.com/pion/webrtc) and GStreamer, and parts of [Openlive](https://github.com/henriquefps/openlive)'s helper. Captures, encodes once per quality and sends a copy to each viewer. |
+
+```mermaid
+sequenceDiagram
+    participant V as Viewer
+    participant S as Signaling server
+    participant B as Streamer (engine)
+    V->>S: watch: SDP offer + ICE candidates
+    S->>B: relayed on the next poll, announced by a WebSocket "bell"
+    B->>S: SDP answer + ICE candidates
+    S->>V: relayed
+    V-->>B: ICE checks over LAN, IPv6 and IPv4 (STUN)
+    B==>>V: H.264 + Opus over SRTP, directly
+```
+
+**What is a signaling server?** Two PCs that have never met cannot find each other. WebRTC needs a common place to
+swap a few kilobytes of connection data first. That place is the signaling server. Once the PCs are connected, it
+only keeps track of who is in the room.
+
+### Connection
+
+- The topology is a mesh. A connection exists only while someone is watching that stream, so closing or hiding a tile gives the upload back.
+- The viewer makes the offer, which saves a round trip.
+- There is no relay (TURN) by default. If both sides are behind symmetric NAT or CGNAT without IPv6, the connection fails and the app says so. A TURN server can be set on the signaling server.
+
+### Signaling protocol
+
+JSON over HTTPS, all `POST` under `/api/`:
+
+| Call | What it does |
+| --- | --- |
+| `rooms` | Creates a room and returns the seat token, the link and the short code |
+| `look` | Says if a room exists and has a password |
+| `join` | Enters a room and returns a seat token |
+| `sync` | The only call that repeats. Sends state and outgoing messages, returns the member list when it changed and the new messages |
+| `leave`, `remove` | Leaves, or takes someone out (only who created the room) |
+
+`GET /api/wake` is a WebSocket that carries no data. It only rings when there is news, so `sync` runs every 10 s
+instead of every 0.5 to 2 s. If the host closes WebSockets, everything still works a little slower.
+
+Rooms live in memory. Each person holds a **seat token**, encrypted by the server with AES-GCM, with everything needed
+to rebuild the room. When the server restarts, the first one to come back recreates it, with the same password and the
+same seats. Streams do not notice.
+
+### Capture
+
+- **Linux:** the ScreenCast portal for the image. For the sound, PipeWire nodes are linked one by one, after a rule judges the program and its whole process family. When in doubt, the sound stays out. KWin scripts give the position of windows. The Flatpak runs only the interface in the sandbox: the engine needs to see processes and KWin, so it runs on the host (`app/sandbox.mjs`).
+- **Windows:** Windows Graphics Capture for the image and WASAPI process loopback for the sound.
+- Two layers: the chosen quality and a light one (480p30, 1.2 Mbps), encoded only when someone needs it. Bandwidth estimation is pion's GCC, with a faster recovery on top.
+
+### Updates
+
+`app/updates.mjs` looks for a version when the app opens and every few hours, and never downloads while you are in a
+room. The Flatpak repository is signed with GPG and checked by Flatpak. The other two read `update.json` from the
+latest release: an Ed25519 signature covers the version, sizes and SHA-256 of the files, and the public key ships
+inside the app. A file that does not match is thrown away, and the current version keeps working.
+
+## Development
+
+You need [Node.js](https://nodejs.org) 24, [Go](https://go.dev) 1.26 and the GStreamer development files
+(Fedora: `gstreamer1-devel gstreamer1-plugins-base-devel`).
 
 ```sh
-cd motor && go build -o bin/ghostseat-motor ./cmd/motor
-cd ../app && npm install && npm start
+npm start                                                # signaling server on http://localhost:7800
+(cd motor && go build -o bin/ghostseat-motor ./cmd/motor)
+cd app && npm install && npm start                       # the app, using the server above
 ```
 
-O aplicativo usa o ponto de encontro do seu próprio PC. Para usar outro, defina
-`GHOSTSEAT_SERVIDOR=https://endereco`.
+`GHOSTSEAT_SERVIDOR=https://address` makes the app use another server.
 
-Os testes de tela abrem dois aplicativos e um navegador, sem janela e sem som:
+### Tests
 
 ```sh
-cd testes && npm install
-node ponta-a-ponta.mjs    # criar, entrar, transmitir, assistir, servidor caindo e voltando
-node cliques.mjs          # cliques em qualquer ponto, segurando e em sequência
-node camera.mjs           # câmera, com prévia e confirmação
-node configuracoes.mjs    # limites e redução automática
-node sala.mjs             # quadros, ordem, troca de fonte, sons e fechar pelo sistema
-node esconder.mjs         # a imagem volta inteira depois de escondida
-node janelinha.mjs        # a janelinha por cima do Discord (no Linux, num KDE à parte e invisível)
-node queda.mjs            # o aplicativo morre no meio da transmissão
-node sem-som.mjs          # o aviso quando o som não pode começar (só no Linux)
-node sincronia.mjs        # o atraso do som e da imagem, com um clarão e um bipe (só no Linux)
+npm test                          # server, updater and interface logic
+(cd motor && go test ./...)       # engine
+cd testes && npm install          # screen tests: real apps and a browser, with no window and no noise
 ```
 
-## Como gerar os instaladores
+| Screen test | What it covers |
+| --- | --- |
+| `ponta-a-ponta.mjs` | Create, join, stream, watch, and a server that dies and comes back |
+| `sala.mjs`, `cliques.mjs`, `modais.mjs` | Tiles, buttons that answer over their whole area, dialogs that never resize on their own |
+| `configuracoes.mjs`, `camera.mjs` | Limits, automatic reduction, camera |
+| `janelinha.mjs` | Floating window beside a fake Discord, inside an invisible KWin |
+| `sound-split.mjs` | Discord and the app itself stay out of the captured sound, in a private PipeWire |
+| `flatpak-update.mjs`, `file-update.mjs` | Install one version, update to the next, open again |
+| `esconder.mjs`, `queda.mjs`, `sincronia.mjs` | Picture after hiding, crash of the app, audio and video delay |
 
-O GitHub gera os dois quando uma versão é marcada:
+### Releases
 
-```sh
-git tag v0.1.0 && git push origin v0.1.0
-```
+Push a tag such as `v0.5.0-beta`. The [workflow](.github/workflows/release.yml) builds everything, installs it on
+clean Windows and Linux machines, runs the screen tests, updates from that version to a later one, and only then
+publishes. A push to the `rehearsal` branch does the same without publishing.
 
-Cada instalador leva o motor e as peças do GStreamer que ele usa. Antes de publicar, os dois são
-instalados numa máquina limpa e passam pelos testes de tela.
+Repository secrets: `GHOSTSEAT_SERVIDOR` (server address placed in the app), `GHOSTSEAT_UPDATE_KEY` (Ed25519) and
+`GHOSTSEAT_FLATPAK_KEY` (GPG). In a fork, create your own keys and replace `app/update-key.pub`.
 
-O endereço do ponto de encontro que vai dentro do aplicativo fica no segredo `GHOSTSEAT_SERVIDOR`
-do repositório. Para gerar no seu PC, crie `app/servidor.json` com `{ "url": "https://endereco" }`,
-copie o motor para `motor/pacote/`, rode `node scripts/juntar-gstreamer.mjs /usr/lib64 motor/pacote` e
-depois `npm run instalador` dentro de `app/`.
+## Host your own server
 
-## Como ver o uso
+Any host that runs Node.js 20 or later works: shared hosting, a VPS or your own PC. There is nothing to install.
 
-`/painel` mostra ao dono quantas salas estão abertas e quantas pessoas há nelas, e mais nada. Crie a chave
-com `node scripts/painel.mjs https://endereco` e defina no servidor o `GHOSTSEAT_PAINEL` que ele mostrar.
-Sem isso, a página fica desligada.
+- Start command: `npm start`.
+- Every option is in [.env.example](.env.example), and none is required.
+- Browsers only allow cameras and direct connections on HTTPS, so put it behind a host or a reverse proxy that gives you a certificate.
+- Keep the data folder outside the program folder if the host replaces everything on each deploy. The key that protects open rooms lives there.
 
-## Como publicar o ponto de encontro
+Measured on a small shared plan, one process handles far more people than friends need: 400 connected people used less
+than 1% of a core and 90 MB. The limits that matter are the host's own.
 
-O ponto de encontro é um programa Node.js pequeno, sem dependências e sem banco de dados. Serve
-qualquer hospedagem que rode Node.js 20 ou mais novo, uma VPS ou o seu próprio PC.
+## Security and privacy
 
-- Comando de início: `npm start` (ou o arquivo `server/index.mjs`).
-- As opções estão em [.env.example](.env.example). Nenhuma é obrigatória.
-- Recomendado: `GHOSTSEAT_DADOS=~/.ghostseat`. Assim as salas abertas sobrevivem a uma atualização
-  do servidor.
+- Media is encrypted end to end by WebRTC (DTLS-SRTP). The server never sees it.
+- Being direct also means that **people in the same room can see each other's IP address**, like in any peer-to-peer app.
+- Room codes are random, passwords are hashed with scrypt, and wrong guesses are rate limited per person and per server.
+- Nothing is recorded, and there is no telemetry. The debug log is copied only when you ask, without names, links or addresses.
 
-## Licença e créditos
+## Known limits
 
-[AGPL-3.0](LICENSE). O motor de transmissão usa partes do helper do
-[Openlive](https://github.com/henriquefps/openlive) (AGPL-3.0). Veja [CREDITOS.md](CREDITOS.md).
+- Discord open in a **browser tab** cannot be separated from the rest of the browser. Use the Discord app.
+- Outside KDE, Wayland does not let an app place itself on top. The floating window needs to be pinned by hand.
+- With no relay, some networks cannot connect. A VPN on either side is the most common reason.
+- Streaming needs the app. The browser only watches and shares a camera.
+
+## License
+
+[AGPL-3.0](LICENSE). Credits in [CREDITOS.md](CREDITOS.md).
