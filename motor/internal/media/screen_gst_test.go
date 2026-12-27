@@ -158,3 +158,40 @@ func TestVersaoLeveETrocaDeQualidade(t *testing.T) {
 		t.Errorf("depois da troca: %+v %v %v", info, n, keys)
 	}
 }
+
+func TestTrocaDeFonteSemParar(t *testing.T) {
+	if len(AvailableEncoders()) == 0 {
+		t.Skip("sem codificador H.264 neste computador")
+	}
+	s, err := StartScreen(context.Background(), ScreenOptions{Kind: SourceScreen, Quality: Qualities["720p60"], Pattern: "smpte"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count(t, s, 500*time.Millisecond)
+	if s.Audio() == nil {
+		t.Fatal("sem canal de som, não dá para trocar para uma fonte com som")
+	}
+	for _, c := range []struct {
+		kind SourceKind
+		w, h int
+	}{{SourceWindow, 960, 720}, {SourceScreen, 1280, 720}, {SourceWindow, 960, 720}} {
+		begin := time.Now()
+		if err := s.SetSource(context.Background(), Choice{Kind: c.kind}); err != nil {
+			t.Fatal(err)
+		}
+		took := time.Since(begin)
+		n, keys := count(t, s, time.Second)
+		info := s.Info()
+		t.Logf("%s: troca em %v, agora %dx%d, %v", c.kind, took.Round(time.Millisecond), info.Width, info.Height, n)
+		limit := info.FPS // Pelo processador o ritmo é outro.
+		if info.Width != c.w || info.Height != c.h || n[Main] < limit*7/10 || keys[Main] == 0 {
+			t.Errorf("depois da troca: %+v %v %v", info, n, keys)
+		}
+	}
+	if err := s.Stop(); err != nil {
+		t.Error(err)
+	}
+	if err := s.SetSource(context.Background(), Choice{Kind: SourceScreen}); err == nil {
+		t.Error("trocou a fonte de uma transmissão que já parou")
+	}
+}

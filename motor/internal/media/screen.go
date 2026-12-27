@@ -23,6 +23,8 @@ type ScreenOptions struct {
 	Kind    SourceKind
 	Quality Layer
 	Audio   bool
+	// AllowCalls já começa com o som do navegador em chamada. A pessoa marcou isso ao transmitir.
+	AllowCalls bool
 	// Self é o processo do aplicativo: o som dele nunca entra.
 	Self int
 	// Software força o codificador do processador.
@@ -43,6 +45,16 @@ type ScreenOptions struct {
 	OnHidden func(bool)
 }
 
+// Choice é uma escolha nova no meio da transmissão.
+type Choice struct {
+	Kind       SourceKind
+	Audio      bool
+	AllowCalls bool
+	Window     uint64
+	Monitor    Rect
+	Title      string
+}
+
 // Screen é uma captura de tela ou janela.
 type Screen interface {
 	Stream
@@ -52,6 +64,9 @@ type Screen interface {
 	SetAllowCalls(bool)
 	// SetQuality muda a qualidade no meio da transmissão, sem reconectar ninguém.
 	SetQuality(Layer) error
+	// SetSource troca a tela ou janela sem reconectar ninguém. A atual segue no ar enquanto a pessoa
+	// escolhe, e continua se ela desistir (ErrCancelled).
+	SetSource(context.Context, Choice) error
 	// SafePreview diz se quem transmite pode ver a prévia sem o efeito de espelho dentro de espelho:
 	// é uma janela, ou a janela do aplicativo não aparece na captura.
 	SafePreview() bool

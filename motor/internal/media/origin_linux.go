@@ -55,6 +55,9 @@ func pick(ctx context.Context, o ScreenOptions) (origin, error) {
 	d := &desktop{log: o.Log, kind: o.Kind, self: o.Self}
 	if o.Pattern != "" {
 		d.pattern, d.w, d.h, d.name = o.Pattern, 1920, 1080, "teste"
+		if o.Kind == SourceWindow {
+			d.w, d.h = 1024, 768 // Uma janela de teste tem outra forma: dá para ver a troca.
+		}
 		d.window.PID = os.Getpid()
 		return d, nil
 	}
@@ -165,6 +168,13 @@ func (d *desktop) probe(fps int, timeout time.Duration) (int, int, error) {
 		}
 	}
 	return 0, 0, ErrStalled
+}
+
+// replaces: a janela do aplicativo continua fora da captura se a escolha nova também precisa disso.
+func (d *desktop) replaces(old origin) {
+	if o, ok := old.(*desktop); ok && d.unseen {
+		o.unseen = false
+	}
 }
 
 func (d *desktop) size() (int, int) { return d.w, d.h }

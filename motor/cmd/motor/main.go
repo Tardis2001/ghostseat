@@ -45,7 +45,7 @@ type in struct {
 	Monitor media.Rect         `json:"monitor"`
 	Title   string             `json:"title"`
 	ICE     []webrtc.ICEServer `json:"ice"`
-	// calls: deixar entrar o som do navegador em chamada
+	// start, source e calls: deixar entrar o som do navegador em chamada
 	Allow bool `json:"allow"`
 	// offer, candidate, drop
 	Peer      string                   `json:"peer"`
@@ -96,6 +96,9 @@ type engine struct {
 	// opening cancela a janela de escolha do sistema que ainda está aberta.
 	opening context.CancelFunc
 	turn    int
+	// ctx é o da transmissão no ar, e changing diz que a pessoa está escolhendo outra fonte para ela.
+	ctx      context.Context
+	changing bool
 }
 
 func (e *engine) emit(o out) {
@@ -130,6 +133,12 @@ func (e *engine) handle(m in) error {
 		return nil
 	case "tune":
 		return e.tune(m)
+	case "source":
+		e.change(m)
+		return nil
+	case "sounds":
+		go e.look()
+		return nil
 	case "bench":
 		go func() {
 			best, info := media.Benchmark(context.Background(), e.log)
@@ -231,6 +240,47 @@ func (e *engine) tune(m in) error {
 	return nil
 }
 
+// change troca o que está sendo transmitido. A fonte atual segue no ar enquanto a pessoa escolhe.
+func (e *engine) change(m in) {
+	e.mu.Lock()
+	screen, ok := e.stream.(media.Screen)
+	ctx, hub := e.ctx, e.hub
+	if !ok || e.changing {
+		e.mu.Unlock()
+		return
+	}
+	e.changing = true
+	e.mu.Unlock()
+	go func() {
+		err := screen.SetSource(ctx, media.Choice{
+			Kind: media.SourceKind(m.Source), Audio: m.Audio, AllowCalls: m.Allow,
+			Window: m.Window, Monitor: m.Monitor, Title: m.Title,
+		})
+		e.mu.Lock()
+		e.changing = false
+		e.mu.Unlock()
+		if err != nil {
+			e.log.Warn("trocar a fonte", "err", err)
+			e.emit(out{Ev: "source", Error: code(err)})
+			return
+		}
+		hub.Reset()
+		info := screen.Info()
+		e.emit(out{Ev: "source", Info: &info, Label: screen.Label(), Preview: screen.SafePreview()})
+	}()
+}
+
+// look conta o que está tocando agora, para a janela de transmitir.
+func (e *engine) look() {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	s, err := audio.Look(ctx, audio.Rules{Self: os.Getppid()}, e.log)
+	if err != nil {
+		e.log.Info("ver os sons", "err", err)
+	}
+	e.emit(out{Ev: "sounds", Sound: &s})
+}
+
 func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error) {
 	switch m.Source {
 	case "test":
@@ -242,7 +292,7 @@ func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error)
 			return nil, "", err
 		}
 		s, err := media.StartScreen(ctx, media.ScreenOptions{
-			Kind: media.SourceKind(m.Source), Quality: q, Audio: m.Audio, Self: os.Getppid(), Software: m.Software,
+			Kind: media.SourceKind(m.Source), Quality: q, Audio: m.Audio, AllowCalls: m.Allow, Self: os.Getppid(), Software: m.Software,
 			Window: m.Window, Monitor: m.Monitor, Title: m.Title,
 			Pattern: os.Getenv("GHOSTSEAT_IMAGEM_DE_TESTE"), Tone: os.Getenv("GHOSTSEAT_SOM_DE_TESTE") != "", Log: e.log,
 			OnSound:  func(s audio.Sound) { e.emit(out{Ev: "sound", Sound: &s}) },
@@ -274,7 +324,7 @@ func (e *engine) live(ctx context.Context, cancel context.CancelFunc, m in, stre
 		e.emit(out{Ev: ev.Kind, Peer: ev.Peer, Call: ev.Call, SDP: ev.SDP, Candidate: ev.Candidate, State: ev.State, AfterMs: ev.After.Milliseconds(), Path: ev.Path})
 	}}, stream)
 	e.mu.Lock()
-	e.stream, e.hub, e.stop = stream, hub, cancel
+	e.stream, e.hub, e.stop, e.ctx = stream, hub, cancel, ctx
 	e.mu.Unlock()
 	info := stream.Info()
 	preview := true

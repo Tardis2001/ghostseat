@@ -54,6 +54,9 @@ func StartCapture(rules Rules, log *slog.Logger, onChange func(Sound)) (*Capture
 	if err != nil {
 		return nil, err
 	}
+	if rules.Procs == nil {
+		rules.Procs = System{}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Capture{
 		log: log, onChange: onChange, rules: rules, pcm: r, feed: w, cancel: cancel,

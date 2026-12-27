@@ -34,6 +34,8 @@ type origin interface {
 	safePreview() bool
 	// open descreve uma captura nova (até o proxysink) e devolve o que soltar quando ela parar.
 	open(p path, fps int) (desc string, release func(), err error)
+	// replaces avisa que esta escolha entra no lugar de old, que vai fechar em seguida.
+	replaces(old origin)
 	// slower tenta um jeito mais compatível de capturar. Falso quando não há outro.
 	slower() bool
 	// resizes diz se a captura precisa recomeçar quando a janela muda de tamanho.
@@ -69,16 +71,23 @@ type gstScreen struct {
 	errs         chan error
 	done         chan struct{}
 	stopOnce     sync.Once
-	audioPipe    gst.Pipeline
-	audioDetach  []func()
-	capture      *audio.Capture
 
-	// mu protege a cadeia, que é trocada quando a qualidade muda.
-	mu     sync.Mutex
-	chain  *chain
-	active [tiers]bool
-	info   Info
-	hidden bool
+	// soundMu protege o som, que recomeça quando a pessoa troca de tela ou janela.
+	soundMu     sync.Mutex
+	soundDone   chan struct{}
+	audioPipe   gst.Pipeline
+	audioDetach []func()
+	capture     *audio.Capture
+
+	// swapping deixa passar uma troca de cada vez, de qualidade ou de fonte.
+	swapping sync.Mutex
+	// mu protege a escolha e a cadeia, que são trocadas no meio da transmissão.
+	mu       sync.Mutex
+	unfollow chan struct{}
+	chain    *chain
+	active   [tiers]bool
+	info     Info
+	hidden   bool
 
 	restartReq  chan restartReason
 	restartedAt atomic.Int64
@@ -127,13 +136,11 @@ func startScreen(ctx context.Context, o ScreenOptions) (Screen, error) {
 	}
 	s := &gstScreen{
 		log: o.Log, opts: o, from: from, picked: o.Quality,
-		video: make(chan EncodedFrame, 16), errs: make(chan error, 1), done: make(chan struct{}),
+		// O canal de som existe sempre: a pessoa pode trocar para uma fonte com som depois.
+		video: make(chan EncodedFrame, 16), audio: make(chan EncodedFrame, 32), errs: make(chan error, 1), done: make(chan struct{}),
 		restartReq: make(chan restartReason, 4),
 	}
 	s.active[Main] = true
-	if o.Audio {
-		s.audio = make(chan EncodedFrame, 32)
-	}
 	if err := s.assemble(ctx, o.Quality); err != nil {
 		_ = s.Stop()
 		return nil, err
@@ -142,12 +149,95 @@ func startScreen(ctx context.Context, o ScreenOptions) (Screen, error) {
 		s.startSound()
 	}
 	go s.control()
-	go from.follow(s.done, follower{
-		hidden:  s.setHidden,
-		resized: func() { s.askRestart(restartResize) },
-		ended:   func() { s.fail(ErrEnded) },
-	})
+	s.follow(from)
 	return s, nil
+}
+
+// follow acompanha a janela escolhida até a transmissão parar ou a escolha mudar.
+func (s *gstScreen) follow(from origin) {
+	done := make(chan struct{})
+	s.mu.Lock()
+	s.unfollow = done
+	if s.stopped() {
+		close(done)
+	}
+	s.mu.Unlock()
+	mine := func(f func()) {
+		select {
+		case <-done:
+		default:
+			f()
+		}
+	}
+	go from.follow(done, follower{
+		hidden:  func(on bool) { mine(func() { s.setHidden(on) }) },
+		resized: func() { mine(func() { s.askRestart(restartResize) }) },
+		ended:   func() { mine(func() { s.fail(ErrEnded) }) },
+	})
+}
+
+// SetSource implementa Screen.
+func (s *gstScreen) SetSource(ctx context.Context, c Choice) error {
+	s.mu.Lock()
+	o := s.opts
+	s.mu.Unlock()
+	o.Kind, o.Audio, o.AllowCalls = c.Kind, c.Audio, c.AllowCalls
+	o.Window, o.Monitor, o.Title = c.Window, c.Monitor, c.Title
+	from, err := pick(ctx, o)
+	if err != nil {
+		return err
+	}
+	s.swapping.Lock()
+	defer s.swapping.Unlock()
+	s.mu.Lock()
+	old, before := s.chain, s.from
+	if old == nil || s.stopped() {
+		s.mu.Unlock()
+		from.close()
+		return errors.New("a transmissão já parou")
+	}
+	close(s.unfollow)
+	s.chain, s.from, s.opts = nil, from, o
+	s.mu.Unlock()
+	s.stopSound()
+	old.close()
+	from.replaces(before)
+	before.close()
+	s.setHidden(false)
+	if err := s.reassemble(s.picked); err != nil {
+		return err
+	}
+	if o.Audio {
+		s.startSound()
+	} else if o.OnSound != nil {
+		o.OnSound(audio.Sound{})
+	}
+	s.follow(from)
+	if s.stopped() {
+		s.stopSound()
+	}
+	return nil
+}
+
+// reassemble monta a cadeia no meio da transmissão. Se não der, a transmissão acaba.
+func (s *gstScreen) reassemble(q Layer) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := s.assemble(ctx, q); err != nil {
+		s.fail(err)
+		return err
+	}
+	if !s.stopped() {
+		return nil
+	}
+	s.mu.Lock()
+	c := s.chain
+	s.chain = nil
+	s.mu.Unlock()
+	if c != nil {
+		c.close()
+	}
+	return nil
 }
 
 func usable(o ScreenOptions) []Encoder {
@@ -164,14 +254,17 @@ func usable(o ScreenOptions) []Encoder {
 // sessões demais): tenta o próximo jeito até um funcionar.
 func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 	last := error(ErrNoEncoder)
-	w, h := s.from.size()
-	for _, a := range attempts(usable(s.opts), gpuPath, hasElement) {
+	s.mu.Lock()
+	from, o := s.from, s.opts
+	s.mu.Unlock()
+	w, h := from.size()
+	for _, a := range attempts(usable(o), gpuPath, hasElement) {
 		layer := q
 		if !a.enc.Hardware() {
 			// Pelo processador, 720p30 é o que cabe junto de um jogo.
 			layer = layer.Limit(Qualities["720p30"])
 		}
-		if hz := int(s.from.refresh() + 0.5); hz > 0 && layer.FPS > hz {
+		if hz := int(from.refresh() + 0.5); hz > 0 && layer.FPS > hz {
 			layer.FPS = hz
 		}
 		layer = layer.Fit(w, h)
@@ -180,7 +273,7 @@ func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 			if err = c.run(ctx); err == nil {
 				s.mu.Lock()
 				s.chain = c
-				s.info = Info{Width: layer.Width, Height: layer.Height, FPS: layer.FPS, Kbps: layer.Kbps, Audio: s.opts.Audio, Encoder: string(a.enc), Hardware: a.enc.Hardware()}
+				s.info = Info{Width: layer.Width, Height: layer.Height, FPS: layer.FPS, Kbps: layer.Kbps, Audio: o.Audio, Encoder: string(a.enc), Hardware: a.enc.Hardware()}
 				for t := range tiers {
 					c.valves[t].SetObjectProperty("drop", !s.active[t])
 				}
@@ -490,6 +583,8 @@ func (s *gstScreen) control() {
 // SetQuality troca o codificador por outro, com a mesma captura. Quem assiste recebe um quadro
 // completo no tamanho novo e segue na mesma conexão.
 func (s *gstScreen) SetQuality(q Layer) error {
+	s.swapping.Lock()
+	defer s.swapping.Unlock()
 	s.mu.Lock()
 	old := s.chain
 	if old == nil || s.stopped() {
@@ -504,22 +599,7 @@ func (s *gstScreen) SetQuality(q Layer) error {
 	s.chain = nil
 	s.mu.Unlock()
 	old.close()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := s.assemble(ctx, q); err != nil {
-		s.fail(err)
-		return err
-	}
-	if s.stopped() {
-		s.mu.Lock()
-		c := s.chain
-		s.chain = nil
-		s.mu.Unlock()
-		if c != nil {
-			c.close()
-		}
-	}
-	return nil
+	return s.reassemble(q)
 }
 
 // setHidden mostra preto enquanto a janela está minimizada: o sistema repetiria a última imagem.
@@ -546,27 +626,35 @@ func (c *chain) applyHidden(on bool) {
 
 // startSound liga o som. Se não der, a transmissão segue muda e a pessoa é avisada.
 func (s *gstScreen) startSound() {
+	s.mu.Lock()
+	from, o := s.from, s.opts
+	s.mu.Unlock()
 	tell := func(v audio.Sound) {
-		if s.opts.OnSound != nil {
-			s.opts.OnSound(v)
+		if o.OnSound != nil {
+			o.OnSound(v)
 		}
 	}
-	if s.opts.Tone {
-		from := toneSource
-		if strings.Contains(s.opts.Pattern, "://") {
-			from = "uridecodebin uri=" + s.opts.Pattern + " caps=audio/x-raw ! clocksync"
+	s.soundMu.Lock()
+	defer s.soundMu.Unlock()
+	done := make(chan struct{})
+	s.soundDone = done
+	if o.Tone {
+		tone := toneSource
+		if strings.Contains(o.Pattern, "://") {
+			tone = "uridecodebin uri=" + o.Pattern + " caps=audio/x-raw ! clocksync"
 		}
-		p, err := s.openSound(from, nil)
+		p, err := s.openSound(tone, nil)
 		s.audioPipe = p
 		tell(audio.Sound{OK: err == nil, In: []audio.App{{Name: "bipe de teste"}}})
 		return
 	}
-	rules, ok := s.from.sound(s.opts.Self)
+	rules, ok := from.sound(o.Self)
 	if !ok {
 		s.log.Warn("som: programa da janela desconhecido; transmitindo sem som")
 		tell(audio.Sound{})
 		return
 	}
+	rules.AllowCalls = o.AllowCalls
 	capture, err := audio.StartCapture(rules, s.log, tell)
 	if err != nil {
 		s.log.Warn("som: não começou; transmitindo sem som", "err", err)
@@ -581,10 +669,31 @@ func (s *gstScreen) startSound() {
 		return
 	}
 	s.audioPipe = p
-	go watchBus(p, s.done, func(err error) {
+	go watchBus(p, done, func(err error) {
 		s.log.Warn("som: parou; o vídeo continua", "err", err)
 		tell(audio.Sound{})
 	})
+}
+
+func (s *gstScreen) stopSound() {
+	s.soundMu.Lock()
+	defer s.soundMu.Unlock()
+	if s.soundDone != nil {
+		close(s.soundDone)
+		s.soundDone = nil
+	}
+	if s.capture != nil {
+		s.capture.Stop()
+		s.capture = nil
+	}
+	if s.audioPipe != nil {
+		s.audioPipe.SetState(gst.StateNull)
+		s.audioPipe = nil
+	}
+	for _, f := range s.audioDetach {
+		f()
+	}
+	s.audioDetach = nil
 }
 
 // toneSource é um bipe baixo por segundo.
@@ -614,20 +723,31 @@ func (s *gstScreen) Info() Info {
 	defer s.mu.Unlock()
 	return s.info
 }
-func (s *gstScreen) Label() string              { return s.from.label() }
-func (s *gstScreen) SafePreview() bool          { return s.from.safePreview() }
+
+func (s *gstScreen) Label() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.from.label()
+}
+
+func (s *gstScreen) SafePreview() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.from.safePreview()
+}
+
 func (s *gstScreen) Video() <-chan EncodedFrame { return s.video }
 func (s *gstScreen) Captured() uint64           { return s.frames.Load() }
 func (s *gstScreen) Err() <-chan error          { return s.errs }
 
-func (s *gstScreen) Audio() <-chan EncodedFrame {
-	if s.audio == nil {
-		return nil
-	}
-	return s.audio
-}
+func (s *gstScreen) Audio() <-chan EncodedFrame { return s.audio }
 
 func (s *gstScreen) SetAllowCalls(on bool) {
+	s.mu.Lock()
+	s.opts.AllowCalls = on
+	s.mu.Unlock()
+	s.soundMu.Lock()
+	defer s.soundMu.Unlock()
 	if s.capture != nil {
 		s.capture.SetAllowCalls(on)
 	}
@@ -754,23 +874,22 @@ func (c *chain) drain() {
 func (s *gstScreen) Stop() error {
 	s.stopOnce.Do(func() {
 		close(s.done)
-		if s.capture != nil {
-			s.capture.Stop()
-		}
+		s.stopSound()
 		s.mu.Lock()
-		c := s.chain
+		c, from := s.chain, s.from
 		s.chain = nil
+		if s.unfollow != nil {
+			select {
+			case <-s.unfollow:
+			default:
+				close(s.unfollow)
+			}
+		}
 		s.mu.Unlock()
 		if c != nil {
 			c.close()
 		}
-		if s.audioPipe != nil {
-			s.audioPipe.SetState(gst.StateNull)
-		}
-		for _, f := range s.audioDetach {
-			f()
-		}
-		s.from.close()
+		from.close()
 		// O Go só devolve a memória do GStreamer quando recolhe o lixo, e um motor parado quase não
 		// gera lixo: sem isto ela ficaria presa por minutos.
 		time.AfterFunc(time.Second, runtime.GC)

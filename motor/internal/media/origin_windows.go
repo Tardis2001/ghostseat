@@ -108,6 +108,9 @@ func pick(_ context.Context, o ScreenOptions) (origin, error) {
 	d := &desktop{log: o.Log, kind: o.Kind, name: o.Title}
 	if o.Pattern != "" {
 		d.pattern, d.w, d.h, d.name = o.Pattern, 1920, 1080, "teste"
+		if o.Kind == SourceWindow {
+			d.w, d.h = 1024, 768 // Uma janela de teste tem outra forma: dá para ver a troca.
+		}
 		d.pid = os.Getpid()
 		return d, nil
 	}
@@ -179,6 +182,7 @@ func (d *desktop) refresh() float64 { return d.hz }
 func (d *desktop) label() string    { return d.name }
 func (d *desktop) resizes() bool    { return false }
 func (d *desktop) close()           {}
+func (d *desktop) replaces(origin)  {}
 
 // safePreview: na tela inteira, o aplicativo pede ao Windows para a janela dele não aparecer em
 // capturas (setContentProtection), então a prévia não vira espelho dentro de espelho.
