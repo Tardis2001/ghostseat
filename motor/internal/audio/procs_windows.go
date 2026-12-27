@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package audio
+
+import (
+	"path/filepath"
+	"strings"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+// Snapshot é a lista de processos de um instante. O caminho e a hora de início são lidos só dos que
+// importam, e uma vez.
+type Snapshot struct {
+	procs map[int]*snapProc
+}
+
+type snapProc struct {
+	Proc
+	detailed bool
+}
+
+// NewSnapshot lê os processos de agora.
+func NewSnapshot() (*Snapshot, error) {
+	h, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	s := &Snapshot{procs: map[int]*snapProc{}}
+	e := windows.ProcessEntry32{}
+	e.Size = uint32(unsafe.Sizeof(e))
+	for err = windows.Process32First(h, &e); err == nil; err = windows.Process32Next(h, &e) {
+		name := trimExe(windows.UTF16ToString(e.ExeFile[:]))
+		s.procs[int(e.ProcessID)] = &snapProc{Proc: Proc{PID: int(e.ProcessID), Parent: int(e.ParentProcessID), Exe: name, Comm: name}}
+	}
+	return s, nil
+}
+
+func trimExe(name string) string {
+	if strings.EqualFold(filepath.Ext(name), ".exe") {
+		return name[:len(name)-4]
+	}
+	return name
+}
+
+// Get devolve um processo, com os detalhes.
+func (s *Snapshot) Get(pid int) (Proc, bool) {
+	p, ok := s.procs[pid]
+	if !ok {
+		return Proc{}, false
+	}
+	if !p.detailed {
+		p.detailed = true
+		if h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid)); err == nil {
+			buf := make([]uint16, 1024)
+			n := uint32(len(buf))
+			if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) == nil {
+				p.Unit = windows.UTF16ToString(buf[:n])
+			}
+			var created, exited, kernel, user windows.Filetime
+			if windows.GetProcessTimes(h, &created, &exited, &kernel, &user) == nil {
+				p.Started = created.Nanoseconds()
+			}
+			_ = windows.CloseHandle(h)
+		}
+	}
+	return p.Proc, true
+}
+
+// All lista todos, sem ler os detalhes de cada um.
+func (s *Snapshot) All() []Proc {
+	out := make([]Proc, 0, len(s.procs))
+	for _, p := range s.procs {
+		out = append(out, p.Proc)
+	}
+	return out
+}

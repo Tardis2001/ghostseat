@@ -74,6 +74,14 @@ func isVoice(p Proc) bool {
 	return slices.ContainsFunc(p.Args, voiceNames.MatchString)
 }
 
+// replayPrefixes são os do Windows, onde o nome muda com a versão ("voicemeeter8x64"). A lista vem do
+// estudo do Backseat (docs/referencias.md).
+var replayPrefixes = regexp.MustCompile(`(?i)^(?:steelseries|voicemeeter|vbvmaux|vbcable|nahimic|sonicstudio|fxsound|equalizerapo|goxlr|wavelink|elgato|streamlabs|obs(?:32|64)$|rtx ?voice|nvidia broadcast|krisp|audiorelay|audiodg$)`)
+
+func isReplay(names ...string) bool {
+	return named(replayNames, names...) || slices.ContainsFunc(names, replayPrefixes.MatchString)
+}
+
 func named(list []string, names ...string) bool {
 	return slices.ContainsFunc(names, func(n string) bool {
 		n = strings.ToLower(strings.TrimSuffix(n, ".exe"))
@@ -109,6 +117,26 @@ func sameName(binary string, p Proc) bool {
 	return p.Exe == binary || (p.Comm != "" && (p.Comm == binary || (len(p.Comm) == 15 && strings.HasPrefix(binary, p.Comm))))
 }
 
+// JudgeTree diz se o som de um processo pode entrar quando a captura traz os filhos dele junto, como
+// no Windows. Um filho proibido em qualquer nível deixa a árvore inteira de fora.
+func (r Rules) JudgeTree(n Node, recording []Node) Reason {
+	if reason := r.Judge(n, recording); reason != Allowed {
+		return reason
+	}
+	for _, p := range r.Procs.All() {
+		if p.PID == n.PID || (!isVoice(p) && p.PID != r.Self && !named(ownNames, p.Exe, p.Comm)) {
+			continue
+		}
+		if descends(r.Procs, p.PID, n.PID) {
+			if isVoice(p) {
+				return Voice
+			}
+			return Own
+		}
+	}
+	return Allowed
+}
+
 // Judge diz se um som pode entrar. Qualquer dúvida deixa o som de fora.
 func (r Rules) Judge(n Node, recording []Node) Reason {
 	// Pelo que o próprio som diz de si, antes de olhar os processos.
@@ -119,7 +147,7 @@ func (r Rules) Judge(n Node, recording []Node) Reason {
 	if named(ownNames, n.Binary, n.AppName) {
 		return Own
 	}
-	if n.Group != "" || named(replayNames, n.Binary, n.AppName, n.Name) {
+	if n.Group != "" || isReplay(n.Binary, n.AppName, n.Name) {
 		return Replay
 	}
 	owners := r.owners(n)
@@ -127,7 +155,7 @@ func (r Rules) Judge(n Node, recording []Node) Reason {
 		return Unknown
 	}
 	// Se houver mais de um dono possível, basta um proibido para o som ficar de fora.
-	inWindow := true
+	inWindow := !r.shell()
 	browser := false
 	for _, o := range owners {
 		for _, p := range lineage(r.Procs, o.PID) {
@@ -136,9 +164,12 @@ func (r Rules) Judge(n Node, recording []Node) Reason {
 				return Voice
 			case p.PID == r.Self, named(ownNames, p.Exe, p.Comm):
 				return Own
+			case len(p.Args) == 0 && strings.EqualFold(p.Exe, "electron"):
+				// Pode ser qualquer aplicativo, e sem os argumentos não dá para saber qual.
+				return Unknown
 			}
 		}
-		if named(replayNames, o.Exe, o.Comm) {
+		if isReplay(o.Exe, o.Comm) {
 			return Replay
 		}
 		inWindow = inWindow && descends(r.Procs, o.PID, r.Window)
@@ -151,6 +182,16 @@ func (r Rules) Judge(n Node, recording []Node) Reason {
 		return Call
 	}
 	return Allowed
+}
+
+// shell diz se a janela é do próprio sistema, como uma pasta do Windows. Quase todo programa é filho
+// dela, então "o som da janela" seria o som de todos.
+func (r Rules) shell() bool {
+	if r.Window == 0 {
+		return false
+	}
+	p, ok := r.Procs.Get(r.Window)
+	return ok && named([]string{"explorer", "plasmashell", "gnome-shell", "systemd", "svchost", "sihost"}, p.Exe)
 }
 
 // inCall diz se o navegador dono do som está com o microfone em uso.

@@ -108,6 +108,41 @@ func TestJanelaSoTemOSomDela(t *testing.T) {
 	}
 }
 
+func TestArvoreDoWindows(t *testing.T) {
+	ps := procs(
+		Proc{PID: 10, Parent: 9999, Exe: "explorer", Unit: `C:\Windows\explorer.exe`, Started: 10},
+		Proc{PID: 20, Parent: 10, Exe: "Discord", Unit: `C:\Users\usuario\AppData\Local\Discord\app-1\Discord.exe`, Started: 20},
+		Proc{PID: 30, Parent: 10, Exe: "jogo", Unit: `C:\Jogos\jogo.exe`, Started: 30},
+		Proc{PID: 31, Parent: 30, Exe: "jogo-som", Started: 31},
+		Proc{PID: 40, Parent: 10, Exe: "steam", Started: 40},
+		Proc{PID: 41, Parent: 40, Exe: "renomeado", Unit: `C:\Users\usuario\AppData\Local\Discord\renomeado.exe`, Started: 41},
+		Proc{PID: 50, Parent: 10, Exe: "electron", Started: 50},
+		Proc{PID: 60, Parent: 10, Exe: "Ghostseat", Started: 60},
+		Proc{PID: 70, Parent: 10, Exe: "voicemeeter8x64", Started: 70},
+		// O pai verdadeiro do 80 fechou, e o número dele hoje é de um programa mais novo.
+		Proc{PID: 80, Parent: 81, Exe: "musica", Started: 80},
+		Proc{PID: 81, Parent: 10, Exe: "Discord", Started: 90},
+	)
+	node := func(pid int) Node { return Node{PID: pid, Binary: ps[pid].Exe} }
+	screen := Rules{Procs: ps, Self: 60}
+	for pid, want := range map[int]Reason{10: Voice, 20: Voice, 30: Allowed, 31: Allowed, 40: Voice, 41: Voice, 50: Unknown, 60: Own, 70: Replay, 80: Allowed} {
+		if got := screen.JudgeTree(node(pid), nil); got != want {
+			t.Errorf("tela inteira, %s: %q, esperava %q", ps[pid].Exe, got, want)
+		}
+	}
+	game := Rules{Procs: ps, Self: 60, Window: 30}
+	for pid, want := range map[int]Reason{30: Allowed, 31: Allowed, 80: Other, 20: Voice} {
+		if got := game.JudgeTree(node(pid), nil); got != want {
+			t.Errorf("janela do jogo, %s: %q, esperava %q", ps[pid].Exe, got, want)
+		}
+	}
+	// Uma pasta aberta não é dona do som dos programas abertos por ela.
+	folder := Rules{Procs: ps, Self: 60, Window: 10}
+	if got := folder.JudgeTree(node(30), nil); got != Other {
+		t.Errorf("janela de uma pasta: %q", got)
+	}
+}
+
 func TestNavegadorEmChamadaFicaDeFora(t *testing.T) {
 	r := Rules{Procs: desktop(), Self: 100}
 	play := Node{PID: 501, Binary: "helium"}

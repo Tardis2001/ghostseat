@@ -23,12 +23,6 @@ import (
 	"time"
 )
 
-// Formato do som entregue por PCM: inteiros de 16 bits, esquerda e direita intercaladas.
-const (
-	SampleRate = 48000
-	Channels   = 2
-)
-
 // Capture grava os sons aprovados e entrega em PCM. Se algo falhar, entrega nada: nunca troca para
 // o som geral do sistema.
 type Capture struct {

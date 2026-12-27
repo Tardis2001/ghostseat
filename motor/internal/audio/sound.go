@@ -2,6 +2,12 @@
 
 package audio
 
+// Formato do som entregue por PCM: inteiros de 16 bits, esquerda e direita intercaladas.
+const (
+	SampleRate = 48000
+	Channels   = 2
+)
+
 // App é um programa com som, para mostrar à pessoa.
 type App struct {
 	Name   string `json:"name"`

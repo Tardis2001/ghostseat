@@ -2,14 +2,6 @@
 
 package audio
 
-import (
-	"bytes"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
-)
-
 // Proc é o que interessa de um processo para saber de que programa é um som.
 type Proc struct {
 	PID, Parent int
@@ -18,64 +10,16 @@ type Proc struct {
 	Args      []string
 	// Unit é o nome que o sistema deu ao programa ao abrir ("app-discord-123.scope"). Traz o nome
 	// do Flatpak quando há um.
+	// No Windows é o caminho do executável: pega um Discord com o arquivo renomeado.
 	Unit string
+	// Started é quando o processo começou, na contagem do sistema. Zero: não se sabe.
+	Started int64
 }
 
 // Procs consulta os processos do sistema. Os testes usam uma lista falsa.
 type Procs interface {
 	Get(pid int) (Proc, bool)
 	All() []Proc
-}
-
-// System lê /proc.
-type System struct{}
-
-// Get lê um processo.
-func (System) Get(pid int) (Proc, bool) {
-	dir := "/proc/" + strconv.Itoa(pid)
-	stat, err := os.ReadFile(dir + "/stat")
-	if err != nil {
-		return Proc{}, false
-	}
-	p := Proc{PID: pid}
-	open, end := bytes.IndexByte(stat, '('), bytes.LastIndexByte(stat, ')')
-	if open < 0 || end < open {
-		return Proc{}, false
-	}
-	p.Comm = string(stat[open+1 : end])
-	if f := strings.Fields(string(stat[end+1:])); len(f) > 1 {
-		p.Parent, _ = strconv.Atoi(f[1])
-	}
-	if exe, err := os.Readlink(dir + "/exe"); err == nil {
-		// Um programa atualizado enquanto está aberto ganha este final.
-		p.Exe = filepath.Base(strings.TrimSuffix(exe, " (deleted)"))
-	}
-	if raw, err := os.ReadFile(dir + "/cmdline"); err == nil {
-		for _, a := range bytes.Split(bytes.TrimRight(raw, "\x00"), []byte{0}) {
-			p.Args = append(p.Args, string(a))
-		}
-	}
-	if raw, err := os.ReadFile(dir + "/cgroup"); err == nil {
-		p.Unit = filepath.Base(strings.TrimSpace(string(raw)))
-	}
-	return p, true
-}
-
-// All lista todos os processos.
-func (s System) All() []Proc {
-	entries, err := os.ReadDir("/proc")
-	if err != nil {
-		return nil
-	}
-	var out []Proc
-	for _, e := range entries {
-		if pid, err := strconv.Atoi(e.Name()); err == nil {
-			if p, ok := s.Get(pid); ok {
-				out = append(out, p)
-			}
-		}
-	}
-	return out
 }
 
 // lineage é o processo seguido dos pais dele, até o começo.
@@ -87,6 +31,10 @@ func lineage(ps Procs, pid int) []Proc {
 		}
 		p, ok := ps.Get(pid)
 		if !ok {
+			break
+		}
+		// O número de um pai que já fechou pode ter ido para outro programa, mais novo que o filho.
+		if n := len(out); n > 0 && p.Started > 0 && out[n-1].Started > 0 && p.Started > out[n-1].Started {
 			break
 		}
 		out = append(out, p)

@@ -27,10 +27,12 @@ jobs:
       - name: Instalar o GStreamer
         if: steps.gst.outputs.cache-hit != 'true'
         run: |
+          cd "$(cygpath -u "$RUNNER_TEMP")"
           f=gstreamer-1.0-msvc-x86_64-$GST.exe
-          curl -sSfL -o "$RUNNER_TEMP/$f" https://gstreamer.freedesktop.org/data/pkg/windows/$GST/msvc/$f
-          curl -sSfL https://gstreamer.freedesktop.org/data/pkg/windows/$GST/msvc/$f.sha256sum | tee /dev/stderr | awk -v f="$RUNNER_TEMP/$f" '{print $1"  "f}' | sha256sum -c -
-          MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/$f" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /TYPE=full '/DIR=C:\gst' || echo "saida $?"
+          curl -sSfL -O https://gstreamer.freedesktop.org/data/pkg/windows/$GST/msvc/$f
+          curl -sSfL -O https://gstreamer.freedesktop.org/data/pkg/windows/$GST/msvc/$f.sha256sum
+          sha256sum -c $f.sha256sum
+          MSYS_NO_PATHCONV=1 ./$f /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /TYPE=full '/DIR=C:\gst' || echo "saida $?"
           ls /c/gst; find /c/gst -maxdepth 3 | head -40
       - name: Olhar
         run: |
