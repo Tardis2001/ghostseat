@@ -53,7 +53,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with: { path: arquivos, merge-multiple: true }
       - name: Publicar a versão
         env: { GH_TOKEN: '${{ github.token }}' }
