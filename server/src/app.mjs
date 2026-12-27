@@ -1,0 +1,244 @@
+// O ponto de encontro: cria salas, confere senha e repassa os dados de conexão.
+// O vídeo nunca passa por aqui.
+import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { ROOT } from './config.mjs';
+import { RateLimiter } from './limits.mjs';
+import { checkPassword, cleanName, hashPassword, isRoomCode, RoomError, Rooms } from './rooms.mjs';
+import { loadStatic, sendStatic } from './static.mjs';
+import { Tokens } from './token.mjs';
+
+/** Origem das telas dentro do aplicativo (app/main.mjs). */
+export const APP_ORIGIN = 'app://ghostseat';
+
+const MAX_BODY = 256 * 1024;
+const TOKEN_AGE = 24 * 3600_000;
+const MAX_PASSWORD = 64;
+
+export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = {}) {
+  const boot = randomBytes(6).toString('base64url');
+  const startedAt = now();
+  const tokens = new Tokens(config.secret);
+  const limiter = new RateLimiter({ now });
+  const rooms = new Rooms({ now, maxRooms: config.maxRooms, maxMembers: config.maxMembers });
+  const files = loadStatic(web);
+  /** Consultas esperando novidade, por pessoa. */
+  const waiting = new Map();
+  rooms.onWake = (id) => waiting.get(id)?.();
+
+  const token = (room, m) =>
+    tokens.seal({ r: room.code, p: room.password, o: room.ownerId, m: m.id, b: m.base, n: m.n, c: m.color, k: m.client, t: now() });
+
+  /** Quem é, pelo comprovante. Refaz a sala quando o processo reiniciou no meio. */
+  function seat(raw) {
+    const t = tokens.open(raw);
+    if (!t) throw new RoomError('comprovante_invalido', 401);
+    if (now() - t.t > TOKEN_AGE) throw new RoomError('sala_acabou', 410);
+    const room = rooms.get(t.r) ?? rooms.create({ code: t.r, password: t.p, ownerId: t.o });
+    const member = rooms.enter(room, { id: t.m, name: t.b, client: t.k, order: { n: t.n, color: t.c } });
+    return { room, member };
+  }
+
+  const welcome = (room, m) => ({
+    boot,
+    room: room.code,
+    me: m.id,
+    token: token(room, m),
+    ice: config.iceServers,
+    hold: config.holdMs,
+    rev: room.rev,
+    members: rooms.list(room),
+  });
+
+  function limit(scope, who, max, windowMs) {
+    if (!limiter.take(scope, who, max, windowMs)) throw new RoomError('devagar', 429);
+  }
+
+  const api = {
+    async 'POST /api/rooms'(req, body) {
+      limit('criar', req.who, 8);
+      if (config.createCode) {
+        limit('codigo', req.who, 6);
+        if (body.createCode !== config.createCode) throw new RoomError('precisa_codigo', 403);
+      }
+      const name = cleanName(body.name);
+      if (!name) throw new RoomError('falta_nome');
+      const password = typeof body.password === 'string' && body.password ? await hashPassword(body.password.slice(0, MAX_PASSWORD)) : null;
+      const room = rooms.create({ password });
+      const m = rooms.enter(room, { name, client: clientOf(req, body) });
+      room.ownerId = m.id;
+      return welcome(room, m);
+    },
+
+    async 'POST /api/look'(req, body) {
+      limit('olhar', req.who, 40);
+      const room = isRoomCode(body.room) && rooms.get(body.room);
+      return room ? { exists: true, password: !!room.password, full: room.members.size >= rooms.maxMembers } : { exists: false };
+    },
+
+    async 'POST /api/join'(req, body) {
+      limit('entrar', req.who, 30);
+      const name = cleanName(body.name);
+      if (!name) throw new RoomError('falta_nome');
+      const room = isRoomCode(body.room) && rooms.get(body.room);
+      if (!room) throw new RoomError('sala_nao_existe', 404);
+      if (room.password) {
+        // Por pessoa e pela sala inteira: trocar de rede não dá tentativas sem fim.
+        if (!limiter.allows('senha', `${room.code}|${req.who}`, 8) || !limiter.allows('senha-sala', room.code, 60)) throw new RoomError('devagar', 429);
+        if (!(await checkPassword(String(body.password ?? '').slice(0, MAX_PASSWORD), room.password))) {
+          limiter.take('senha', `${room.code}|${req.who}`, 8);
+          limiter.take('senha-sala', room.code, 60);
+          throw new RoomError(body.password ? 'senha_errada' : 'precisa_senha', 403);
+        }
+        // Conferir a senha leva um instante: a sala pode ter acabado nesse meio-tempo.
+        if (rooms.get(room.code) !== room) throw new RoomError('sala_nao_existe', 404);
+      }
+      return welcome(room, rooms.enter(room, { name, client: clientOf(req, body) }));
+    },
+
+    async 'POST /api/sync'(req, body, res) {
+      limit('rede', req.who, 3000);
+      const { room, member } = seat(body.token);
+      limit('pessoa', member.id, 900);
+      rooms.touch(room, member);
+      if (body.state) rooms.setState(room, member, body.state);
+      if (Array.isArray(body.send)) for (const msg of body.send.slice(0, 60)) rooms.send(room, member, msg);
+      if (body.sendOnly) return { boot, ok: true };
+
+      const known = body.boot === boot;
+      let messages = rooms.collect(member, known ? body.ack : null);
+      const fresh = () => messages.length > 0 || !known || body.rev !== room.rev;
+      const hold = Math.min(config.holdMs, Number(body.wait) || 0);
+      if (!fresh() && hold > 0) {
+        await waitFor(member.id, hold, res);
+        if (!room.members.has(member.id)) throw new RoomError(room.removed.has(member.id) ? 'removido' : 'sala_acabou', 410);
+        rooms.touch(room, member);
+        messages = rooms.collect(member, null);
+      }
+      const out = { boot, messages, rev: room.rev };
+      if (!known || body.rev !== room.rev) out.members = rooms.list(room);
+      // O comprovante novo leva o que mudou (nome, cor) e renova o prazo.
+      if (!known) out.token = token(room, member);
+      return out;
+    },
+
+    async 'POST /api/leave'(req, body) {
+      const t = tokens.open(body.token);
+      const room = t && rooms.get(t.r);
+      if (room) rooms.leave(room, t.m);
+      return { ok: true };
+    },
+
+    async 'POST /api/remove'(req, body) {
+      limit('remover', req.who, 60);
+      const { room, member } = seat(body.token);
+      rooms.remove(room, member, body.id);
+      return { ok: true };
+    },
+
+    async 'GET /api/health'() {
+      return { ok: true, boot, up: Math.round((now() - startedAt) / 1000) };
+    },
+  };
+
+  /** Espera por novidade, pelo prazo, ou até a pessoa desistir da consulta. */
+  function waitFor(id, ms, res) {
+    return new Promise((resolve) => {
+      waiting.get(id)?.();
+      const done = () => {
+        clearTimeout(timer);
+        res.off('close', done);
+        if (waiting.get(id) === done) waiting.delete(id);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      res.on('close', done);
+      waiting.set(id, done);
+    });
+  }
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://x');
+    const path = url.pathname;
+    if (path.startsWith('/api/')) return handleApi(req, res, path);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return void res.writeHead(405).end();
+    // A sala e o início são a mesma página: o JavaScript dela lê o endereço.
+    const page = path === '/' || /^\/s\/[^/]*$/.test(path);
+    const file = files.get(page ? '/index.html' : path);
+    if (!file) return void res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Não encontrado');
+    sendStatic(req, res, file);
+  }
+
+  async function handleApi(req, res, path) {
+    const origin = req.headers.origin;
+    const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', vary: 'origin' };
+    if (origin === APP_ORIGIN) headers['access-control-allow-origin'] = APP_ORIGIN;
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, { ...headers, 'access-control-allow-methods': 'POST, GET', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' }).end();
+      return;
+    }
+    let status = 200;
+    let out;
+    try {
+      const fn = api[`${req.method} ${path}`];
+      if (!fn) throw new RoomError('nao_existe', 404);
+      req.who = remoteOf(req);
+      out = await fn(req, req.method === 'POST' ? await readJson(req) : {}, res);
+    } catch (e) {
+      if (!(e instanceof RoomError)) console.error('erro interno:', e);
+      status = e instanceof RoomError ? e.status : 500;
+      out = { error: e instanceof RoomError ? e.code : 'erro_interno' };
+    }
+    if (res.destroyed) return;
+    res.writeHead(status, headers).end(JSON.stringify(out));
+  }
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch((e) => {
+      console.error('erro interno:', e);
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
+  });
+  // Um pouco acima do que os proxies costumam usar, para não cortar uma conexão em uso.
+  server.keepAliveTimeout = 65_000;
+  const timer = setInterval(() => {
+    rooms.sweep();
+    limiter.sweep();
+  }, 3000);
+  timer.unref();
+  server.on('close', () => clearInterval(timer));
+  return { server, rooms, boot };
+}
+
+/** Uma página comum sempre manda a origem dela, e não consegue fingir que é o aplicativo. */
+function clientOf(req, body) {
+  const origin = req.headers.origin ?? '';
+  return body.client === 'app' && (origin === '' || origin === APP_ORIGIN) ? 'app' : 'web';
+}
+
+/** De onde vem o pedido, só para contar tentativas. Atrás de um proxy, é ele quem informa. */
+function remoteOf(req) {
+  const direct = req.socket.remoteAddress ?? '';
+  const viaProxy = direct === '' || /^(::1$|::ffff:127\.|127\.|10\.|::ffff:10\.|192\.168\.|::ffff:192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(direct);
+  const forwarded = viaProxy ? (req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim() : '';
+  return forwarded || direct || '?';
+}
+
+async function readJson(req) {
+  let size = 0;
+  const parts = [];
+  for await (const p of req) {
+    size += p.length;
+    if (size > MAX_BODY) throw new RoomError('pedido_grande', 413);
+    parts.push(p);
+  }
+  try {
+    const v = JSON.parse(Buffer.concat(parts).toString('utf8'));
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  } catch {
+    // Cai no erro abaixo.
+  }
+  throw new RoomError('pedido_invalido');
+}

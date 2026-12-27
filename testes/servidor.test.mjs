@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import { APP_ORIGIN, createApp } from '../server/src/app.mjs';
+
+const SECRET = 'segredo-so-para-os-testes-0123456789';
+const open = [];
+
+async function start(extra = {}, port = 0) {
+  const app = createApp({ secret: SECRET, createCode: '', maxRooms: 40, maxMembers: 10, holdMs: 0, iceServers: [], ...extra });
+  await new Promise((r) => app.server.listen(port, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const post = async (path, body, headers = {}) => {
+    const r = await fetch(base + path, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', connection: 'close', ...headers } });
+    return { status: r.status, headers: r.headers, ...(await r.json()) };
+  };
+  const stop = () => new Promise((r) => (app.server.close(r), app.server.closeAllConnections()));
+  open.push(stop);
+  return { ...app, base, post, stop, port: app.server.address().port };
+}
+after(() => Promise.all(open.map((s) => s())));
+
+const asApp = { origin: APP_ORIGIN };
+
+test('criar, entrar com senha e trocar recados', async () => {
+  const { post } = await start();
+  const a = await post('/api/rooms', { name: 'Ana', password: 'gato', client: 'app' }, asApp);
+  assert.equal(a.status, 200);
+  assert.deepEqual(await post('/api/look', { room: a.room }).then(({ exists, password }) => ({ exists, password })), { exists: true, password: true });
+  assert.equal((await post('/api/join', { room: a.room, name: 'Bia' })).error, 'precisa_senha');
+  assert.equal((await post('/api/join', { room: a.room, name: 'Bia', password: 'cão' })).error, 'senha_errada');
+  const b = await post('/api/join', { room: a.room, name: 'Bia', password: 'gato' });
+  assert.equal(b.members.length, 2);
+  await post('/api/sync', { token: b.token, sendOnly: true, send: [{ n: 1, to: a.me, type: 'watch', media: 'screen', call: 'k', data: { sdp: 'oferta' } }] });
+  const s = await post('/api/sync', { token: a.token, boot: a.boot, rev: a.rev, ack: 0 });
+  assert.equal(s.messages[0].data.sdp, 'oferta');
+  assert.equal(s.messages[0].from, b.me);
+  assert.equal(s.members.length, 2);
+  const s2 = await post('/api/sync', { token: a.token, boot: s.boot, rev: s.rev, ack: s.messages[0].seq });
+  assert.deepEqual(s2.messages, []);
+  assert.equal(s2.members, undefined);
+});
+
+test('uma página não consegue se passar pelo aplicativo', async () => {
+  const { post } = await start();
+  const screen = { w: 1280, h: 720, fps: 60, audio: false, kind: 'screen' };
+  const page = await post('/api/rooms', { name: 'X', client: 'app' }, { origin: 'https://exemplo.com' });
+  assert.equal(page.members[0].client, 'web');
+  assert.equal((await post('/api/sync', { token: page.token, state: { screen } })).error, 'transmitir_so_no_aplicativo');
+  const app = await post('/api/rooms', { name: 'X', client: 'app' }, asApp);
+  assert.equal(app.headers.get('access-control-allow-origin'), APP_ORIGIN);
+  assert.equal((await post('/api/sync', { token: app.token, state: { screen } })).members[0].screen.w, 1280);
+});
+
+test('o servidor reinicia e a sala se refaz, com a mesma senha e os mesmos lugares', async () => {
+  const one = await start();
+  const a = await one.post('/api/rooms', { name: 'Jonas', password: 'gato', client: 'app' }, asApp);
+  const b = await one.post('/api/join', { room: a.room, name: 'Jonas', password: 'gato' });
+  await one.stop();
+  const two = await start({}, one.port);
+  // Volta primeiro quem não criou a sala.
+  const sb = await two.post('/api/sync', { token: b.token, boot: b.boot, rev: b.rev, ack: 5 });
+  assert.notEqual(sb.boot, b.boot);
+  assert.equal(sb.members[0].name, 'Jonas (2)');
+  assert.ok(sb.token);
+  const state = { screen: { w: 1280, h: 720, fps: 60, audio: true, kind: 'window' } };
+  const sa = await two.post('/api/sync', { token: a.token, boot: a.boot, rev: a.rev, ack: 3, state });
+  assert.deepEqual(sa.members.map((m) => [m.id, m.name, m.owner]), [[b.me, 'Jonas (2)', false], [a.me, 'Jonas', true]]);
+  assert.equal(sa.members[1].screen.h, 720);
+  assert.equal((await two.post('/api/join', { room: a.room, name: 'C', password: 'errada' })).error, 'senha_errada');
+  assert.equal((await two.post('/api/join', { room: a.room, name: 'C', password: 'gato' })).status, 200);
+});
+
+test('comprovante de outro servidor não vale', async () => {
+  const one = await start();
+  const two = await start({ secret: 'outro-segredo-0123456789-0123456789' });
+  const a = await one.post('/api/rooms', { name: 'A' });
+  assert.equal((await two.post('/api/sync', { token: a.token })).error, 'comprovante_invalido');
+  assert.equal((await one.post('/api/sync', { token: a.token.slice(0, 50) + (a.token[50] === 'x' ? 'y' : 'x') + a.token.slice(51) })).error, 'comprovante_invalido');
+});
+
+test('senha errada muitas vezes trava as tentativas', async () => {
+  const { post } = await start();
+  const a = await post('/api/rooms', { name: 'A', password: 'certa' });
+  let last;
+  for (let i = 0; i < 9; i++) last = await post('/api/join', { room: a.room, name: 'B', password: `errada${i}` });
+  assert.equal(last.error, 'devagar');
+  assert.equal((await post('/api/join', { room: a.room, name: 'B', password: 'certa' })).error, 'devagar');
+});
+
+test('a consulta que espera responde assim que há novidade', async () => {
+  const { post } = await start({ holdMs: 5000 });
+  const a = await post('/api/rooms', { name: 'A', client: 'app' }, asApp);
+  const b = await post('/api/join', { room: a.room, name: 'B' });
+  const s = await post('/api/sync', { token: a.token, boot: a.boot, rev: a.rev, ack: 0 });
+  const t0 = Date.now();
+  const waiting = post('/api/sync', { token: a.token, boot: a.boot, rev: s.rev, ack: 0, wait: 5000 });
+  await new Promise((r) => setTimeout(r, 150));
+  await post('/api/sync', { token: b.token, sendOnly: true, send: [{ n: 1, to: a.me, type: 'watch', media: 'screen', data: 1 }] });
+  assert.equal((await waiting).messages.length, 1);
+  assert.ok(Date.now() - t0 < 2000);
+});
+
+test('quem é removido fica sabendo e não volta', async () => {
+  const { post } = await start();
+  const a = await post('/api/rooms', { name: 'A', client: 'app' }, asApp);
+  const b = await post('/api/join', { room: a.room, name: 'B' });
+  assert.equal((await post('/api/remove', { token: b.token, id: a.me })).error, 'so_quem_criou');
+  assert.equal((await post('/api/remove', { token: a.token, id: b.me })).ok, true);
+  assert.equal((await post('/api/sync', { token: b.token, boot: b.boot })).error, 'removido');
+});
+
+test('a sala some quando todos saem', async () => {
+  const { post, rooms } = await start();
+  const a = await post('/api/rooms', { name: 'A' });
+  await post('/api/leave', { token: a.token });
+  assert.equal(rooms.size, 0);
+  assert.equal((await post('/api/join', { room: a.room, name: 'B' })).error, 'sala_nao_existe');
+});
+
+test('código para criar salas, quando ligado', async () => {
+  const { post } = await start({ createCode: 'amigos' });
+  assert.equal((await post('/api/rooms', { name: 'A' })).error, 'precisa_codigo');
+  assert.equal((await post('/api/rooms', { name: 'A', createCode: 'amigos' })).status, 200);
+});
+
+test('a página abre no início e no link da sala, com proteção', async () => {
+  const { base } = await start();
+  for (const p of ['/', '/s/abcd-efgh-jkmn']) {
+    const r = await fetch(base + p);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-security-policy'), /default-src 'none'/);
+    assert.equal(r.headers.get('referrer-policy'), 'no-referrer');
+  }
+  assert.equal((await fetch(`${base}/../server/index.mjs`)).status, 404);
+  assert.equal((await fetch(`${base}/api/xyz`)).status, 404);
+  assert.equal((await fetch(`${base}/api/rooms`, { method: 'POST', body: 'x'.repeat(300_000) })).status, 413);
+});

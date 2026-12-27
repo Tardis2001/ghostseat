@@ -1,0 +1,14 @@
+{
+  "name": "ghostseat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Transmissão de tela direta entre amigos",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test testes/",
+    "segredos": "node scripts/verificar-segredos.mjs --historico"
+  }
+}

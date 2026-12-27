@@ -1,0 +1,18 @@
+# Segredos e dados pessoais: nunca entram no repositório
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+docs/privado/
+testes/registros/
+capturas/
+
+# Gerados
+node_modules/
+.dados/
+dist/
+build/
+motor/bin/
+.ferramentas/
+*.log
