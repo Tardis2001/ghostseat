@@ -10,6 +10,8 @@ const field = (label, props) => {
   return { el: h('label.campo', {}, h('span', {}, label), input), input };
 };
 
+const brand = () => h('div.marca', {}, h('img', { src: '/imagens/logo.svg', alt: '', width: 72, height: 72 }), h('h1', {}, BRAND.name));
+
 /** Um envio por vez: o botão mostra que está trabalhando e volta se der erro. */
 function busy(button, error, label, run) {
   return async (e) => {
@@ -80,7 +82,7 @@ export function homeView(api, { message = '' } = {}) {
       openSettings({ onUsage: (fn) => bridge.onUsage(({ app }) => fn(app)) }).addEventListener('close', () => bridge.watchUsage(false));
     } }, icon('settings', 20)),
     h('div.cartao', {},
-      h('h1', {}, BRAND.name),
+      brand(),
       h('p.sub', {}, api.isApp ? 'Transmita a sua tela direto para os seus amigos.' : 'Assista à tela dos seus amigos, sem instalar nada.'),
       name.el,
       api.isApp && [password.el, create, withPassword],
@@ -101,7 +103,7 @@ export function joinView(api, target) {
   const error = h('p.erro', { role: 'alert' });
   const enter = h('button.botao.principal.grande', { type: 'submit' }, 'Entrar');
   const form = h('form.cartao', {},
-    h('h1', {}, BRAND.name),
+    brand(),
     h('p.sub', {}, 'Você foi convidado para assistir.'),
     name.el, password.el, enter, error);
   form.onsubmit = busy(enter, error, 'Entrando…', async () => {

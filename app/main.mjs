@@ -96,6 +96,7 @@ function createWindow() {
     minHeight: 420,
     backgroundColor: '#101116',
     autoHideMenuBar: true,
+    icon: join(web, 'imagens', 'icone-512.png'),
     webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   win.removeMenu();

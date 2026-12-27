@@ -8,6 +8,7 @@ a { color: var(--foco); }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 button, input { font: inherit; color: inherit; }
+* { scrollbar-width: thin; scrollbar-color: var(--fundo-4) transparent; }
 /* O clique é sempre do botão, nunca do desenho dentro dele. */
 .icone { flex: none; display: block; pointer-events: none; }
 
@@ -34,6 +35,8 @@ button, input { font: inherit; color: inherit; }
 /* Início */
 .inicio { height: 100%; display: grid; place-items: center; padding: var(--e-4); overflow: auto; background: radial-gradient(120% 80% at 50% 0%, #20223a 0%, var(--fundo-0) 60%); }
 .cartao { width: min(400px, 100%); display: grid; gap: var(--e-4); padding: var(--e-5); background: var(--fundo-1); border-radius: var(--canto-3); box-shadow: var(--sombra); animation: surgir var(--suave) both; }
+.marca { display: grid; justify-items: center; gap: var(--e-3); }
+.marca img { animation: flutuar 5s ease-in-out infinite; }
 .cartao h1 { font-size: var(--t-5); text-align: center; }
 .cartao > .sub { text-align: center; }
 
@@ -180,6 +183,7 @@ h3 { font-size: var(--t-2); color: var(--texto-2); font-weight: 700; }
   .opcoes, .opcoes.tres, .modos { grid-template-columns: 1fr; }
 }
 
+@keyframes flutuar { 50% { transform: translateY(-6px); } }
 @keyframes surgir { from { opacity: 0; transform: scale(0.96) translateY(8px); } }
 @keyframes clarear { from { opacity: 0; } }
 @keyframes descer { from { opacity: 0; transform: translateY(-12px); } }

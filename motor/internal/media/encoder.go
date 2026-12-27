@@ -99,7 +99,7 @@ func encoderElement(e Encoder, l Layer, name string) (string, error) {
 	case EncoderVA, EncoderVALowPower:
 		return fmt.Sprintf("%s name=%s rate-control=cbr bitrate=%d cpb-size=%d key-int-max=%d b-frames=0 ref-frames=1 "+
 			"cabac=false dct8x8=false aud=true target-usage=7 ! video/x-h264,profile=constrained-baseline",
-			elements[e], name, l.Kbps, kbit, min(frames, vaMaxGOP)), nil
+			elements[e], name, e.bitrateValue(l.Kbps), kbit, min(frames, vaMaxGOP)), nil
 	case EncoderX264:
 		// Fatias em vez de quadros em paralelo: quadros em paralelo atrasariam cada imagem.
 		return fmt.Sprintf("x264enc name=%s tune=zerolatency speed-preset=ultrafast sliced-threads=true bitrate=%d "+
@@ -107,15 +107,19 @@ func encoderElement(e Encoder, l Layer, name string) (string, error) {
 			name, l.Kbps, millis, frames), nil
 	case EncoderOpenH264:
 		return fmt.Sprintf("openh264enc name=%s rate-control=bitrate usage-type=screen complexity=low bitrate=%d gop-size=%d "+
-			"! video/x-h264,profile=constrained-baseline", name, l.Kbps*1000, frames), nil
+			"! video/x-h264,profile=constrained-baseline", name, e.bitrateValue(l.Kbps), frames), nil
 	}
 	return "", fmt.Errorf("codificador desconhecido: %q", e)
 }
 
-// bitrateValue converte kbps para a unidade do codificador.
+// bitrateValue converte kbps para o que o codificador espera. O das placas AMD no Linux entrega cerca
+// de 20% a mais do que se pede (medido numa RX 9060 XT): o desconto acerta a conta da internet.
 func (e Encoder) bitrateValue(kbps int) uint32 {
-	if e == EncoderOpenH264 {
+	switch {
+	case e == EncoderOpenH264:
 		return uint32(kbps) * 1000
+	case e.va():
+		return uint32(kbps * 84 / 100)
 	}
 	return uint32(kbps)
 }
