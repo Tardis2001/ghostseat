@@ -10,7 +10,7 @@ await run(async () => {
   const link = await createRoom(ana, 'Ana');
   const jonas = await openApp('jonas', { server: server.url, size: [1280, 800] });
   await jonas.getByLabel('Seu nome').fill('Jonas');
-  await jonas.getByRole('button', { name: 'Entrar numa sala' }).click();
+  await jonas.getByRole('button', { name: 'Entrar em uma sala' }).click();
   await jonas.keyboard.type(link);
   await jonas.keyboard.press('Enter');
   await jonas.getByText('Jonas (você)').waitFor();

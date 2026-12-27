@@ -13,8 +13,8 @@ await run(async () => {
   await joinRoom(bia, 'Bia', link);
   await share(ana);
   await playing(bia);
-  await button(ana, 'Detalhes da sua transmissão').click();
-  await ana.getByText('Sem som: não deu para garantir que o Discord ficou de fora.').waitFor({ timeout: 5000 });
+  await button(ana, 'Detalhes da transmissão').click();
+  await ana.getByText('Som desativado: não foi possível separar o som do Discord.').waitFor({ timeout: 5000 });
   assert.deepEqual(errors, []);
   step('sem som, o vídeo segue e o aviso aparece');
 }, server);

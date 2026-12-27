@@ -16,7 +16,7 @@ await run(async () => {
 
   const jonas = await openApp('jonas', { server });
   await jonas.getByLabel('Seu nome').fill('Ana');
-  await button(jonas, 'Entrar numa sala').click();
+  await button(jonas, 'Entrar em uma sala').click();
   assert.match(room, /\/s\/[a-z2-9-]{14}$/);
   // Pelo teclado, como uma pessoa faz.
   await jonas.keyboard.type(room);
@@ -37,7 +37,7 @@ await run(async () => {
 
   await share(ana);
   await Promise.all([playing(jonas), playing(web)]);
-  await ana.getByText('2 assistindo').waitFor();
+  await ana.getByText('2 espectadores').waitFor();
   assert.equal(await web.locator('.quadro.foco.tela').count(), 1, 'uma transmissão só já deveria abrir grande');
   await web.screenshot({ path: join(shots, 'navegador-1.png') });
   if (process.platform === 'linux') {
@@ -53,7 +53,7 @@ await run(async () => {
     assert.equal(seen, '00F 0F0 0FF F00 F0F FF0 FFF', `cores: ${seen}`);
     step('as cores chegam certas');
     await ana.waitForFunction(() => document.querySelector('.quadro.minha.vivo video')?.videoWidth > 0);
-    await ana.getByText('2 assistindo').waitFor();
+    await ana.getByText('2 espectadores').waitFor();
     await ana.screenshot({ path: join(shots, 'previa.png') });
     step('quem transmite vê a prévia, e ela não conta como pessoa');
   }
@@ -79,17 +79,17 @@ await run(async () => {
   const boxOf = (l) => l.boundingBox();
   const big = await boxOf(web.locator('.quadro.tela.foco'));
   assert.ok(big.width * big.height > 0.6 * 1280 * 720, 'a transmissão clicada deveria ocupar a maior parte');
-  await button(web, 'Esconder participantes').click();
+  await button(web, 'Ocultar participantes').click();
   await web.waitForTimeout(400);
   assert.ok((await boxOf(web.locator('.quadro.tela.foco'))).height > big.height);
-  await button(web, 'Ver todos').click();
+  await button(web, 'Ver em grade').click();
   await playing(web, 2);
   step('clicar num quadro amplia, e dá para esconder os participantes');
 
   await button(web, 'Transmitir').click();
   const box = web.getByRole('dialog');
-  await box.getByText('Para transmitir, use o aplicativo').waitFor();
-  assert.match(await box.getByRole('link', { name: 'Baixar o aplicativo' }).getAttribute('href'), /releases\/latest\/download\/Ghostseat-/);
+  await box.getByText('Transmita pelo aplicativo').waitFor();
+  assert.match(await box.getByRole('link', { name: 'Baixar aplicativo' }).getAttribute('href'), /releases\/latest\/download\/Ghostseat-/);
   const shortcut = await box.getByRole('link', { name: 'Abrir no aplicativo' }).getAttribute('href');
   await web.screenshot({ path: join(shots, 'aviso.png') });
   await box.getByRole('button', { name: 'Fechar' }).click();
@@ -100,7 +100,7 @@ await run(async () => {
   await dora.getByLabel('Senha da sala').fill('gato');
   await button(dora, 'Entrar').click();
   await playing(dora, 2);
-  await button(dora, 'Sair').click();
+  await button(dora, 'Sair da sala').click();
   await answer(dora, 'Sair');
   step('o atalho do navegador abre o aplicativo na mesma sala');
 
@@ -126,13 +126,13 @@ await run(async () => {
     step(`o servidor caiu e voltou: os vídeos não pararam, e gente nova entrou na mesma sala (${Date.now() - t0} ms)`);
   }
 
-  await button(jonas, 'Sair').click();
+  await button(jonas, 'Sair da sala').click();
   await answer(jonas, 'Cancelar');
-  await button(jonas, 'Sair').click();
+  await button(jonas, 'Sair da sala').click();
   await answer(jonas, 'Sair');
   await web.waitForFunction(() => document.querySelectorAll('.quadro.tela').length === 1);
-  await button(ana, 'Parar de transmitir').click();
+  await button(ana, 'Parar transmissão').click();
   await answer(ana, 'Parar');
-  await web.getByText('Ninguém está transmitindo').waitFor();
+  await web.getByText('Nenhuma transmissão no momento').waitFor();
   step('sair e parar perguntam antes, e limpam os quadros de todos');
 }, ...(own ? [own] : []));

@@ -12,7 +12,7 @@ const wake = async (p) => {
 const start = async (p, quality) => (await wake(p), share(p, { quality }));
 const stop = async (p) => {
   await wake(p);
-  await button(p, 'Parar de transmitir').click();
+  await button(p, 'Parar transmissão').click();
   await answer(p, 'Parar');
   await button(p, 'Transmitir').waitFor();
 };
@@ -26,7 +26,7 @@ await run(async () => {
   await record('Parado na sala');
   for (const [p, n] of [[b, 'B'], [c, 'C']]) {
     await p.getByLabel('Seu nome').fill(n);
-    await button(p, 'Entrar numa sala').click();
+    await button(p, 'Entrar em uma sala').click();
     await p.keyboard.type(link);
     await p.keyboard.press('Enter');
     await p.getByText(`${n} (você)`).waitFor();
@@ -46,7 +46,7 @@ await run(async () => {
   await wait(3000);
   await record('Só transmitindo em 720p60 para 2, com prévia');
   await wake(a);
-  await button(a, 'Esconder a prévia').click();
+  await button(a, 'Ocultar prévia').click();
   await wait(3000);
   await record('Só transmitindo em 720p60 para 2, sem prévia');
   await stop(a);

@@ -29,7 +29,6 @@ export class ScreenPublisher extends EventTarget {
     /** O que entra no som e o que ficou de fora. */
     this.sound = null;
     this.hidden = false;
-    this.allowCalls = false;
     /** A pessoa está escolhendo outra tela ou janela, com a atual no ar. */
     this.changing = false;
     this.kbps = 0;
@@ -80,23 +79,16 @@ export class ScreenPublisher extends EventTarget {
     return result.best ?? null;
   }
 
-  /** Os navegadores que estão com o microfone em uso agora, pelo nome. O som deles fica de fora. */
-  async callers() {
-    const { sound } = await this.#ask('sounds', 4000);
-    return (sound?.out ?? []).filter((a) => a.reason === 'navegador-em-chamada').map((a) => a.name);
-  }
-
   /** Pede ao sistema para pôr a janela por cima das outras, perto do Discord (motor/internal/floating). */
   async float(want) {
     return (await this.#ask('float', 8000, { float: want }).catch(() => ({}))).float ?? { done: false };
   }
 
-  async start({ source, quality, audio, calls, window, monitor, title }) {
+  async start({ source, quality, audio, window, monitor, title }) {
     if (this.status === 'live' || this.status === 'starting') return;
     this.source = source;
     const limits = load();
     this.quality = quality ?? '';
-    this.allowCalls = !!calls;
     if (source === 'screen') bridge.protect(true);
     this.#set('starting');
     this.#off = bridge.engine.listen((m) => this.#onEngine(m));
@@ -104,9 +96,10 @@ export class ScreenPublisher extends EventTarget {
       await bridge.engine.start();
       if (this.status === 'starting') {
         bridge.engine.send({
-          op: 'start', source, audio, allow: this.allowCalls, window, monitor, title, ice: this.#session.ice,
+          op: 'start', source, audio, window, monitor, title, ice: this.#session.ice,
           quality: source === 'test' ? undefined : capQuality(quality, limits.maxSend),
           software: !limits.gpu, cores: limits.cores, upload: Math.round(limits.uploadMbps * 1000),
+          bitrate: Math.round(limits.bitrateMbps * 1000), reduced: capQuality(quality, limits.maxSend) !== quality,
         });
       }
     } catch {
@@ -115,11 +108,11 @@ export class ScreenPublisher extends EventTarget {
   }
 
   /** Troca a tela ou janela sem reconectar ninguém. A atual segue no ar até a nova estar pronta. */
-  change({ source, quality, audio, calls, window, monitor, title }) {
+  change({ source, quality, audio, window, monitor, title }) {
     if (this.status !== 'live' || this.changing || this.source === 'test') return;
-    this.changing = { source, quality, calls: !!calls };
+    this.changing = { source, quality };
     bridge.protect(source === 'screen' || this.source === 'screen');
-    bridge.engine.send({ op: 'source', source, audio, allow: !!calls, window, monitor, title });
+    bridge.engine.send({ op: 'source', source, audio, window, monitor, title });
     this.dispatchEvent(new CustomEvent('stats'));
   }
 
@@ -136,7 +129,6 @@ export class ScreenPublisher extends EventTarget {
       return;
     }
     this.source = next.source;
-    this.allowCalls = next.calls;
     this.info = this.first = m.info;
     this.label = m.label ?? '';
     this.hidden = false;
@@ -148,15 +140,17 @@ export class ScreenPublisher extends EventTarget {
     this.dispatchEvent(new CustomEvent('stats'));
     if (next.quality && next.quality !== this.quality) {
       this.quality = next.quality;
-      this.tune({ quality: capQuality(next.quality, load().maxSend), upload: Math.round(load().uploadMbps * 1000) });
+      const limits = load();
+      const capped = capQuality(next.quality, limits.maxSend);
+      this.tune({ quality: capped, upload: Math.round(limits.uploadMbps * 1000), bitrate: Math.round(limits.bitrateMbps * 1000), reduced: capped !== next.quality });
     }
   }
 
-  /** Muda a qualidade ou o limite de envio sem reconectar ninguém. */
-  tune({ quality, upload }) {
+  /** Muda a qualidade, a taxa de bits ou o limite de envio sem reconectar ninguém. */
+  tune({ quality, upload, bitrate, reduced }) {
     if (this.status !== 'live' || this.source === 'test') return;
     this.#settle();
-    bridge.engine.send({ op: 'tune', quality, upload });
+    bridge.engine.send({ op: 'tune', quality, upload, bitrate, reduced });
   }
 
   /** Logo depois de começar ou de trocar, os quadros por segundo ainda não dizem nada. */
@@ -186,12 +180,6 @@ export class ScreenPublisher extends EventTarget {
   closePreview() {
     this.preview?.stop();
     this.preview = null;
-  }
-
-  setAllowCalls(on) {
-    this.allowCalls = on;
-    bridge.engine.send({ op: 'calls', allow: on });
-    this.dispatchEvent(new CustomEvent('stats'));
   }
 
   stop() {
@@ -293,7 +281,6 @@ export class ScreenPublisher extends EventTarget {
     this.info = null;
     this.sound = null;
     this.hidden = false;
-    this.allowCalls = false;
     this.changing = false;
     this.kbps = 0;
     this.fps = -1;

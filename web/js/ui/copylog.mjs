@@ -12,13 +12,13 @@ export async function copyText(text, done) {
     await navigator.clipboard.writeText(text);
     toast(done);
   } catch {
-    dialog(h('h2', {}, 'Copie daqui'), h('textarea', { readOnly: true, rows: 10, value: text, style: { width: '100%' } }));
+    dialog(h('h2', {}, 'Copie o texto abaixo'), h('textarea', { readOnly: true, rows: 10, value: text, style: { width: '100%' } }));
   }
 }
 
 export async function copyLog() {
   const extra = await Promise.race([summary().catch(() => []), new Promise((r) => setTimeout(r, 6000, ['Resumo da rede: demorou demais.']))]);
-  await copyText(logText(extra), 'Log copiado. Cole na conversa com quem vai ajudar.');
+  await copyText(logText(extra), 'Log copiado');
 }
 
 export function copyLogButton(kind = '') {

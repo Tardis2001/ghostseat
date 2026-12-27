@@ -1,4 +1,5 @@
 import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, powerMonitor, protocol, screen, session, shell } from 'electron';
+import { totalmem } from 'node:os';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -23,7 +24,7 @@ function serverAddress() {
   if (url.protocol !== 'https:' && url.hostname !== 'localhost') throw new Error('o ponto de encontro precisa de https');
   return url.origin;
 }
-const config = { server: serverAddress(), platform: process.platform, version: app.getVersion() };
+const config = { server: serverAddress(), platform: process.platform, version: app.getVersion(), memMB: Math.round(totalmem() / 1048576) };
 
 app.setName(BRAND.name);
 if (process.env.GHOSTSEAT_PERFIL) app.setPath('userData', resolve(process.env.GHOSTSEAT_PERFIL));
@@ -219,7 +220,7 @@ ipcMain.on('protect', (e, on) => ours(e) && process.platform === 'win32' && win?
 ipcMain.handle('repo', (e) => ours(e) && shell.openExternal(BRAND.repo));
 // --- a janelinha por cima das outras ---
 
-const MINI_MIN = [240, 135];
+const MINI_MIN = [300, 200];
 /** Como a janela estava antes de virar janelinha. */
 let normal = null;
 const whole = (v, min, max) => Math.round(Math.min(max, Math.max(min, Number.isFinite(v) ? v : min)));
@@ -232,7 +233,7 @@ ipcMain.handle('mini', (e, want) => {
   if (!ours(e) || !win) return null;
   if (!want?.on) return miniOff();
   const w = whole(want.w, MINI_MIN[0], 1280);
-  const h = whole(want.h, MINI_MIN[1], 720);
+  const h = whole(want.h, MINI_MIN[1], 900);
   if (!normal) {
     normal = { bounds: win.getNormalBounds(), max: win.isMaximized(), min: win.getMinimumSize() };
     if (win.isFullScreen()) win.setFullScreen(false);
@@ -274,7 +275,7 @@ function miniOff() {
   return { w, h, dx: at.x + at.width - (b.x + b.width), dy: b.y - at.y };
 }
 
-ipcMain.on('mini-size', (e, w, h) => ours(e) && normal && win?.setContentSize(whole(w, MINI_MIN[0], 1280), whole(h, MINI_MIN[1], 720)));
+ipcMain.on('mini-size', (e, w, h) => ours(e) && normal && win?.setContentSize(whole(w, MINI_MIN[0], 1280), whole(h, MINI_MIN[1], 900)));
 
 ipcMain.on('live', (e, on) => ours(e) && (live = on === true));
 ipcMain.on('close', (e) => ours(e) && win?.destroy());

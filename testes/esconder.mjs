@@ -49,7 +49,7 @@ await run(async () => {
   assert.ok(usual > 20, 'a bola não aparece');
   let worst = 0;
   for (let i = 0; i < 5; i++) {
-    await button(bia, 'Esconder participantes').click();
+    await button(bia, 'Ocultar participantes').click();
     await bia.waitForTimeout(700 + i * 130);
     await button(bia, 'Mostrar participantes').click();
     const seen = await lit(bia, 1200);

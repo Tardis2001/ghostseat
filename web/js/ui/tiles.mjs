@@ -4,12 +4,13 @@ import { Watcher } from '../watcher.mjs';
 import { copyLogButton } from './copylog.mjs';
 import { fill, h, store } from './dom.mjs';
 import { icon, setIcon } from './icons.mjs';
+import { audience } from './text.mjs';
 
 const initial = (name) => ([...name][0] ?? '?').toLocaleUpperCase('pt-BR');
 const color = (m) => `var(--pessoa-${m.color})`;
-export const quality = (s) => (s?.h ? `${s.h}p ${s.fps}` : '');
+export const quality = (s) => (s?.h ? `${s.h}p ${s.fps} FPS` : '');
 
-const SPOKEN = { globe: 'pelo navegador', 'wifi-off': 'sem conexão' };
+const SPOKEN = { globe: 'no navegador', 'wifi-off': 'sem conexão' };
 function labelled(name) {
   const el = icon(name, 14);
   if (SPOKEN[name]) {
@@ -22,7 +23,7 @@ function labelled(name) {
 
 const removeButton = (onclick) => h('button.redondo', { type: 'button', onclick }, icon('user-x', 16));
 function nameRemove(button, member) {
-  button.title = `Tirar ${member.name} da sala`;
+  button.title = `Remover ${member.name} da sala`;
   button.setAttribute('aria-label', button.title);
 }
 
@@ -146,7 +147,7 @@ export class MineTile extends Tile {
     this.named(`${this.name} (você)`, 'monitor');
     if (p.status === 'starting') {
       fill(this.marks, null, () => []);
-      fill(this.middle, ['starting', p.picking], () => [h('div.giro'), h('strong', {}, p.picking ? 'Escolha na janela do sistema' : 'Começando…')]);
+      fill(this.middle, ['starting', p.picking], () => [h('div.giro'), h('strong', {}, p.picking ? 'Escolha o que transmitir na janela do sistema' : 'Iniciando…')]);
       return;
     }
     const show = this.wanted && p.previewSafe && !document.hidden && p.status === 'live';
@@ -161,15 +162,15 @@ export class MineTile extends Tile {
     }
     const seen = p.preview?.status === 'live' && !p.hidden;
     this.el.classList.toggle('vivo', seen);
-    setIcon(this.eye, this.wanted ? 'eye' : 'eye-off', this.wanted ? 'Esconder a prévia' : 'Mostrar a prévia', 18);
+    setIcon(this.eye, this.wanted ? 'eye' : 'eye-off', this.wanted ? 'Ocultar prévia' : 'Mostrar prévia', 18);
     this.eye.title = this.eye.getAttribute('aria-label');
     fill(this.marks, [p.previewSafe, quality(p.info)], () => [p.previewSafe && this.eye, h('span.medida', {}, quality(p.info)), h('span.selo', {}, 'Transmitindo')]);
     const n = p.viewers.size;
     fill(this.middle, seen ? null : [p.label, p.source, p.hidden, n, p.previewSafe], () => (seen ? [] : [
       icon('monitor-up', 40),
-      h('strong', {}, p.label || (p.source === 'window' ? 'Uma janela' : 'A tela inteira')),
-      h('span', {}, p.hidden ? 'A janela está minimizada: quem assiste vê uma tela preta.' : n === 1 ? '1 pessoa assistindo' : `${n} pessoas assistindo`),
-      !p.previewSafe && h('span', {}, 'Sem prévia da tela inteira neste sistema, para não virar um espelho dentro do outro.'),
+      h('strong', {}, p.label || (p.source === 'window' ? 'Janela' : 'Tela inteira')),
+      h('span', {}, p.hidden ? 'Janela minimizada. Os espectadores veem uma tela preta.' : audience(n)),
+      !p.previewSafe && h('span', {}, 'A prévia da tela inteira não está disponível neste sistema.'),
     ]));
   }
 
@@ -194,7 +195,11 @@ export class StreamTile extends Tile {
     this.mute = h('button.redondo', { type: 'button', onclick: () => this.setVolume(this.level, !this.muted) });
     this.slider = h('input', { type: 'range', min: 0, max: 100, 'aria-label': 'Volume', oninput: () => this.setVolume(this.slider.value / 100, false) });
     this.volume = h('div.volume', {}, this.slider, this.mute);
-    this.el.append(this.video, this.middle, this.label, this.marks, this.volume);
+    /** A pessoa quer ver esta transmissão? Começa que sim, e vale só para esta e só para quem parou. */
+    this.wanted = true;
+    this.eye = h('button.redondo', { type: 'button', title: 'Parar de assistir', 'aria-label': 'Parar de assistir', onclick: () => this.halt() }, icon('eye', 18));
+    this.still = h('canvas.parada', { width: 480, height: 270, hidden: true });
+    this.el.append(this.video, this.still, this.middle, this.label, this.marks, this.volume);
     this.setVolume(1, false);
     this.open();
   }
@@ -207,8 +212,14 @@ export class StreamTile extends Tile {
     this.member = member;
     this.named(member.name, 'monitor', member.away && 'wifi-off');
     nameRemove(this.remove, member);
-    fill(this.marks, [quality(member.screen), !!owner], () => [h('span.medida', {}, quality(member.screen)), h('span.selo', {}, 'Transmitindo'), owner && this.remove]);
-    this.volume.hidden = !member.screen?.audio;
+    this.owner = owner;
+    this.show();
+  }
+
+  show() {
+    const { member, owner } = this;
+    fill(this.marks, [quality(member.screen), !!owner, this.wanted], () => [this.wanted && this.eye, h('span.medida', {}, quality(member.screen)), h('span.selo', {}, 'Transmitindo'), owner && this.remove]);
+    this.volume.hidden = !member.screen?.audio || !this.wanted;
     this.gone();
   }
 
@@ -226,8 +237,35 @@ export class StreamTile extends Tile {
     this.video.muted = muted;
     this.slider.value = muted ? 0 : Math.round(this.level * 100);
     this.volume.classList.toggle('mudo', muted);
-    setIcon(this.mute, muted ? 'volume-x' : this.level < 0.5 ? 'volume-1' : 'volume-2', muted ? 'Ligar o som' : 'Silenciar', 18);
+    setIcon(this.mute, muted ? 'volume-x' : this.level < 0.5 ? 'volume-1' : 'volume-2', muted ? 'Ativar som' : 'Silenciar', 18);
     this.mute.title = this.mute.getAttribute('aria-label');
+  }
+
+  /** Para de receber vídeo e som desta transmissão. O último quadro fica apagado, com o botão para voltar. */
+  halt() {
+    const { videoWidth: w, videoHeight: hgt } = this.video;
+    if (w) {
+      this.still.height = Math.round((this.still.width * hgt) / w);
+      this.still.getContext('2d').drawImage(this.video, 0, 0, this.still.width, this.still.height);
+    }
+    this.wanted = false;
+    this.close();
+    this.still.hidden = false;
+    this.el.classList.remove('vivo');
+    this.el.classList.add('sem-ver');
+    fill(this.middle, 'parado', () => [h('button.botao.principal.grande', { type: 'button', onclick: () => this.resume() }, icon('eye', 20), 'Assistir transmissão')]);
+    this.show();
+    this.el.dispatchEvent(new CustomEvent('visto'));
+  }
+
+  resume() {
+    this.wanted = true;
+    this.still.hidden = true;
+    this.el.classList.remove('sem-ver');
+    this.last = null;
+    this.open();
+    this.show();
+    this.el.dispatchEvent(new CustomEvent('visto'));
   }
 
   open() {
@@ -252,14 +290,14 @@ export class StreamTile extends Tile {
     if (!w) return;
     this.el.classList.toggle('vivo', w.status === 'live' || w.status === 'lost');
     this.gone();
-    const retry = h('button.botao', { type: 'button', onclick: () => w.start() }, 'Tentar de novo');
+    const retry = h('button.botao', { type: 'button', onclick: () => w.start() }, 'Tentar novamente');
     const content = {
       connecting: () => [h('div.giro'), h('span', { role: 'status' }, 'Conectando…')],
-      lost: () => [h('div.giro'), h('strong', { role: 'status' }, 'A conexão caiu. Voltando…')],
+      lost: () => [h('div.giro'), h('strong', { role: 'status' }, 'Conexão perdida. Reconectando…')],
       slow: () => [h('strong', { role: 'alert' }, w.reason === 'rede'
-        ? `A rede de ${this.member.name} ou a sua não permitiu a conexão direta.`
-        : `${this.member.name} não respondeu.`), h('span', {}, w.reason === 'rede' ? 'Se um de vocês usa VPN, desligue e tente de novo.' : 'Pode estar sem internet.'), h('div.par', {}, retry, copyLogButton())],
-      live: () => (this.blocked ? [h('button.botao.principal', { type: 'button', onclick: () => (this.setVolume(this.level, false), this.render()) }, icon('volume-2', 18), 'Ligar o som')] : []),
+        ? `Não foi possível conectar com ${this.member.name}.`
+        : `${this.member.name} não respondeu.`), h('span', {}, w.reason === 'rede' ? 'Se você ou essa pessoa usa VPN, desative e tente novamente.' : 'Essa pessoa pode estar sem conexão.'), h('div.par', {}, retry, copyLogButton())],
+      live: () => (this.blocked ? [h('button.botao.principal', { type: 'button', onclick: () => (this.setVolume(this.level, false), this.render()) }, icon('volume-2', 18), 'Ativar som')] : []),
       closed: () => [],
     }[w.status];
     fill(this.middle, [w.status, w.reason, this.blocked, this.member.name], content);

@@ -39,6 +39,10 @@ type in struct {
 	Software bool   `json:"software"`
 	// Upload é o limite de envio, em kbps, somando todos. Vale também em "tune".
 	Upload int `json:"upload"`
+	// Bitrate é o teto da taxa de bits, em kbps. Zero: a da qualidade. Reduced: a qualidade pedida já é menor
+	// que a escolhida, por falta de recurso.
+	Bitrate int  `json:"bitrate"`
+	Reduced bool `json:"reduced"`
 	// Cores prende o motor a alguns núcleos do processador.
 	Cores int `json:"cores"`
 	// A escolha na lista do aplicativo (Windows).
@@ -46,8 +50,6 @@ type in struct {
 	Monitor media.Rect         `json:"monitor"`
 	Title   string             `json:"title"`
 	ICE     []webrtc.ICEServer `json:"ice"`
-	// start, source e calls: deixar entrar o som do navegador em chamada
-	Allow bool `json:"allow"`
 	// offer, candidate, drop
 	Peer      string                   `json:"peer"`
 	Call      string                   `json:"call"`
@@ -127,21 +129,10 @@ func (e *engine) handle(m in) error {
 	case "stop":
 		e.halt("")
 		return nil
-	case "calls":
-		e.mu.Lock()
-		screen, ok := e.stream.(media.Screen)
-		e.mu.Unlock()
-		if ok {
-			screen.SetAllowCalls(m.Allow)
-		}
-		return nil
 	case "tune":
 		return e.tune(m)
 	case "source":
 		e.change(m)
-		return nil
-	case "sounds":
-		go e.look()
 		return nil
 	case "float":
 		go func() {
@@ -241,6 +232,7 @@ func (e *engine) tune(m in) error {
 	if err != nil {
 		return err
 	}
+	q = q.WithBitrate(m.Bitrate, m.Reduced)
 	go func() {
 		if err := screen.SetQuality(q); err != nil {
 			e.log.Warn("trocar a qualidade", "err", err)
@@ -266,7 +258,7 @@ func (e *engine) change(m in) {
 	e.mu.Unlock()
 	go func() {
 		err := screen.SetSource(ctx, media.Choice{
-			Kind: media.SourceKind(m.Source), Audio: m.Audio, AllowCalls: m.Allow,
+			Kind: media.SourceKind(m.Source), Audio: m.Audio,
 			Window: m.Window, Monitor: m.Monitor, Title: m.Title,
 		})
 		e.mu.Lock()
@@ -283,17 +275,6 @@ func (e *engine) change(m in) {
 	}()
 }
 
-// look conta o que está tocando agora, para a janela de transmitir.
-func (e *engine) look() {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	s, err := audio.Look(ctx, audio.Rules{Self: os.Getppid()}, e.log)
-	if err != nil {
-		e.log.Info("ver os sons", "err", err)
-	}
-	e.emit(out{Ev: "sounds", Sound: &s})
-}
-
 func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error) {
 	switch m.Source {
 	case "test":
@@ -305,7 +286,7 @@ func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error)
 			return nil, "", err
 		}
 		s, err := media.StartScreen(ctx, media.ScreenOptions{
-			Kind: media.SourceKind(m.Source), Quality: q, Audio: m.Audio, AllowCalls: m.Allow, Self: os.Getppid(), Software: m.Software,
+			Kind: media.SourceKind(m.Source), Quality: q.WithBitrate(m.Bitrate, m.Reduced), Audio: m.Audio, Self: os.Getppid(), Software: m.Software,
 			Window: m.Window, Monitor: m.Monitor, Title: m.Title,
 			Pattern: os.Getenv("GHOSTSEAT_IMAGEM_DE_TESTE"), Tone: os.Getenv("GHOSTSEAT_SOM_DE_TESTE") != "", Log: e.log,
 			OnSound:  func(s audio.Sound) { e.emit(out{Ev: "sound", Sound: &s}) },

@@ -31,7 +31,7 @@ const alive = (pid) => {
 await run(async () => {
   const ana = await openApp('ana', { server: server.url, size: [1280, 800], args: ['--use-fake-device-for-media-stream'] });
   const link = await createRoom(ana, 'Ana');
-  await ana.getByText('Chame os seus amigos').waitFor();
+  await ana.getByText('Convide seus amigos').waitFor();
   await ana.screenshot({ path: join(shots, 'sala-convite.png') });
   // Os textos de baixo nunca ficam atrás de um quadro, e o nome fica no canto dele, em qualquer tamanho.
   const tidy = async (page, when) => {
@@ -64,16 +64,16 @@ await run(async () => {
   await ana.locator('.quadro.minha.vivo').waitFor();
   await tidy(ana, 'sozinha, transmitindo');
   await ana.screenshot({ path: join(shots, 'sala-sozinha-transmitindo.png') });
-  await button(ana, 'Parar de transmitir').click();
+  await button(ana, 'Parar transmissão').click();
   await answer(ana, 'Parar');
   await names(ana, ['Ana (você)']);
   await ana.screenshot({ path: join(shots, 'sala-sozinha.png') });
-  if (await button(ana, 'Ver todos').isVisible()) await button(ana, 'Ver todos').click();
+  if (await button(ana, 'Ver em grade').isVisible()) await button(ana, 'Ver em grade').click();
   await listen(ana);
   const bia = await openBrowser('bia');
   await joinRoom(bia, 'Bia', link);
   await names(ana, ['Ana (você)', 'Bia']);
-  assert.equal(await ana.getByText('Chame os seus amigos').isVisible(), false, 'o convite tem de sumir quando alguém entra');
+  assert.equal(await ana.getByText('Convide seus amigos').isVisible(), false, 'o convite tem de sumir quando alguém entra');
   const code = await ana.locator('.codigo').textContent();
   assert.match(code, /^[B-Z2-9]{3} [B-Z2-9]{3}$/);
   assert.equal(await heard(ana), '392 587', 'alguém entrou: duas notas subindo');
@@ -82,14 +82,14 @@ await run(async () => {
   await tidy(ana, 'duas pessoas, com uma ampliada');
   await ana.waitForTimeout(400);
   await ana.screenshot({ path: join(shots, 'sala-duas.png') });
-  await button(ana, 'Ver todos').click();
+  await button(ana, 'Ver em grade').click();
   const caio = await openApp('caio', { server: server.url, size: [1280, 800] });
   await caio.getByLabel('Seu nome').fill('Caio');
-  await button(caio, 'Entrar numa sala').click();
+  await button(caio, 'Entrar em uma sala').click();
   // Ouviu errado, e depois certo.
   await caio.keyboard.type('aaa 111');
   await caio.keyboard.press('Enter');
-  await caio.getByText('Nenhuma sala com esse código').waitFor();
+  await caio.getByText('Sala não encontrada').waitFor();
   await caio.keyboard.press('ControlOrMeta+A');
   await caio.keyboard.type(code.toLowerCase());
   await caio.keyboard.press('Enter');
@@ -120,7 +120,7 @@ await run(async () => {
   await bia.mouse.move(300, 700);
   await bia.waitForTimeout(300);
   await bia.screenshot({ path: join(shots, 'sala-navegador.png') });
-  assert.equal(await ana.getByText('Chame os seus amigos').isVisible(), false);
+  assert.equal(await ana.getByText('Convide seus amigos').isVisible(), false);
   step('entrar pelo código ditado, e cada pessoa num lugar só, com a câmera ao lado da transmissão dela');
 
   const seen = (page, sel) => page.locator(sel).first().evaluate((e) => Number(getComputedStyle(e).opacity));
@@ -137,20 +137,51 @@ await run(async () => {
   assert.doesNotMatch(await big.getAttribute('class'), /foco/);
   step('a mãozinha aparece no quadro ampliado, o clique diminui, e os próprios quadros ficam apagados');
 
-  // Trocar a fonte: pelo mouse e pelo teclado, com o vídeo sem parar.
+  // Parar de assistir uma, sem mexer na outra: ela deixa mesmo de chegar, e volta inteira.
+  const [hers, his] = ['Ana', 'Caio'].map((n) => bia.locator(`.quadro.tela[aria-label="Transmissão de ${n}"]`));
+  const viewers = () => ana.evaluate(() => /(\d+) espectador/.exec(document.querySelector('.barra').textContent)[1]);
+  assert.equal(await viewers(), '2');
+  await hers.hover();
+  await hers.getByRole('button', { name: 'Parar de assistir' }).click();
+  const resume = hers.getByRole('button', { name: 'Assistir transmissão' });
+  await resume.waitFor();
+  await ana.waitForFunction(() => /1 espectador/.test(document.querySelector('.barra').textContent), null, { timeout: 5000 });
+  const mid = await hers.evaluate((q) => { const b = q.querySelector('.meio button').getBoundingClientRect(); const r = q.getBoundingClientRect(); return { dx: Math.abs(b.x + b.width / 2 - r.x - r.width / 2), dy: Math.abs(b.y + b.height / 2 - r.y - r.height / 2), h: b.height, still: Number(getComputedStyle(q.querySelector('.parada')).opacity), stream: q.querySelector('video').srcObject }; });
+  assert.ok(mid.dx < 3 && mid.dy < 12 && mid.h >= 44 && mid.still > 0 && mid.still < 0.4 && !mid.stream, JSON.stringify(mid));
+  assert.equal(await hers.locator('.volume').isVisible(), false);
+  const other = await his.locator('video').evaluate((v) => v.currentTime);
+  await bia.waitForTimeout(700);
+  await bia.screenshot({ path: join(shots, 'sala-sem-assistir.png') });
+  assert.ok((await his.locator('video').evaluate((v) => v.currentTime)) > other + 0.4, 'a outra transmissão parou');
+  await resume.click();
+  await playing(bia, 2);
+  assert.equal(await viewers(), '2');
+  assert.equal(await resume.count(), 0);
+  step('parar de assistir uma transmissão e voltar, sem mexer na outra');
+
+  // Trocar a fonte: um botão só para isso, ao lado do de parar. Nada abre com o mouse só por cima.
   const video = '.quadro.tela[aria-label="Transmissão de Ana"] video';
   const state = () => bia.evaluate((s) => { const v = document.querySelector(s); return { t: v.currentTime, w: v.videoWidth, h: v.videoHeight }; }, video);
   assert.equal((await state()).w / (await state()).h > 1.7, true);
-  await button(ana, 'Parar de transmitir').hover();
-  const item = ana.getByRole('menuitem', { name: 'Trocar o que está transmitindo' });
-  await item.waitFor();
-  assert.match(await button(ana, 'Parar de transmitir').getAttribute('class'), /ligado/);
-  assert.equal(await ana.getByRole('menuitem', { name: 'Parar de transmitir' }).isVisible(), true);
-  await ana.screenshot({ path: join(shots, 'sala-menu.png') });
-  await item.click();
+  const before0 = await ana.evaluate(() => document.querySelectorAll('.barra *').length);
+  await button(ana, 'Parar transmissão').hover();
+  await ana.waitForTimeout(700);
+  assert.equal(await ana.evaluate(() => document.querySelectorAll('.barra *').length), before0, 'abriu algo sem clique');
+  assert.equal(await ana.locator('dialog[open], [role=menu]').count(), 0);
+  assert.match(await button(ana, 'Parar transmissão').getAttribute('class'), /ligado/);
+  const trade = button(ana, 'Trocar janela ou tela');
+  await trade.click();
   await ana.getByRole('dialog').getByText('Janela', { exact: true }).click();
   // No Windows a lista é do aplicativo: escolhe a primeira.
   if (process.platform === 'win32') await ana.locator('.fonte').first().click({ timeout: 10_000 });
+  // O aviso sobre o som fica num ícone, ao lado do nome, e abre com o mouse ou com o teclado.
+  const about = ana.getByRole('dialog').getByRole('tooltip', { includeHidden: true });
+  assert.equal(await about.evaluate((e) => getComputedStyle(e).visibility), 'hidden');
+  await ana.getByRole('dialog').getByRole('button', { name: 'Sobre o som' }).focus();
+  await ana.waitForTimeout(250);
+  assert.equal(await about.evaluate((e) => getComputedStyle(e).visibility), 'visible');
+  await ana.screenshot({ path: join(shots, 'sala-transmitir.png') });
+  assert.equal(await ana.getByRole('dialog').getByLabel('Transmitir o som').isChecked(), true);
   const before = await state();
   const t0 = Date.now();
   await ana.getByRole('dialog').getByRole('button', { name: 'Trocar' }).click();
@@ -160,30 +191,26 @@ await run(async () => {
   const lost = Date.now() - t0 - (after.t - before.t) * 1000;
   assert.ok(lost < 900, `o vídeo parou ${Math.round(lost)} ms na troca`);
   assert.equal(await ana.locator('dialog[open]').count(), 0);
-  await button(ana, 'Opções da transmissão').focus();
-  await ana.keyboard.press('Enter');
-  await item.waitFor();
-  assert.equal(await item.evaluate((e) => e === document.activeElement), true);
-  await ana.keyboard.press('Escape');
-  await item.waitFor({ state: 'hidden' });
-  step(`trocar a fonte pelo menu, sem derrubar quem assiste (parada de ${Math.max(0, Math.round(lost))} ms)`);
+  assert.equal(await trade.isEnabled(), true);
+  step(`trocar a fonte por um botão próprio, sem derrubar quem assiste (parada de ${Math.max(0, Math.round(lost))} ms)`);
 
   // Trocar de câmera não derruba a imagem de ninguém.
-  await button(ana, 'Escolher a câmera').click();
-  await ana.getByRole('dialog').getByRole('button', { name: 'Usar esta' }).click();
+  await button(ana, 'Opções de câmera').click();
+  await ana.getByRole('dialog').getByRole('button', { name: 'Aplicar' }).click();
   await bia.waitForTimeout(800);
   assert.equal(await bia.locator('.quadro.pessoa.vivo').count(), 1);
 
   await heard(ana);
-  await button(caio, 'Parar de transmitir').click();
+  await button(caio, 'Parar transmissão').click();
   await answer(caio, 'Parar');
   await names(ana, ['Sua transmissão', 'Ana (você)', 'Bia', 'Caio']);
-  await button(caio, 'Sair').click();
+  assert.equal(await button(caio, 'Trocar janela ou tela').isVisible(), false, 'só aparece transmitindo');
+  await button(caio, 'Sair da sala').click();
   await answer(caio, 'Sair');
   await names(ana, ['Sua transmissão', 'Ana (você)', 'Bia']);
   assert.equal(await heard(ana), '740 494 523 349');
   await button(ana, 'Configurações').click();
-  await ana.getByRole('dialog').getByLabel('Sons da sala').uncheck();
+  await ana.getByRole('dialog').getByLabel('Efeitos sonoros').uncheck();
   await ana.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
   await button(ana, 'Desligar câmera').click();
   await names(ana, ['Sua transmissão', 'Bia']);

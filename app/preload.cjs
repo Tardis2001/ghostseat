@@ -7,12 +7,14 @@ const listen = (channel, fn) => {
   return () => ipcRenderer.off(channel, on);
 };
 
-const { server, platform, version } = ipcRenderer.sendSync('config');
+const { server, platform, version, memMB } = ipcRenderer.sendSync('config');
 
 contextBridge.exposeInMainWorld('ghostseat', {
   server,
   platform,
   version,
+  /** A memória deste computador. */
+  memMB,
   /** No Linux a lista de janelas é do sistema. No Windows é nossa. */
   ownPicker: platform === 'win32',
   sources: () => ipcRenderer.invoke('sources'),

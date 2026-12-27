@@ -70,17 +70,6 @@ func StartCapture(rules Rules, log *slog.Logger, onChange func(Sound)) (*Capture
 // PCM é de onde sai o som.
 func (c *Capture) PCM() *os.File { return c.pcm }
 
-// SetAllowCalls muda a escolha da pessoa sobre o navegador em chamada.
-func (c *Capture) SetAllowCalls(on bool) {
-	c.mu.Lock()
-	c.rules.AllowCalls = on
-	c.mu.Unlock()
-	select {
-	case c.poke <- struct{}{}:
-	default:
-	}
-}
-
 // Stop encerra a captura.
 func (c *Capture) Stop() {
 	c.cancel()
@@ -124,8 +113,7 @@ func (c *Capture) look() (map[int]string, Sound, error) {
 		return nil, Sound{}, err
 	}
 	// Sem microfone nenhum no computador, a lista de quem grava é vazia, não um erro.
-	recording, _ := sessions(dataFlowCapture)
-	wanted, sound := decide(c.currentRules(procs), nodes(procs, playing, classPlayback), nodes(procs, recording, classRecord))
+	wanted, sound := decide(c.currentRules(procs), nodes(procs, playing, classPlayback))
 	return wanted, sound, nil
 }
 
@@ -162,11 +150,11 @@ func nodes(ps *Snapshot, list []session, class string) []Node {
 
 // decide escolhe os processos a capturar. Como a captura de um processo já traz os filhos, um filho de
 // outro escolhido não entra de novo: o som dele sairia dobrado.
-func decide(r Rules, playing, recording []Node) (map[int]string, Sound) {
+func decide(r Rules, playing []Node) (map[int]string, Sound) {
 	s := Sound{OK: true, In: []App{}, Out: []App{}}
 	var allowed []Node
 	for _, n := range playing {
-		reason := r.JudgeTree(n, recording)
+		reason := r.JudgeTree(n)
 		if reason == Allowed {
 			allowed = append(allowed, n)
 		}

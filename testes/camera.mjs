@@ -8,7 +8,7 @@ const server = await new Server(7814).start();
 const seen = (page, name) => page.waitForFunction((n) => [...document.querySelectorAll('.quadro.pessoa.vivo')].some((q) => q.getAttribute('aria-label').startsWith(n) && q.querySelector('video').videoWidth > 0 && q.querySelector('video').currentTime > 0.3), name, { timeout: 20_000 });
 const cameras = (page) => page.locator('.quadro.pessoa.vivo').count();
 async function turnOn(page) {
-  await button(page, 'Ligar câmera').click();
+  await page.locator('.barra').getByRole('button', { name: 'Ligar câmera' }).click();
   const box = page.getByRole('dialog');
   await box.locator('video').evaluate((v) => new Promise((r) => (v.videoWidth ? r() : v.addEventListener('playing', r))));
   return box;
@@ -39,7 +39,7 @@ await run(async () => {
     await bia.waitForTimeout(350); // A animação de abrir.
     return { height: (await d.boundingBox()).height, camera: await d.getByLabel('Câmera', { exact: true }).evaluate((s) => [s.offsetWidth > 100, s.disabled, s.selectedOptions[0]?.textContent]), quality: await d.getByLabel('Qualidade').isVisible() };
   };
-  await button(bia, 'Ligar câmera').click();
+  await bia.locator('.barra').getByRole('button', { name: 'Ligar câmera' }).click();
   const early = await fields();
   assert.deepEqual([early.camera, early.quality], [[true, true, 'Carregando…'], true]);
   await bia.waitForTimeout(1200);
@@ -50,7 +50,7 @@ await run(async () => {
   await bia.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
   for (const [reason, text] of [['NotFoundError', 'Nenhuma câmera'], ['NotAllowedError', 'Câmera bloqueada']]) {
     await bia.evaluate((r) => (window.semCamera = r), reason);
-    await button(bia, 'Ligar câmera').click();
+    await bia.locator('.barra').getByRole('button', { name: 'Ligar câmera' }).click();
     await bia.waitForTimeout(1200);
     const none = await fields();
     assert.deepEqual([none.camera, none.quality, none.height], [[true, true, text], true, early.height]);

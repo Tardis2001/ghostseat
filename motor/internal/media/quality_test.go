@@ -92,3 +92,19 @@ func TestPoliticaDaCaptura(t *testing.T) {
 		t.Error("não limitou os recomeços")
 	}
 }
+
+func TestTaxaDeBitsEscolhida(t *testing.T) {
+	q := Qualities["1080p60"]
+	for _, c := range []struct {
+		kbps     int
+		ceiling  bool
+		want, lo int
+	}{{0, false, 8000, 2000}, {12000, false, 12000, 2000}, {3000, false, 3000, 1500}, {100, false, 1000, 500}, {90000, false, 20000, 2000}, {12000, true, 8000, 2000}, {3000, true, 3000, 1500}} {
+		if got := q.WithBitrate(c.kbps, c.ceiling); got.Kbps != c.want || got.MinKbps != c.lo || got.Height != 1080 {
+			t.Errorf("%d kbps, teto %v: %+v", c.kbps, c.ceiling, got)
+		}
+	}
+	if low := lowOf(q.WithBitrate(1000, false)); low.Kbps != 1000 {
+		t.Errorf("a versão leve passou da escolha: %d", low.Kbps)
+	}
+}

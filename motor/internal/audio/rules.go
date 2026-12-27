@@ -19,8 +19,6 @@ const (
 	Own Reason = "ghostseat"
 	// Replay: um programa que toca de novo o que ouve, com as vozes junto.
 	Replay Reason = "repete"
-	// Call: um navegador com o microfone em uso, que pode estar numa chamada do Discord.
-	Call Reason = "navegador-em-chamada"
 	// Unknown: não deu para saber de que programa é. Na dúvida, fica de fora.
 	Unknown Reason = "desconhecido"
 	// Other: não é do programa da janela transmitida.
@@ -34,9 +32,6 @@ type Rules struct {
 	Self int
 	// Window é o processo da janela transmitida. Zero: a tela inteira, com o som de todos.
 	Window int
-	// AllowCalls deixa entrar o navegador que está usando o microfone. A pessoa escolhe isso
-	// sabendo que a chamada pode ir junto.
-	AllowCalls bool
 }
 
 // voiceNames são o Discord e os clientes dele, como nome de arquivo, de processo ou de Flatpak.
@@ -60,9 +55,6 @@ var ownNames = []string{"ghostseat", "ghostseat-motor"}
 
 // runtimes rodam programas de outros: o nome que importa está nos argumentos.
 var runtimes = regexp.MustCompile(`(?i)^(?:electron[0-9]*|node|python[0-9.]*|bwrap|sh|bash|chrome|chromium|java)$`)
-
-// browsers são os navegadores. O Discord pode estar numa aba, e aba não tem processo de som próprio.
-var browsers = regexp.MustCompile(`(?i)^(?:firefox|librewolf|floorp|waterfox|zen|zen-bin|zen-browser|mullvad-?browser|icecat|chrome|google-chrome|chromium|chromium-browser|brave|brave-browser|msedge|microsoft-edge|opera|vivaldi|vivaldi-bin|thorium|helium|yandex_browser|epiphany|falkon|konqueror|browser|webkitwebprocess)(?:[-_](?:stable|beta|dev|unstable|nightly|bin|esr))?$`)
 
 // IsVoiceApp diz se o processo é o Discord, ou um cliente dele.
 func IsVoiceApp(p Proc) bool { return isVoice(p) }
@@ -92,8 +84,6 @@ func named(list []string, names ...string) bool {
 	})
 }
 
-func isBrowser(p Proc) bool { return browsers.MatchString(p.Exe) || browsers.MatchString(p.Comm) }
-
 // owners são os processos que podem ser donos de um som. O número que o programa informa só vale se
 // o processo tiver mesmo aquele nome: dentro de um Flatpak a contagem é outra, e o número apontaria
 // para um programa qualquer. Nesse caso, a busca é pelo nome.
@@ -122,8 +112,8 @@ func sameName(binary string, p Proc) bool {
 
 // JudgeTree diz se o som de um processo pode entrar quando a captura traz os filhos dele junto, como
 // no Windows. Um filho proibido em qualquer nível deixa a árvore inteira de fora.
-func (r Rules) JudgeTree(n Node, recording []Node) Reason {
-	if reason := r.Judge(n, recording); reason != Allowed {
+func (r Rules) JudgeTree(n Node) Reason {
+	if reason := r.Judge(n); reason != Allowed {
 		return reason
 	}
 	found := Allowed
@@ -141,7 +131,7 @@ func (r Rules) JudgeTree(n Node, recording []Node) Reason {
 }
 
 // Judge diz se um som pode entrar. Qualquer dúvida deixa o som de fora.
-func (r Rules) Judge(n Node, recording []Node) Reason {
+func (r Rules) Judge(n Node) Reason {
 	// Pelo que o próprio som diz de si, antes de olhar os processos.
 	if n.AppName == voiceStream || n.Name == voiceStream || voiceNames.MatchString(n.Binary) ||
 		voiceNames.MatchString(n.AppName) || voiceNames.MatchString(n.Name) || voiceNames.MatchString(n.SandboxID) {
@@ -159,7 +149,6 @@ func (r Rules) Judge(n Node, recording []Node) Reason {
 	}
 	// Se houver mais de um dono possível, basta um proibido para o som ficar de fora.
 	inWindow := !r.shell()
-	browser := false
 	for _, o := range owners {
 		for _, p := range lineage(r.Procs, o.PID) {
 			switch {
@@ -176,13 +165,9 @@ func (r Rules) Judge(n Node, recording []Node) Reason {
 			return Replay
 		}
 		inWindow = inWindow && descends(r.Procs, o.PID, r.Window)
-		browser = browser || isBrowser(o)
 	}
 	if r.Window > 0 && !inWindow {
 		return Other
-	}
-	if browser && !r.AllowCalls && r.inCall(owners, recording) {
-		return Call
 	}
 	return Allowed
 }
@@ -195,21 +180,4 @@ func (r Rules) shell() bool {
 	}
 	p, ok := r.Procs.Get(r.Window)
 	return ok && named([]string{"explorer", "plasmashell", "gnome-shell", "systemd", "svchost", "sihost"}, p.Exe)
-}
-
-// inCall diz se o navegador dono do som está com o microfone em uso.
-func (r Rules) inCall(owners []Proc, recording []Node) bool {
-	for _, rec := range recording {
-		if !rec.Running {
-			continue
-		}
-		for _, a := range r.owners(rec) {
-			for _, b := range owners {
-				if a.PID == b.PID || a.Exe == b.Exe || descends(r.Procs, a.PID, b.PID) || descends(r.Procs, b.PID, a.PID) {
-					return true
-				}
-			}
-		}
-	}
-	return false
 }

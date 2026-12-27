@@ -1,11 +1,11 @@
-// A janelinha: o aplicativo inteiro encolhe e fica por cima das outras janelas, no canto superior direito do
+// A janelinha: o aplicativo inteiro encolhe, com a sala toda dentro, e fica por cima das outras janelas, no canto superior direito do
 // Discord. É a mesma janela de sempre, então continua de fora da própria transmissão, como já era.
 import { store, toast } from './dom.mjs';
 
 const bridge = globalThis.ghostseat;
 /** Longe do canto o bastante para não tampar os botões de cima do Discord. */
-const START = { w: 400, h: 225, dx: 14, dy: 58 };
-const SAVED = 'janelinha';
+const START = { w: 440, h: 300, dx: 14, dy: 58 };
+const SAVED = 'janelinha-sala';
 
 /** `float` pede ao motor; `onChange(ligada)` arruma a sala. */
 export class Mini {
@@ -45,7 +45,7 @@ export class Mini {
     if (!r.done) {
       await bridge.mini({ on: true, place: true, ...at, anchor: r.anchor });
       // Fora do KDE, o Wayland não deixa um programa se pôr por cima.
-      if (bridge.platform === 'linux') toast('Para a janelinha ficar por cima, clique com o botão direito na barra dela e marque “Sempre por cima”.');
+      if (bridge.platform === 'linux') toast('Para manter a janela na frente, clique com o botão direito na barra de título e ative a opção de sempre no topo.');
     }
   }
 
@@ -62,17 +62,16 @@ export class Mini {
     this.#onChange(false);
   }
 
-  /** Arrastar o canto muda o tamanho, sempre em 16:9. O canto de cima não sai do lugar. */
+  /** Arrastar o canto de baixo muda o tamanho. O de cima não sai do lugar. */
   grip(el) {
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
-      const extra = innerWidth - e.clientX;
+      const [w, h] = [innerWidth - e.clientX, innerHeight - e.clientY];
       let next = 0;
       const move = (m) => {
-        const w = Math.round(m.clientX + extra);
         cancelAnimationFrame(next);
-        next = requestAnimationFrame(() => bridge.miniSize(w, Math.round((w * 9) / 16)));
+        next = requestAnimationFrame(() => bridge.miniSize(Math.round(m.clientX + w), Math.round(m.clientY + h)));
       };
       el.addEventListener('pointermove', move);
       el.addEventListener('lostpointercapture', () => el.removeEventListener('pointermove', move), { once: true });

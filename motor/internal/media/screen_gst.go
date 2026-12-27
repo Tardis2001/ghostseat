@@ -181,7 +181,7 @@ func (s *gstScreen) SetSource(ctx context.Context, c Choice) error {
 	s.mu.Lock()
 	o := s.opts
 	s.mu.Unlock()
-	o.Kind, o.Audio, o.AllowCalls = c.Kind, c.Audio, c.AllowCalls
+	o.Kind, o.Audio = c.Kind, c.Audio
 	o.Window, o.Monitor, o.Title = c.Window, c.Monitor, c.Title
 	from, err := pick(ctx, o)
 	if err != nil {
@@ -262,7 +262,7 @@ func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 		layer := q
 		if !a.enc.Hardware() {
 			// Pelo processador, 720p30 é o que cabe junto de um jogo.
-			layer = layer.Limit(Qualities["720p30"])
+			layer = layer.Limit(Qualities["720p30"].WithBitrate(layer.Kbps, true))
 		}
 		if hz := int(from.refresh() + 0.5); hz > 0 && layer.FPS > hz {
 			layer.FPS = hz
@@ -654,7 +654,6 @@ func (s *gstScreen) startSound() {
 		tell(audio.Sound{})
 		return
 	}
-	rules.AllowCalls = o.AllowCalls
 	capture, err := audio.StartCapture(rules, s.log, tell)
 	if err != nil {
 		s.log.Warn("som: não começou; transmitindo sem som", "err", err)
@@ -741,17 +740,6 @@ func (s *gstScreen) Captured() uint64           { return s.frames.Load() }
 func (s *gstScreen) Err() <-chan error          { return s.errs }
 
 func (s *gstScreen) Audio() <-chan EncodedFrame { return s.audio }
-
-func (s *gstScreen) SetAllowCalls(on bool) {
-	s.mu.Lock()
-	s.opts.AllowCalls = on
-	s.mu.Unlock()
-	s.soundMu.Lock()
-	defer s.soundMu.Unlock()
-	if s.capture != nil {
-		s.capture.SetAllowCalls(on)
-	}
-}
 
 func (s *gstScreen) Layer(t Tier) Layer {
 	s.mu.Lock()

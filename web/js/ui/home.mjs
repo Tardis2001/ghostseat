@@ -34,7 +34,7 @@ function busy(button, error, label, run) {
 }
 
 export function homeView(api, { message = '' } = {}) {
-  const name = field('Seu nome', { value: store.get('nome') ?? '', maxLength: 24, autocomplete: 'nickname', placeholder: 'Como seus amigos chamam você' });
+  const name = field('Seu nome', { value: store.get('nome') ?? '', maxLength: 24, autocomplete: 'nickname', placeholder: 'Como você aparece na sala' });
   const error = h('p.erro', { role: 'alert' }, message);
   const named = (fn) => () => {
     const v = name.input.value.trim();
@@ -43,9 +43,10 @@ export function homeView(api, { message = '' } = {}) {
     throw { code: 'falta_nome' };
   };
 
-  const link = field('Código ou link da sala', { placeholder: 'K7M 2QX, ou cole o link', autocomplete: 'off', spellcheck: false });
+  const link = field('Código ou link da sala', { placeholder: 'Ex.: K7M 2QX', autocomplete: 'off', spellcheck: false });
   link.el.hidden = api.isApp;
-  const enter = h('button.botao.grande', { type: 'button' }, 'Entrar numa sala');
+  link.el.classList.toggle('abre', api.isApp);
+  const enter = h('button.botao.grande', { type: 'button' }, 'Entrar em uma sala');
   enter.classList.toggle('principal', !api.isApp);
   enter.onclick = busy(enter, error, 'Entrando…', named((v) => {
     if (link.el.hidden) {
@@ -67,6 +68,7 @@ export function homeView(api, { message = '' } = {}) {
   });
 
   const password = field('Senha da sala (opcional)', { maxLength: 64, autocomplete: 'off' });
+  password.el.classList.add('abre');
   password.el.hidden = true;
   const create = h('button.botao.principal.grande', { type: 'button' }, 'Criar sala');
   create.onclick = busy(create, error, 'Criando…', named((v) => api.create(v, password.input.value)));
@@ -74,7 +76,7 @@ export function homeView(api, { message = '' } = {}) {
     password.el.hidden = false;
     withPassword.hidden = true;
     password.input.focus();
-  } }, 'Criar com senha');
+  } }, 'Adicionar senha');
 
   const el = h('main.inicio', {},
     api.isApp && h('button.redondo.canto', { type: 'button', 'aria-label': 'Configurações', title: 'Configurações', onclick: () => {
@@ -85,13 +87,13 @@ export function homeView(api, { message = '' } = {}) {
     } }, icon('settings', 20)),
     h('div.cartao', {},
       brand(),
-      h('p.sub', {}, api.isApp ? 'Transmita a sua tela direto para os seus amigos.' : 'Assista à tela dos seus amigos, sem instalar nada.'),
+      h('p.sub', {}, api.isApp ? 'Transmita sua tela para seus amigos.' : 'Assista às transmissões dos seus amigos pelo navegador.'),
       name.el,
       api.isApp && [password.el, create, withPassword],
       link.el,
       enter,
       error,
-      !api.isApp && h('p.sub', {}, 'Para criar uma sala ou transmitir, ', h('a', { href: downloadLink() ?? DOWNLOADS.windows }, 'baixe o aplicativo'), '.'),
+      !api.isApp && h('p.sub', {}, 'Para criar salas e transmitir, ', h('a', { href: downloadLink() ?? DOWNLOADS.windows }, 'baixe o aplicativo'), '.'),
     ));
   queueMicrotask(() => (name.input.value ? null : name.input.focus()));
   return { el };
@@ -101,12 +103,13 @@ export function homeView(api, { message = '' } = {}) {
 export function joinView(api, target) {
   const name = field('Seu nome', { value: store.get('nome') ?? '', maxLength: 24, autocomplete: 'nickname', required: true });
   const password = field('Senha da sala', { type: 'password', maxLength: 64, autocomplete: 'off' });
+  password.el.classList.add('abre');
   password.el.hidden = true;
   const error = h('p.erro', { role: 'alert' });
   const enter = h('button.botao.principal.grande', { type: 'submit' }, 'Entrar');
   const form = h('form.cartao', {},
     brand(),
-    h('p.sub', {}, 'Você foi convidado para assistir.'),
+    h('p.sub', {}, 'Você recebeu um convite para esta sala.'),
     name.el, password.el, enter, error);
   form.onsubmit = busy(enter, error, 'Entrando…', async () => {
     const v = name.input.value.trim();
@@ -122,12 +125,21 @@ export function joinView(api, target) {
       throw e;
     }
   });
+  // O cartão só aparece quando já se sabe se há senha: nenhum campo chega depois. Com o servidor lento, ele
+  // aparece assim mesmo, e a senha é pedida ao entrar.
+  const waiting = h('div.giro', { role: 'status', 'aria-label': 'Carregando' });
+  const el = h('main.inicio', {}, waiting);
+  const ready = () => {
+    if (!waiting.isConnected) return;
+    waiting.replaceWith(form);
+    (name.input.value ? enter : name.input).focus();
+  };
   look(target.base, target.room).then((r) => {
     if (!r.exists) error.textContent = errorText('sala_nao_existe');
-    password.el.hidden = !r.password;
-  }, () => {});
-  queueMicrotask(() => (name.input.value ? enter : name.input).focus());
-  return { el: h('main.inicio', {}, form) };
+    if (waiting.isConnected) password.el.hidden = !r.password;
+  }, () => {}).then(ready);
+  setTimeout(ready, 2500);
+  return { el };
 }
 
 /** O instalador certo para este computador, ou null no celular. */

@@ -23,8 +23,6 @@ type ScreenOptions struct {
 	Kind    SourceKind
 	Quality Layer
 	Audio   bool
-	// AllowCalls já começa com o som do navegador em chamada. A pessoa marcou isso ao transmitir.
-	AllowCalls bool
 	// Self é o processo do aplicativo: o som dele nunca entra.
 	Self int
 	// Software força o codificador do processador.
@@ -47,12 +45,11 @@ type ScreenOptions struct {
 
 // Choice é uma escolha nova no meio da transmissão.
 type Choice struct {
-	Kind       SourceKind
-	Audio      bool
-	AllowCalls bool
-	Window     uint64
-	Monitor    Rect
-	Title      string
+	Kind    SourceKind
+	Audio   bool
+	Window  uint64
+	Monitor Rect
+	Title   string
 }
 
 // Screen é uma captura de tela ou janela.
@@ -60,8 +57,6 @@ type Screen interface {
 	Stream
 	// Label é o nome do que está sendo transmitido.
 	Label() string
-	// SetAllowCalls deixa ou não entrar o som do navegador que está em chamada.
-	SetAllowCalls(bool)
 	// SetQuality muda a qualidade no meio da transmissão, sem reconectar ninguém.
 	SetQuality(Layer) error
 	// SetSource troca a tela ou janela sem reconectar ninguém. A atual segue no ar enquanto a pessoa

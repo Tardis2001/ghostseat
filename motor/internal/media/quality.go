@@ -42,6 +42,27 @@ func FindQuality(name string) (Layer, error) {
 	return l, nil
 }
 
+// Os limites da taxa de bits escolhida à mão, em kbps.
+const (
+	minBitrate = 1000
+	maxBitrate = 20000
+)
+
+// WithBitrate troca a taxa de bits da qualidade pela que a pessoa escolheu. Zero: fica a da qualidade.
+// ceiling diz que a imagem já está reduzida por falta de recurso: a escolha só vale se for menor. Nos dois
+// casos ela é um teto, e o controle de banda ainda pode baixar.
+func (l Layer) WithBitrate(kbps int, ceiling bool) Layer {
+	if kbps <= 0 {
+		return l
+	}
+	kbps = min(max(kbps, minBitrate), maxBitrate)
+	if ceiling {
+		kbps = min(kbps, l.Kbps)
+	}
+	l.Kbps, l.MinKbps = kbps, min(l.MinKbps, kbps/2)
+	return l
+}
+
 // Limit devolve a menor das duas qualidades.
 func (l Layer) Limit(other Layer) Layer {
 	if l.Height > other.Height || l.FPS > other.FPS {

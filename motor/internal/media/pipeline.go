@@ -95,6 +95,7 @@ func (t Tier) sink() string    { return [...]string{"video0", "video1"}[t] }
 func lowOf(l Layer) Layer {
 	q := Qualities["480p30"]
 	q.FPS = min(q.FPS, l.FPS)
+	q.Kbps = min(q.Kbps, l.Kbps)
 	return q.Fit(l.Width, l.Height)
 }
 

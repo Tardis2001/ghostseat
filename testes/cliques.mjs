@@ -1,7 +1,7 @@
 // Cliques de gente de verdade: em qualquer ponto do botão, segurando um pouco, e muitas vezes
 // seguidas. Uso: node testes/cliques.mjs
 import assert from 'node:assert/strict';
-import { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, step } from './apoio.mjs';
+import { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, step, wholeButtons } from './apoio.mjs';
 
 const server = await new Server(7813).start();
 
@@ -31,13 +31,13 @@ await run(async () => {
   await ana.locator('.quadro.minha.vivo').waitFor();
 
   // O botão da prévia nunca amplia o quadro de trás, e cada clique vale um.
-  const eye = ana.getByRole('button', { name: /a prévia$/ });
+  const eye = ana.getByRole('button', { name: / prévia$/ });
   let shown = true;
   for (const hold of [0, 250]) {
     await everywhere(ana, eye, hold, async (where) => {
       shown = !shown;
       assert.equal(await focused(ana), null, `clicar na prévia em ${where} ampliou o quadro`);
-      assert.equal(await eye.getAttribute('aria-label'), shown ? 'Esconder a prévia' : 'Mostrar a prévia', `o clique em ${where} não valeu`);
+      assert.equal(await eye.getAttribute('aria-label'), shown ? 'Ocultar prévia' : 'Mostrar prévia', `o clique em ${where} não valeu`);
     });
   }
   step('o botão da prévia responde em qualquer ponto e não aciona o quadro');
@@ -69,7 +69,7 @@ await run(async () => {
   step('os botões não são refeitos enquanto a transmissão corre');
 
   const before = await focused(bia);
-  const mute = bia.getByRole('button', { name: /^(Silenciar|Ligar o som)$/ });
+  const mute = bia.getByRole('button', { name: /^(Silenciar|Ativar som)$/ });
   let muted = false;
   await bia.mouse.move(600, 300);
   await everywhere(bia, mute, 60, async (where) => {
@@ -87,7 +87,7 @@ await run(async () => {
     await ana.waitForTimeout(330);
   }
   assert.match(await focused(ana), /Bia/, 'nove cliques deveriam terminar com o quadro ampliado');
-  const back = button(ana, 'Ver todos');
+  const back = button(ana, 'Ver em grade');
   await back.click();
   assert.equal(await focused(ana), null);
   const box = await person.boundingBox();
@@ -98,7 +98,7 @@ await run(async () => {
   step('cliques seguidos e clique duplo terminam no estado certo');
 
   // Abrir duas janelas de confirmação uma sobre a outra seria um botão que "não responde".
-  const exit = await button(ana, 'Sair').boundingBox();
+  const exit = await button(ana, 'Sair da sala').boundingBox();
   for (let i = 0; i < 4; i++) await ana.mouse.click(exit.x + 10, exit.y + 10, { delay: 10 });
   assert.ok((await ana.locator('dialog[open]').count()) <= 1);
   await ana.keyboard.press('Escape');
@@ -124,5 +124,10 @@ await run(async () => {
     });
     assert.deepEqual(covered, [], `${who}: controles cobertos`);
   }
-  step('nenhum controle fica coberto por outra coisa');
+  assert.deepEqual(await wholeButtons(ana), [], 'um botão faz duas coisas');
+  await ana.locator('.quadro.minha').click({ position: { x: 200, y: 200 } });
+  await ana.waitForTimeout(400);
+  assert.deepEqual(await wholeButtons(ana), [], 'um botão faz duas coisas, com um quadro ampliado');
+  assert.deepEqual(await wholeButtons(bia), [], 'um botão faz duas coisas, na página');
+  step('nenhum controle fica coberto por outra coisa, e cada botão é um só na área inteira');
 }, server);

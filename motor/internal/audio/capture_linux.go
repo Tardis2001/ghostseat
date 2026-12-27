@@ -54,9 +54,6 @@ func StartCapture(rules Rules, log *slog.Logger, onChange func(Sound)) (*Capture
 	if err != nil {
 		return nil, err
 	}
-	if rules.Procs == nil {
-		rules.Procs = System{}
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Capture{
 		log: log, onChange: onChange, rules: rules, pcm: r, feed: w, cancel: cancel,
@@ -70,17 +67,6 @@ func StartCapture(rules Rules, log *slog.Logger, onChange func(Sound)) (*Capture
 
 // PCM é de onde sai o som.
 func (c *Capture) PCM() *os.File { return c.pcm }
-
-// SetAllowCalls muda a escolha da pessoa sobre o navegador em chamada.
-func (c *Capture) SetAllowCalls(on bool) {
-	c.mu.Lock()
-	c.rules.AllowCalls = on
-	c.mu.Unlock()
-	select {
-	case c.poke <- struct{}{}:
-	default:
-	}
-}
 
 // Stop encerra a captura.
 func (c *Capture) Stop() {
@@ -216,13 +202,12 @@ func (c *Capture) look(g *Graph) (bool, plan, Sound) {
 	c.mu.Lock()
 	rules := c.rules
 	c.mu.Unlock()
-	recording := g.ofClass(classRecord)
 	playing := g.ofClass(classPlayback)
 	slices.SortFunc(playing, func(a, b Node) int { return cmp.Compare(a.Serial, b.Serial) })
 	s := Sound{OK: true, In: []App{}, Out: []App{}}
 	var allowed []Node
 	for _, n := range playing {
-		reason := rules.Judge(n, recording)
+		reason := rules.Judge(n)
 		app := App{Name: cmp.Or(n.AppName, n.Binary, n.Name), Reason: reason}
 		list := &s.Out
 		if reason == Allowed {

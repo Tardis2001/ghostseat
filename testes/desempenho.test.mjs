@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Governor, ladder, pressure } from '../web/js/governor.mjs';
-import { capQuality, load, MINIMUM, MODES, modeOf } from '../web/js/settings.mjs';
+import { capQuality, current, CUSTOM, custom, load, MINIMUM, MODES, modeOf, save } from '../web/js/settings.mjs';
 
 const limits = MODES.auto.limits;
 const fine = { usage: { cpu: 3, memMB: 300 }, system: { cpu: 40, freeMemMB: 5000 }, fps: 60, wantFps: 60, limits };
@@ -58,7 +58,7 @@ test('devolve com folga, e espera mais se piorar logo depois', () => {
   assert.deepEqual(drive(g, { ...fine, usage: { cpu: 28, memMB: 300 } }, steps, 300, 406_000), []);
 });
 
-test('os modos prontos são só valores dos mesmos limites', () => {
+test('os perfis prontos são só valores dos mesmos limites', () => {
   const keys = Object.keys(limits).sort();
   for (const [id, m] of Object.entries(MODES)) {
     assert.deepEqual(Object.keys(m.limits).sort(), keys);
@@ -70,4 +70,29 @@ test('os modos prontos são só valores dos mesmos limites', () => {
   assert.equal(capQuality('1080p60', '720p30'), '720p30');
   assert.equal(capQuality('480p30', '720p30'), '480p30');
   assert.deepEqual(ladder('480p30'), []);
+});
+
+test('mexer num perfil vira Personalizado, que fica guardado, e as escolhas da 0.4.0 continuam valendo', () => {
+  const box = new Map();
+  globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, String(v)) };
+  const old = (limits) => box.set('ghostseat.desempenho', JSON.stringify(limits));
+  try {
+    const { bitrateMbps, ...light } = MODES.leve.limits;
+    assert.equal(bitrateMbps, 0);
+    old(light);
+    assert.equal(current().mode, 'leve', 'a 0.4.0 guardava só os limites');
+    old({ memMB: 800, cpuPct: 20, cores: 0, gpu: true, maxSend: '720p60', maxWatch: 'normal', uploadMbps: 0 });
+    assert.deepEqual(current(), { mode: 'auto', limits: MODES.auto.limits }, 'o Equilibrado, que saiu, vira Automático');
+    old({ ...light, cpuPct: 25 });
+    assert.deepEqual([current().mode, load().cpuPct, load().memMB], [CUSTOM, 25, 600]);
+
+    save(CUSTOM, { ...MODES.leve.limits, memMB: 700, bitrateMbps: 6 });
+    save('qualidade', MODES.qualidade.limits);
+    assert.deepEqual(current(), { mode: 'qualidade', limits: MODES.qualidade.limits });
+    assert.deepEqual([custom().memMB, custom().bitrateMbps], [700, 6], 'os valores do Personalizado ficam guardados');
+    save(CUSTOM, { ...limits, bitrateMbps: 900, memMB: 10 });
+    assert.deepEqual([load().bitrateMbps, load().memMB], [20, 450], 'nunca fora do seguro');
+  } finally {
+    delete globalThis.localStorage;
+  }
 });

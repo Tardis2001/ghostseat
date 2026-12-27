@@ -80,7 +80,7 @@ export const playing = (page, n = 1) => page.waitForFunction((want) => [...docum
 export async function createRoom(page, name, password) {
   await page.getByLabel('Seu nome').fill(name);
   if (password) {
-    await button(page, 'Criar com senha').click();
+    await button(page, 'Adicionar senha').click();
     await page.getByLabel(/Senha da sala/).fill(password);
   }
   await button(page, 'Criar sala').click();
@@ -94,14 +94,42 @@ export async function joinRoom(page, name, link) {
   await button(page, 'Copiar link').waitFor();
 }
 
+/**
+ * Cada botão visível faz uma coisa só, em qualquer ponto dele: passa o mouse pela área inteira, esperando o que
+ * aparece com o mouse em cima, e confere que o clique cairia sempre nele. Devolve onde não cairia.
+ */
+export async function wholeButtons(page, where = '.barra button, .quadro button, .convite button, .alca button') {
+  const bad = [];
+  await page.mouse.move(5, 5);
+  for (const b of await page.locator(where).all()) {
+    if (!(await b.isVisible())) continue;
+    const label = await b.getAttribute('aria-label') ?? await b.textContent();
+    const box = await b.boundingBox();
+    if (!box) continue;
+    for (const fx of [0.05, 0.3, 0.5, 0.7, 0.95]) for (const fy of [0.05, 0.3, 0.5, 0.7, 0.95]) {
+      // Os cantos são arredondados: ali não há botão.
+      if (Math.abs(fx - 0.5) > 0.4 && Math.abs(fy - 0.5) > 0.4) continue;
+      const [x, y] = [box.x + box.width * fx, box.y + box.height * fy];
+      await page.mouse.move(x, y);
+      if (fx === 0.05 && fy === 0.3) await page.waitForTimeout(250);
+      const hit = await b.evaluate((el, [x, y]) => {
+        const top = document.elementFromPoint(x, y);
+        return el === top || el.contains(top) ? '' : top?.className || top?.localName || 'nada';
+      }, [x, y]);
+      if (hit) bad.push(`${label} em ${fx},${fy}: ${hit}`);
+    }
+  }
+  return bad;
+}
+
 /** Transmite do jeito que uma pessoa faz. */
 export async function share(page, { source = 'Tela inteira', quality = '720p' } = {}) {
   await button(page, 'Transmitir').click();
   const box = page.getByRole('dialog');
   await box.getByText(source, { exact: true }).click();
-  await box.getByText(quality, { exact: true }).click();
+  await box.locator(`input[name=quality][value^="${quality}"]`).first().check({ force: true });
   await box.getByRole('button', { name: 'Transmitir' }).click();
-  await button(page, 'Parar de transmitir').waitFor({ timeout: 20_000 });
+  await button(page, 'Parar transmissão').waitFor({ timeout: 20_000 });
 }
 
 /** Roda o teste e limpa tudo no fim, dando certo ou não. */
@@ -110,7 +138,7 @@ export async function run(test, ...servers) {
     await test();
     console.log('\nTudo certo.');
   } catch (e) {
-    console.error('\nFalhou:', e.message);
+    console.log('\nFalhou:', e.message);
     process.exitCode = 1;
   }
   // Um aplicativo que já fechou não responde: não espera para sempre.

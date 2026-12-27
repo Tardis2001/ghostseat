@@ -64,7 +64,6 @@ node janelinha.mjs        # a janelinha por cima do Discord (no Linux, num KDE �
 node queda.mjs            # o aplicativo morre no meio da transmissão
 node sem-som.mjs          # o aviso quando o som não pode começar (só no Linux)
 node sincronia.mjs        # o atraso do som e da imagem, com um clarão e um bipe (só no Linux)
-node chamada.mjs          # um navegador em chamada fica de fora (só no Linux)
 ```
 
 ## Como gerar os instaladores

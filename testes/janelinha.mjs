@@ -29,7 +29,7 @@ for i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/ghostseat-0" ] && break; sleep 0.2
   process.exit(r.status ?? 1);
 }
 
-const { button, createRoom, joinRoom, openApp, openBrowser, playing, root, run, Server, share, step } = await import('./apoio.mjs');
+const { button, createRoom, joinRoom, openApp, openBrowser, playing, root, run, Server, share, step, wholeButtons } = await import('./apoio.mjs');
 
 /** As janelas como o sistema as vê. */
 function windows() {
@@ -67,7 +67,7 @@ try {
     const link = await createRoom(ana, 'Ana');
     const caio = await openApp('caio', { server: server.url, args: ['--ozone-platform=headless'] });
     await caio.getByLabel('Seu nome').fill('Caio');
-    await button(caio, 'Entrar numa sala').click();
+    await button(caio, 'Entrar em uma sala').click();
     await caio.keyboard.type(link);
     await caio.keyboard.press('Enter');
     await share(caio);
@@ -92,44 +92,99 @@ try {
     assert.ok(before && d, 'faltou uma janela');
 
     await ana.mouse.move(300, 300);
-    await button(ana, 'Janelinha por cima').click();
+    await button(ana, 'Ver em grade').click();
+    await button(ana, 'Janela flutuante').click();
     await ana.locator('.sala.janelinha').waitFor();
     await ana.waitForTimeout(1500);
     let m = await mine();
     console.log('  janelinha:', JSON.stringify(m), 'Discord:', JSON.stringify(d));
     assert.ok(m.above && m.bare, 'não ficou por cima e sem borda');
-    near(m.w, 400, slack, 'largura');
-    near(m.h, 225, slack, 'altura');
+    near(m.w, 440, slack, 'largura');
+    near(m.h, 300, slack, 'altura');
     near(m.x + m.w, d.x + d.w - 14, linux ? 2 : 12, 'canto direito');
     near(m.y, d.y + 58, linux ? 2 : 12, 'altura do topo');
-    const seen = await ana.evaluate(() => ({ w: innerWidth, h: innerHeight, video: document.querySelector('.quadro.tela').getBoundingClientRect().toJSON(), t: document.querySelector('.quadro.tela video').currentTime }));
-    near(seen.video.width, seen.w, 1, 'o vídeo ocupa a janelinha');
-    near(seen.w, 400, 2, 'a página acompanha o tamanho');
-    await ana.screenshot({ path: join(root, 'testes/registros/janelinha.png') });
     step('a janelinha abre por cima, no canto superior direito do Discord');
 
-    // Aumentar pelo canto. Depois, voltar ao tamanho normal e ao lugar de antes.
-    const g = await ana.locator('.puxador').boundingBox();
-    await ana.mouse.move(g.x + 10, g.y + 10);
-    await ana.mouse.down();
-    for (let i = 1; i <= 8; i++) await ana.mouse.move(g.x + 10 + i * 10, g.y + 10 + i * 6), await ana.waitForTimeout(40);
-    await ana.mouse.up();
+    // É a sala inteira, em tamanho pequeno: já na transmissão de alguém, com os mesmos quadros e a mesma barra.
+    assert.equal(await ana.locator('.quadro.foco').getAttribute('aria-label'), 'Transmissão de Caio');
+    const t0 = await ana.evaluate(() => document.querySelector('.quadro.tela video').currentTime);
+    for (const name of ['Ligar câmera', 'Transmitir', 'Configurações', 'Sair da sala', 'Ver em grade', 'Silenciar']) assert.equal(await button(ana, name).isVisible(), true, `falta ${name}`);
+    const fits = () => ana.evaluate(() => {
+      const out = [];
+      const list = [...document.querySelectorAll('.barra button, .alca button, .relogio, .quadro')].filter((e) => e.offsetWidth && getComputedStyle(e).visibility !== 'hidden');
+      for (const e of list) {
+        const r = e.getBoundingClientRect();
+        if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${e.getAttribute('aria-label')} fora da janelinha`);
+      }
+      const bar = [...document.querySelectorAll('.barra button')].filter((e) => e.offsetWidth).map((e) => [e.getAttribute('aria-label'), e.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left);
+      for (let i = 1; i < bar.length; i++) if (bar[i][1].left < bar[i - 1][1].right - 1) out.push(`${bar[i][0]} em cima de ${bar[i - 1][0]}`);
+      return out;
+    });
+    const shot = (n) => ana.screenshot({ path: join(root, `testes/registros/janelinha-${n}.png`) });
+    await shot('assistindo');
+    assert.deepEqual(await fits(), []);
+    assert.deepEqual(await wholeButtons(ana), []);
+    await ana.locator('.quadro.pessoa').click();
+    await ana.waitForTimeout(400);
+    assert.equal(await ana.locator('.quadro.foco').getAttribute('aria-label'), 'Ana (você)');
+    await shot('pessoa');
+    await button(ana, 'Ver em grade').click();
+    await ana.waitForTimeout(400);
+    assert.equal(await ana.locator('.quadro.foco').count(), 0);
+    assert.deepEqual(await fits(), []);
+    await shot('todos');
+    await share(ana);
+    await ana.locator('.quadro.minha.vivo').waitFor();
+    await ana.waitForTimeout(700);
+    assert.equal(await button(ana, 'Trocar janela ou tela').isVisible(), true);
+    assert.deepEqual(await fits(), []);
+    assert.deepEqual(await wholeButtons(ana), []);
+    await shot('transmitindo');
+    await button(ana, 'Ligar câmera').click();
     await ana.waitForTimeout(500);
-    m = await mine();
-    near(m.w, 480, linux ? 12 : 30, 'largura depois de puxar');
-    if (linux) near(m.h / m.w, 9 / 16, 0.02, 'proporção');
-    await button(ana, 'Voltar ao tamanho normal').click();
+    const ask = await ana.getByRole('dialog').evaluate((d) => { const r = d.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
+    assert.equal(ask, true, 'a janela da câmera não cabe');
+    await shot('camera');
+    await ana.keyboard.press('Escape');
+    await ana.waitForTimeout(300);
+    assert.equal(await ana.locator('.sala.janelinha').count(), 1, 'fechar a pergunta não pode fechar a janelinha');
+    step('a sala inteira cabe na janelinha, com os mesmos quadros e botões');
+
+    // Aumentar e diminuir pelo canto: em qualquer tamanho, nada sai para fora nem se sobrepõe.
+    const drag = async (dw, dh) => {
+      const g = await ana.locator('.puxador').boundingBox();
+      await ana.mouse.move(g.x + 9, g.y + 9);
+      await ana.mouse.down();
+      for (let i = 1; i <= 8; i++) await ana.mouse.move(g.x + 9 + (dw * i) / 8, g.y + 9 + (dh * i) / 8), await ana.waitForTimeout(40);
+      await ana.mouse.up();
+      await ana.waitForTimeout(500);
+      await ana.mouse.move(100, 100);
+      return mine();
+    };
+    m = await drag(160, 60);
+    near(m.w, 600, linux ? 12 : 30, 'largura depois de puxar');
+    near(m.h, 360, linux ? 12 : 50, 'altura depois de puxar');
+    assert.deepEqual(await fits(), []);
+    for (const [dw, dh] of [[-180, -80], [-60, -40], [-120, -80]]) {
+      m = await drag(dw, dh);
+      assert.deepEqual(await fits(), [], `em ${m.w}x${m.h}`);
+    }
+    near(m.w, 300, linux ? 12 : 30, 'o menor tamanho');
+    await shot('menor');
+    m = await drag(80, 60);
+
+    await button(ana, 'Restaurar janela').click();
     await ana.locator('.sala:not(.janelinha)').waitFor();
     await ana.waitForTimeout(800);
     const after = await mine();
     console.log('  depois:', JSON.stringify(after));
     assert.ok(!after.above && (!linux || !after.bare));
     for (const k of ['x', 'y', 'w', 'h']) near(after[k], before[k], 3, `voltou com ${k}`);
-    assert.ok((await ana.evaluate(() => document.querySelector('.quadro.tela video').currentTime)) > seen.t + 1, 'o vídeo parou');
-    step('muda de tamanho pelo canto, e volta como era');
+    assert.ok((await ana.evaluate(() => document.querySelector('.quadro.tela video').currentTime)) > t0 + 1, 'o vídeo parou');
+    step('muda de tamanho pelo canto sem nada sair do lugar, e volta como era');
 
     await ana.mouse.move(310, 310);
-    await button(ana, 'Janelinha por cima').click();
+    await button(ana, 'Janela flutuante').click();
     await ana.waitForTimeout(1500);
     const again = await mine();
     near(again.w, m.w, 3, 'lembra o tamanho');
@@ -139,9 +194,9 @@ try {
     // Sem o Discord, vale o canto da tela.
     discord.kill();
     await ana.waitForTimeout(1500);
-    await ana.evaluate(() => localStorage.removeItem('ghostseat.janelinha'));
+    await ana.evaluate(() => localStorage.removeItem('ghostseat.janelinha-sala'));
     await ana.mouse.move(320, 320);
-    await button(ana, 'Janelinha por cima').click();
+    await button(ana, 'Janela flutuante').click();
     await ana.waitForTimeout(1500);
     const alone = await mine();
     const width = linux ? 1920 : await ana.evaluate(() => screen.availWidth);

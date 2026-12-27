@@ -88,7 +88,7 @@ addEventListener('pageshow', (e) => e.persisted && location.reload());
 if (bridge) {
   bridge.onLog((line) => log('motor', line));
   bridge.onClosing(async () => {
-    if (await confirm({ title: `Fechar o ${BRAND.name}?`, text: 'Você está transmitindo. Quem assiste vai parar de ver.', yes: 'Fechar' })) bridge.close();
+    if (await confirm({ title: `Fechar o ${BRAND.name}?`, text: 'Sua transmissão será encerrada.', yes: 'Fechar' })) bridge.close();
   });
   bridge.onLink((link) => {
     const target = parseLink(link.room);

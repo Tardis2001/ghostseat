@@ -23,7 +23,7 @@ try {
   await page.keyboard.type('João Ção');
   assert.equal(await name.inputValue(), 'João Ção');
 
-  await page.getByRole('button', { name: 'Entrar numa sala' }).click();
+  await page.getByRole('button', { name: 'Entrar em uma sala' }).click();
   const link = page.getByLabel('Código ou link da sala');
   await link.click();
   await page.keyboard.type('abc 123');
@@ -35,7 +35,7 @@ try {
   await page.keyboard.press('ControlOrMeta+V');
   assert.equal(await link.inputValue(), url, 'não deu para colar o link');
 
-  await page.getByRole('button', { name: 'Criar com senha' }).click();
+  await page.getByRole('button', { name: 'Adicionar senha' }).click();
   await page.keyboard.type('gato 9');
   assert.equal(await page.getByLabel(/Senha da sala/).inputValue(), 'gato 9');
   console.log('✓ dá para digitar e colar em todos os campos');

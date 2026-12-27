@@ -71,7 +71,7 @@ export class Resources extends EventTarget {
     if (this.plan.effects) delete document.documentElement.dataset.efeitos;
     else document.documentElement.dataset.efeitos = 'menos';
     if (this.#publisher.status !== 'live') return;
-    const next = { quality: this.plan.quality, upload: Math.round(this.limits.uploadMbps * 1000) };
+    const next = { quality: this.plan.quality, upload: Math.round(this.limits.uploadMbps * 1000), bitrate: Math.round(this.limits.bitrateMbps * 1000), reduced: this.plan.quality !== this.#publisher.quality };
     if (JSON.stringify(next) === this.#applied) return;
     this.#applied = JSON.stringify(next);
     this.#publisher.tune(next);

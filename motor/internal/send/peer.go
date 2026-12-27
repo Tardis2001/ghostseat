@@ -209,7 +209,8 @@ func (p *Peer) newAPI() (*webrtc.API, error) {
 			// Começa onde a folga já dá o peso inteiro, para não cair e subir logo na entrada.
 			gcc.SendSideBWEInitialBitrate(target*100/85),
 			gcc.SendSideBWEMinBitrate(200_000),
-			gcc.SendSideBWEMaxBitrate(max(target*2, 16_000_000)),
+			// Com folga para a taxa de bits subir no meio da transmissão, até o maior valor das configurações.
+			gcc.SendSideBWEMaxBitrate(max(target*2, 30_000_000)),
 			// Sem espaçar os pacotes: cada quadro sai assim que fica pronto.
 			gcc.SendSideBWEPacer(gcc.NewNoOpPacer()),
 		)

@@ -1,26 +1,29 @@
-// Os textos de erro, num lugar só, em português simples.
+// Os textos de erro, num lugar só. As regras de escrita estão em docs/textos.md.
 const ERRORS = {
-  falta_nome: 'Escreva o seu nome para entrar.',
-  sala_nao_existe: 'Essa sala não existe mais. Peça um link novo.',
-  codigo_nao_existe: 'Nenhuma sala com esse código. Confira as letras e os números.',
-  link_invalido: 'Isso não parece um código nem um link de sala. O código tem 6 letras e números.',
-  precisa_senha: 'Essa sala tem senha.',
-  senha_errada: 'Senha errada. Tente de novo.',
-  sala_cheia: 'A sala está cheia.',
-  muitas_salas: 'Há salas demais abertas agora. Tente daqui a pouco.',
-  devagar: 'Muitas tentativas seguidas. Espere um minuto e tente de novo.',
-  precisa_codigo: 'Para criar uma sala aqui é preciso um código.',
-  removido: 'Quem criou a sala tirou você dela.',
-  sala_acabou: 'Essa sala acabou.',
-  comprovante_invalido: 'A sala foi encerrada. Entre de novo pelo link.',
-  motor: 'A transmissão parou de funcionar. Tente de novo.',
-  janela_fechou: 'A transmissão terminou porque a janela foi fechada.',
-  captura_parou: 'A tela parou de mandar imagem, e a transmissão terminou. Tente de novo.',
-  sem_codificador: 'Falta neste computador a peça que prepara o vídeo (H.264).',
-  sem_captura: 'Ainda não dá para transmitir a tela neste sistema.',
-  captura: 'Não foi possível começar a transmissão. Tente de novo.',
+  falta_nome: 'Digite seu nome.',
+  sala_nao_existe: 'Sala não encontrada. Peça um novo link.',
+  codigo_nao_existe: 'Sala não encontrada. Confira o código.',
+  link_invalido: 'Código ou link inválido. O código tem 6 caracteres.',
+  precisa_senha: 'Digite a senha da sala.',
+  senha_errada: 'Senha incorreta. Tente novamente.',
+  sala_cheia: 'Esta sala está cheia.',
+  muitas_salas: 'O servidor atingiu o limite de salas. Tente novamente mais tarde.',
+  devagar: 'Muitas tentativas. Aguarde um minuto e tente novamente.',
+  precisa_codigo: 'Este servidor exige um código para criar salas.',
+  removido: 'Quem criou a sala removeu você.',
+  sala_acabou: 'Esta sala foi encerrada.',
+  comprovante_invalido: 'Sua sessão expirou. Entre novamente pelo link.',
+  motor: 'A transmissão foi interrompida por um erro. Tente novamente.',
+  janela_fechou: 'Transmissão encerrada: a janela foi fechada.',
+  captura_parou: 'Transmissão encerrada: a captura de tela parou. Tente novamente.',
+  sem_codificador: 'Codificador H.264 não encontrado neste computador.',
+  sem_captura: 'A captura de tela não é compatível com este sistema.',
+  captura: 'Não foi possível iniciar a transmissão. Tente novamente.',
 };
-const OFFLINE = 'Sem conexão com o ponto de encontro. Confira a sua internet e tente de novo.';
+const OFFLINE = 'Sem conexão com o servidor. Verifique sua internet e tente novamente.';
+
+/** 1 espectador, 3 espectadores. */
+export const audience = (n) => (n === 1 ? '1 espectador' : `${n} espectadores`);
 
 /** O código curto em dois grupos, mais fácil de ditar: K7M 2QX. */
 export const spell = (short) => (short ?? '').toUpperCase().replace(/^(...)(...)$/, '$1 $2');

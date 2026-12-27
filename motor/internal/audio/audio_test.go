@@ -81,7 +81,7 @@ func TestTelaInteiraDeixaODiscordDeFora(t *testing.T) {
 		"sem dono":                                     {Node{PID: 9999, Binary: "sumiu"}, Unknown},
 		"sem informação nenhuma":                       {Node{Name: "misterio"}, Unknown},
 	} {
-		if got := r.Judge(c.n, nil); got != c.want {
+		if got := r.Judge(c.n); got != c.want {
 			t.Errorf("%s: %q, esperava %q", name, got, c.want)
 		}
 	}
@@ -97,13 +97,13 @@ func TestJanelaSoTemOSomDela(t *testing.T) {
 		{401, "wine64-preloader", Allowed}, {402, "wine64-preloader", Allowed},
 		{300, "spotify", Other}, {501, "helium", Other}, {200, "Discord", Voice},
 	} {
-		if got := r.Judge(Node{PID: c.pid, Binary: c.bin}, nil); got != c.want {
+		if got := r.Judge(Node{PID: c.pid, Binary: c.bin}); got != c.want {
 			t.Errorf("%d: %q, esperava %q", c.pid, got, c.want)
 		}
 	}
 	// Transmitir a janela do Discord mostra a imagem, mas nunca o som.
 	r.Window = 200
-	if got := r.Judge(Node{PID: 201, Binary: "Discord"}, nil); got != Voice {
+	if got := r.Judge(Node{PID: 201, Binary: "Discord"}); got != Voice {
 		t.Errorf("janela do Discord: %q", got)
 	}
 }
@@ -126,41 +126,29 @@ func TestArvoreDoWindows(t *testing.T) {
 	node := func(pid int) Node { return Node{PID: pid, Binary: ps[pid].Exe} }
 	screen := Rules{Procs: ps, Self: 60}
 	for pid, want := range map[int]Reason{10: Voice, 20: Voice, 30: Allowed, 31: Allowed, 40: Voice, 41: Voice, 50: Unknown, 60: Own, 70: Replay, 80: Allowed} {
-		if got := screen.JudgeTree(node(pid), nil); got != want {
+		if got := screen.JudgeTree(node(pid)); got != want {
 			t.Errorf("tela inteira, %s: %q, esperava %q", ps[pid].Exe, got, want)
 		}
 	}
 	game := Rules{Procs: ps, Self: 60, Window: 30}
 	for pid, want := range map[int]Reason{30: Allowed, 31: Allowed, 80: Other, 20: Voice} {
-		if got := game.JudgeTree(node(pid), nil); got != want {
+		if got := game.JudgeTree(node(pid)); got != want {
 			t.Errorf("janela do jogo, %s: %q, esperava %q", ps[pid].Exe, got, want)
 		}
 	}
 	// Uma pasta aberta não é dona do som dos programas abertos por ela.
 	folder := Rules{Procs: ps, Self: 60, Window: 10}
-	if got := folder.JudgeTree(node(30), nil); got != Other {
+	if got := folder.JudgeTree(node(30)); got != Other {
 		t.Errorf("janela de uma pasta: %q", got)
 	}
 }
 
-func TestNavegadorEmChamadaFicaDeFora(t *testing.T) {
+// O som de um navegador vai sempre, mesmo com o microfone em uso, por escolha do dono. O aplicativo do Discord
+// fica sempre de fora.
+func TestNavegadorEntraSempre(t *testing.T) {
 	r := Rules{Procs: desktop(), Self: 100}
-	play := Node{PID: 501, Binary: "helium"}
-	mic := Node{PID: 500, Binary: "helium", MediaClass: classRecord, Running: true}
-	if got := r.Judge(play, []Node{mic}); got != Call {
-		t.Errorf("microfone em uso: %q", got)
-	}
-	if got := r.Judge(Node{PID: 300, Binary: "spotify"}, []Node{mic}); got != Allowed {
-		t.Errorf("outro programa: %q", got)
-	}
-	idle := mic
-	idle.Running = false
-	if got := r.Judge(play, []Node{idle}); got != Allowed {
-		t.Errorf("microfone parado: %q", got)
-	}
-	r.AllowCalls = true
-	if got := r.Judge(play, []Node{mic}); got != Allowed {
-		t.Errorf("a pessoa deixou: %q", got)
+	if got := r.Judge(Node{PID: 501, Binary: "helium"}); got != Allowed {
+		t.Errorf("navegador: %q", got)
 	}
 }
 

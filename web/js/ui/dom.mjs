@@ -42,8 +42,20 @@ export function toast(text, action) {
   setTimeout(() => el.remove(), action ? 12_000 : 3500);
 }
 
+/** Quanto dura a saída de uma janela (app.css, .janela). */
+const LEAVING_MS = 160;
+
+/**
+ * Quem chamou recebe a resposta na hora (`close`). A janela ainda some com movimento, sem poder ser clicada nem
+ * lida, e só então sai da página.
+ */
 export function dialog(...children) {
-  const el = h('dialog.janela', { onclose: () => el.remove(), onclick: (e) => e.target === el && el.close() }, h('div', {}, children));
+  const leave = () => {
+    el.inert = true;
+    el.setAttribute('aria-hidden', 'true');
+    setTimeout(() => el.remove(), LEAVING_MS + 40);
+  };
+  const el = h('dialog.janela', { onclose: leave, onclick: (e) => e.target === el && el.close() }, h('div', {}, children));
   // Na tela cheia, só aparece o que está dentro dela.
   (document.fullscreenElement ?? document.body).append(el);
   el.showModal();
