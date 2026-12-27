@@ -25,6 +25,40 @@ await run(async () => {
   });
   await joinRoom(bia, 'Bia', link);
 
+  // Os dois campos estão lá desde o começo, com a câmera ainda abrindo, e a janela não muda de tamanho.
+  await bia.evaluate(() => {
+    const slow = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      await new Promise((r) => setTimeout(r, 900));
+      if (window.semCamera) throw new DOMException('', window.semCamera);
+      return slow.call(navigator.mediaDevices, c);
+    };
+  });
+  const fields = async () => {
+    const d = bia.getByRole('dialog');
+    await bia.waitForTimeout(350); // A animação de abrir.
+    return { height: (await d.boundingBox()).height, camera: await d.getByLabel('Câmera', { exact: true }).evaluate((s) => [s.offsetWidth > 100, s.disabled, s.selectedOptions[0]?.textContent]), quality: await d.getByLabel('Qualidade').isVisible() };
+  };
+  await button(bia, 'Ligar câmera').click();
+  const early = await fields();
+  assert.deepEqual([early.camera, early.quality], [[true, true, 'Carregando…'], true]);
+  await bia.waitForTimeout(1200);
+  const ready = await fields();
+  assert.equal(ready.camera[1], false);
+  assert.match(ready.camera[2], /fake/i);
+  assert.equal(ready.height, early.height, 'a janela mudou de tamanho');
+  await bia.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+  for (const [reason, text] of [['NotFoundError', 'Nenhuma câmera'], ['NotAllowedError', 'Câmera bloqueada']]) {
+    await bia.evaluate((r) => (window.semCamera = r), reason);
+    await button(bia, 'Ligar câmera').click();
+    await bia.waitForTimeout(1200);
+    const none = await fields();
+    assert.deepEqual([none.camera, none.quality, none.height], [[true, true, text], true, early.height]);
+    await bia.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+  }
+  await bia.evaluate(() => (window.semCamera = ''));
+  step('os campos de câmera e qualidade aparecem sempre, sem a janela mudar de tamanho');
+
   let box = await turnOn(bia);
   await bia.waitForTimeout(500);
   assert.equal(await cameras(ana), 0, 'a prévia apareceu para os outros antes da confirmação');

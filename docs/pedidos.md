@@ -35,6 +35,13 @@ Vieram depois da especificação, em 27/12/2026. Entram junto com o acabamento.
 - **Código curto** de 6 letras e números, para ditar. O link continua existindo, e a senha vale nos dois.
 - **Página do dono** com dois números: salas abertas e pessoas conectadas.
 
+## Rodada de interface, 27/12/2026
+
+- **Textos de baixo** nunca ficam atrás de um quadro, e o nome fica no canto dele.
+- **Convite** com o código num cartão flutuante, no canto superior direito da sala. Some quando alguém entra
+  e volta se a pessoa ficar sozinha. O código e o link continuam na barra de baixo.
+- **Janela da câmera** com os dois campos, câmera e qualidade, visíveis desde que abre.
+
 ## Ideias para depois
 
 - **Emotes.** Estavam na especificação e saíram desta versão por escolha do dono.

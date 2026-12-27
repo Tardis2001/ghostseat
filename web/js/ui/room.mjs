@@ -37,9 +37,12 @@ export function roomView(api, session, leave) {
   let pausedNote = null;
 
   const stage = h('main.palco');
-  // Sozinho na sala, o código aparece grande, para ditar.
+  // Sozinho na sala, um cartão no canto de cima mostra o código grande, para ditar. Some quando alguém entra.
   const inviteCode = h('strong');
-  const invite = h('div.convite', { hidden: true }, h('span', {}, 'Chame os amigos. Dite o código:'), inviteCode, h('span.sub', {}, 'ou mande o link, no canto de baixo.'));
+  const invite = h('aside.convite', { hidden: true, 'aria-label': 'Convite' },
+    h('span', {}, 'Chame os seus amigos'),
+    h('button.codigao', { type: 'button', title: 'Copiar o código', 'aria-label': 'Copiar o código do convite', onclick: copyCode }, inviteCode),
+    h('span.sub', {}, 'Dite o código ou ', h('button.linkado', { type: 'button', onclick: copyLink }, 'copie o link'), '.'));
   const empty = h('p.vazio', {}, api.isApp ? 'Ninguém está transmitindo. Clique em Transmitir para começar.' : 'Ninguém está transmitindo ainda. Quando alguém começar, aparece aqui.');
   const offline = h('div.faixa', { hidden: true, role: 'status' }, 'Sem internet. Tentando voltar…');
   const control = (name, label, onclick, kind = '') => h(`button.controle${kind}`, { type: 'button', 'aria-label': label, onclick }, icon(name, 22));
@@ -54,10 +57,10 @@ export function roomView(api, session, leave) {
   const sharing = h('div.junto', {}, share, shareMore);
   const gear = control('settings', 'Configurações', onSettings);
   const exit = control('log-out', 'Sair', onLeave, '.perigo');
-  const copy = control('link', 'Copiar link', () => copyText(session.link, 'Link copiado. Mande para os seus amigos.'), '.menor');
+  const copy = control('link', 'Copiar link', copyLink, '.menor');
   copy.dataset.link = session.link;
   const codeText = h('span');
-  const code = h('button.controle.menor.codigo', { type: 'button', 'aria-label': 'Copiar código', onclick: () => copyText(session.short.toUpperCase(), 'Código copiado.') }, codeText);
+  const code = h('button.controle.menor.codigo', { type: 'button', 'aria-label': 'Copiar código', onclick: copyCode }, codeText);
   const peopleButton = control('users', 'Esconder participantes', () => {
     people = !people;
     store.set('participantes', people);
@@ -79,6 +82,13 @@ export function roomView(api, session, leave) {
   hoverMenu(sharing, shareMore, [{ icon: 'replace', label: 'Trocar o que está transmitindo', onclick: onChangeSource }], () => publisher?.status === 'live' && !publisher.changing);
   const panel = h('aside.painel', { hidden: true });
   const el = h('div.sala', {}, stage, invite, empty, panel, bar, offline, miniBar, grip);
+
+  function copyLink() {
+    copyText(session.link, 'Link copiado. Mande para os seus amigos.');
+  }
+  function copyCode() {
+    copyText(session.short.toUpperCase(), 'Código copiado.');
+  }
 
   // --- quadros ---
 
@@ -167,9 +177,14 @@ export function roomView(api, session, leave) {
     const { clientWidth: W, clientHeight: H } = el;
     if (!W || !H) return;
     const all = [...tiles.values()];
-    invite.hidden = session.members.length > 1 || !session.short || !!mini?.on || !!focus;
     if (mini?.on) return arrangeMini(all, W, H);
     const big = tiles.get(focus);
+    const video = !!big && !(big instanceof PersonTile);
+    // O convite flutua por cima. O aviso fica entre os quadros e a barra: os quadros param antes dele.
+    invite.hidden = session.members.length > 1 || !session.short;
+    el.classList.toggle('sozinha', !invite.hidden);
+    empty.hidden = all.some((t) => !(t instanceof PersonTile));
+    const below = empty.hidden ? 96 : 124;
     const rest = all.filter((t) => t !== big);
     const showStrip = !!big && people && rest.length > 0;
     let places;
@@ -179,11 +194,10 @@ export function roomView(api, session, leave) {
       const top = showStrip ? thumbs[0].h + 20 : 0;
       const area = { x: 0, y: top, w: W, h: H - top };
       // Um vídeo usa a área inteira, com a proporção dele. Uma pessoa fica num quadro 16:9.
-      const room = big instanceof PersonTile ? null : area;
-      const place = room ?? fit({ x: 24, y: top + 12, w: W - 48, h: area.h - 108 });
+      const place = video ? area : fit({ x: 24, y: top + 12, w: W - 48, h: area.h - 12 - below });
       places = new Map([[big, place], ...rest.map((t, i) => [t, thumbs[i]])]);
     } else {
-      const boxes = grid({ x: 16, y: 16, w: W - 32, h: H - (invite.hidden ? 116 : 232) }, all.length);
+      const boxes = grid({ x: 16, y: 16, w: W - 32, h: H - 16 - below }, all.length);
       places = new Map(all.map((t, i) => [t, boxes[i]]));
     }
     for (const [tile, box] of places) {
@@ -198,7 +212,6 @@ export function roomView(api, session, leave) {
       if (tile.fresh) enter(tile.el);
       tile.fresh = false;
     }
-    empty.hidden = !invite.hidden || all.some((t) => !(t instanceof PersonTile));
     back.hidden = !big;
     peopleButton.hidden = !big || rest.length === 0;
     peopleButton.setAttribute('aria-label', people ? 'Esconder participantes' : 'Mostrar participantes');
@@ -222,6 +235,7 @@ export function roomView(api, session, leave) {
       tile.fresh = false;
     }
     next.hidden = streams.length < 2;
+    invite.hidden = true;
     showHush();
     empty.hidden = true;
   }

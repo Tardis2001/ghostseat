@@ -31,15 +31,55 @@ const alive = (pid) => {
 await run(async () => {
   const ana = await openApp('ana', { server: server.url, size: [1280, 800], args: ['--use-fake-device-for-media-stream'] });
   const link = await createRoom(ana, 'Ana');
-  await ana.getByText('Dite o código').waitFor();
+  await ana.getByText('Chame os seus amigos').waitFor();
   await ana.screenshot({ path: join(shots, 'sala-convite.png') });
+  // Os textos de baixo nunca ficam atrás de um quadro, e o nome fica no canto dele, em qualquer tamanho.
+  const tidy = async (page, when) => {
+    for (const [w, h] of [[1180, 760], [1280, 800], [900, 900], [1600, 640], [560, 700]]) {
+      await page.resize(w, h);
+      await page.waitForTimeout(450);
+      const bad = await page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const out = [];
+        for (const t of document.querySelectorAll('.vazio:not([hidden])')) for (const q of document.querySelectorAll('.quadro')) if (box(q).bottom > box(t).top && box(q).right > box(t).left && box(q).left < box(t).right) out.push(`${t.className} atrás de um quadro`);
+        const card = document.querySelector('.convite:not([hidden])');
+        if (card) {
+          if (Math.abs(innerWidth - box(card).right - 16) > 2 || Math.abs(box(card).top - 16) > 2) out.push('convite fora do canto de cima');
+          for (const b of document.querySelectorAll('.quadro button')) if (box(b).width && box(b).top < box(card).bottom && box(b).right > box(card).left) out.push('botão atrás do convite');
+        }
+        for (const q of document.querySelectorAll('.quadro.pessoa')) if (box(q).bottom - box(q.querySelector('.nome')).bottom > 12) out.push('nome longe do canto');
+        return out;
+      });
+      assert.deepEqual(bad, [], `${when}, ${w}x${h}`);
+    }
+    await page.resize(1280, 800);
+  };
+  await tidy(ana, 'sozinha');
+  await ana.locator('.quadro.pessoa').click();
+  await tidy(ana, 'sozinha, com o quadro ampliado');
+  await share(ana);
+  await ana.locator('.quadro.minha.vivo').waitFor();
+  await tidy(ana, 'sozinha, transmitindo');
+  await ana.screenshot({ path: join(shots, 'sala-sozinha-transmitindo.png') });
+  await button(ana, 'Parar de transmitir').click();
+  await answer(ana, 'Parar');
+  await names(ana, ['Ana (você)']);
+  await ana.screenshot({ path: join(shots, 'sala-sozinha.png') });
+  if (await button(ana, 'Ver todos').isVisible()) await button(ana, 'Ver todos').click();
   await listen(ana);
   const bia = await openBrowser('bia');
   await joinRoom(bia, 'Bia', link);
   await names(ana, ['Ana (você)', 'Bia']);
+  assert.equal(await ana.getByText('Chame os seus amigos').isVisible(), false, 'o convite tem de sumir quando alguém entra');
   const code = await ana.locator('.codigo').textContent();
   assert.match(code, /^[B-Z2-9]{3} [B-Z2-9]{3}$/);
   assert.equal(await heard(ana), '392 587', 'alguém entrou: duas notas subindo');
+  await tidy(ana, 'duas pessoas');
+  await ana.locator('.quadro.pessoa').first().click();
+  await tidy(ana, 'duas pessoas, com uma ampliada');
+  await ana.waitForTimeout(400);
+  await ana.screenshot({ path: join(shots, 'sala-duas.png') });
+  await button(ana, 'Ver todos').click();
   const caio = await openApp('caio', { server: server.url, size: [1280, 800] });
   await caio.getByLabel('Seu nome').fill('Caio');
   await button(caio, 'Entrar numa sala').click();
@@ -74,7 +114,7 @@ await run(async () => {
   await bia.mouse.move(300, 700);
   await bia.waitForTimeout(300);
   await bia.screenshot({ path: join(shots, 'sala-navegador.png') });
-  assert.equal(await ana.getByText('Dite o código').isVisible(), false);
+  assert.equal(await ana.getByText('Chame os seus amigos').isVisible(), false);
   step('entrar pelo código ditado, e cada pessoa num lugar só, com a câmera ao lado da transmissão dela');
 
   const seen = (page, sel) => page.locator(sel).first().evaluate((e) => Number(getComputedStyle(e).opacity));
