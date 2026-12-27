@@ -56,3 +56,16 @@ levou 2 segundos entre o pedido e a imagem conectada.
 - Os arquivos publicados foram baixados sem login. O do Linux passou no teste completo.
 - **Não testado ainda:** redes diferentes, o instalador num Windows 10 ou 11 de verdade e um celular
   de verdade (só a página simulada em tamanho de celular).
+
+## Teste com pessoas em redes diferentes
+
+Vídeo de teste em 720p60, cerca de 4 Mbps, sala pela hospedagem real.
+
+| Data | Quem transmite | Quem assiste | Conectou | Tempo | Quadros | Ida e volta | Perda |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 27/12/2026 | Aplicativo no Linux, rede comum | Chrome no Windows, outra casa | Sim, direto por IPv4 | 0,5 a 0,7 s | 59 fps | 22 ms | 0% |
+
+Faltam: 4G ou 5G, alguém com CGNAT e alguém transmitindo pelo aplicativo no Windows.
+
+**Erro achado neste teste:** o campo do link recusava todas as teclas. Os testes preenchiam o campo
+por programa e não perceberam. Corrigido na 0.1.1, e agora eles digitam e colam pelo teclado.
