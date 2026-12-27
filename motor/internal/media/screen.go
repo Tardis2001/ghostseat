@@ -34,7 +34,9 @@ type ScreenOptions struct {
 	Title string
 	// Pattern troca a tela por uma imagem de teste (testes e medições).
 	Pattern string
-	Log     *slog.Logger
+	// Tone troca o som dos programas por um bipe por segundo (testes com uma pessoa de verdade no mesmo PC).
+	Tone bool
+	Log  *slog.Logger
 	// OnSound recebe o que entra e o que fica de fora do som.
 	OnSound func(audio.Sound)
 	// OnHidden avisa quando a janela transmitida é minimizada e quando volta.

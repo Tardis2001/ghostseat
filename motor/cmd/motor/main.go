@@ -244,7 +244,7 @@ func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error)
 		s, err := media.StartScreen(ctx, media.ScreenOptions{
 			Kind: media.SourceKind(m.Source), Quality: q, Audio: m.Audio, Self: os.Getppid(), Software: m.Software,
 			Window: m.Window, Monitor: m.Monitor, Title: m.Title,
-			Pattern: os.Getenv("GHOSTSEAT_IMAGEM_DE_TESTE"), Log: e.log,
+			Pattern: os.Getenv("GHOSTSEAT_IMAGEM_DE_TESTE"), Tone: os.Getenv("GHOSTSEAT_SOM_DE_TESTE") != "", Log: e.log,
 			OnSound:  func(s audio.Sound) { e.emit(out{Ev: "sound", Sound: &s}) },
 			OnHidden: func(on bool) { e.emit(out{Ev: "hidden", Hidden: &on}) },
 		})

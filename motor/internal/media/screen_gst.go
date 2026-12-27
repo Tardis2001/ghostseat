@@ -550,6 +550,12 @@ func (s *gstScreen) startSound() {
 			s.opts.OnSound(v)
 		}
 	}
+	if s.opts.Tone {
+		p, err := s.openSound(toneSource, nil)
+		s.audioPipe = p
+		tell(audio.Sound{OK: err == nil, In: []audio.App{{Name: "bipe de teste"}}})
+		return
+	}
 	rules, ok := s.from.sound(s.opts.Self)
 	if !ok {
 		s.log.Warn("som: programa da janela desconhecido; transmitindo sem som")
@@ -563,7 +569,7 @@ func (s *gstScreen) startSound() {
 		return
 	}
 	s.capture = capture
-	p, err := s.openSound(capture)
+	p, err := s.openSound(soundSource(capture))
 	if err != nil {
 		s.log.Warn("som: codificador não abriu; transmitindo sem som", "err", err)
 		tell(audio.Sound{})
@@ -576,8 +582,10 @@ func (s *gstScreen) startSound() {
 	})
 }
 
-func (s *gstScreen) openSound(capture *audio.Capture) (gst.Pipeline, error) {
-	desc, feed := soundSource(capture)
+// toneSource é um bipe baixo por segundo.
+const toneSource = "audiotestsrc is-live=true wave=ticks freq=440 volume=0.15 sine-periods-per-tick=80 tick-interval=1000000000 samplesperbuffer=960"
+
+func (s *gstScreen) openSound(desc string, feed func(gst.Pipeline)) (gst.Pipeline, error) {
 	p, err := parse(audioPipeline(desc))
 	if err != nil {
 		return nil, err

@@ -2,6 +2,22 @@
 
 O que foi testado, o resultado e a decisão. Detalhes com endereços ficam fora do repositório.
 
+## O que não foi testado de verdade na 0.3.0
+
+Os testes automáticos passam no Windows e no Linux, com os instaladores publicados. Faltou o uso real:
+
+- **Windows 10 ou 11 com placa NVIDIA, AMD ou Intel.** O instalador, a captura e o som só rodaram numa
+  máquina do GitHub, sem placa de vídeo.
+- **Discord de verdade em chamada no Windows.** O teste usou um programa de som chamado `Discord.exe`.
+- **Uma câmera de verdade.** O teste usa uma câmera falsa do navegador.
+- **Um jogo** e quantos quadros ele perde, em qualquer sistema.
+- **Um PC fraco** (i3, 8 GB, vídeo integrado).
+- **Quatro pessoas por 30 minutos** e **uma hora seguida**. O maior teste foi de 20 minutos, com três.
+- **Uma casa com CGNAT** dos dois lados. Duas casas comuns e um celular no 4G conectaram direto.
+- **O atraso exato** entre as duas telas, e a comparação com OBS e Backseat.
+- **No Linux:** só uma janela, e fechar e abrir o Discord no meio (o dono preferiu não testar). Também o
+  item de menu do AppImage e esconder a janela do Ghostseat da própria captura.
+
 ## Hospedagem (plano de site com Node.js), 27/12/2026
 
 Medido no servidor real com `scripts/sondar.mjs`.
@@ -105,8 +121,6 @@ virtual. **Nenhum teste foi num Windows 10 ou 11 com placa NVIDIA, AMD ou Intel.
 - Dois aplicativos e um navegador no mesmo PC: conexão em 0,5 s, 60 fps, cerca de 4 Mbps.
 - O mesmo teste passa no Windows Server 2025 e no Ubuntu, nas máquinas do GitHub.
 - Os arquivos publicados foram baixados sem login. O do Linux passou no teste completo.
-- **Não testado ainda:** redes diferentes, o instalador num Windows 10 ou 11 de verdade e um celular
-  de verdade (só a página simulada em tamanho de celular).
 
 ## Teste com pessoas em redes diferentes
 

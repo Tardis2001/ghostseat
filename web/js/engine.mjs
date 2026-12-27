@@ -170,8 +170,9 @@ export class ScreenPublisher extends EventTarget {
       this.#tell();
       this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'sound') {
-      this.sound = m.sound;
-      log('som', m.sound.ok ? `dentro: ${m.sound.in.map((a) => a.name).join(', ') || 'nada'}; fora: ${m.sound.out.map((a) => `${a.name} (${a.reason})`).join(', ') || 'nada'}` : 'sem som');
+      // Sem som, o motor não manda as listas.
+      this.sound = { ok: m.sound.ok, in: m.sound.in ?? [], out: m.sound.out ?? [] };
+      log('som', this.sound.ok ? `dentro: ${this.sound.in.map((a) => a.name).join(', ') || 'nada'}; fora: ${this.sound.out.map((a) => `${a.name} (${a.reason})`).join(', ') || 'nada'}` : 'sem som');
       this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'hidden') {
       this.hidden = m.hidden;

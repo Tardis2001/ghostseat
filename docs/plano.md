@@ -25,7 +25,7 @@ de quem transmite.
 ## Decisões
 
 - **Quem assiste começa a conversa.** Poupa uma ida e volta pelo ponto de encontro.
-- **Consultas HTTP curtas primeiro.** A troca fica num módulo só (`web/js/transporte.mjs`), para
+- **Consultas HTTP curtas primeiro.** A troca fica num módulo só (`web/js/session.mjs`), para
   trocar por WebSocket ou por um repassador sem mexer no resto.
 - **Sala na memória.** Cada pessoa guarda um comprovante cifrado pelo servidor. Se o processo
   reiniciar, o primeiro que voltar recria a sala, com a mesma senha e o mesmo lugar.
