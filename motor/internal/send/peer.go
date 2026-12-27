@@ -66,6 +66,7 @@ type Peer struct {
 
 	mu        sync.Mutex
 	estimator cc.BandwidthEstimator
+	rate      *RateController
 	connected bool
 	everUp    bool
 	// needKey: o próximo quadro enviado tem de ser completo.
@@ -87,6 +88,8 @@ func newPeer(h *Hub, id, call string) (*Peer, error) {
 		audioIn: make(chan media.EncodedFrame, audioQueue),
 		done:    make(chan struct{}),
 	}
+	info := h.stream.Info()
+	p.rate = NewRateController(RateConfig{MinKbps: max(200, info.Kbps/4), MaxKbps: info.Kbps}, info.Kbps)
 	api, err := p.newAPI()
 	if err != nil {
 		return nil, err
@@ -112,7 +115,8 @@ func (p *Peer) newAPI() (*webrtc.API, error) {
 	target := p.hub.stream.Info().Kbps * 1000
 	controller, err := cc.NewInterceptor(func() (cc.BandwidthEstimator, error) {
 		return gcc.NewSendSideBWE(
-			gcc.SendSideBWEInitialBitrate(target),
+			// Começa onde a folga já dá o peso inteiro, para não cair e subir logo na entrada.
+			gcc.SendSideBWEInitialBitrate(target*100/85),
 			gcc.SendSideBWEMinBitrate(200_000),
 			gcc.SendSideBWEMaxBitrate(max(target*2, 16_000_000)),
 			// Sem espaçar os pacotes: cada quadro sai assim que fica pronto.
@@ -360,6 +364,16 @@ func (p *Peer) readRTCP(s *webrtc.RTPSender, video bool) {
 			}
 		}
 	}
+}
+
+// stepRate diz quanto o vídeo pode pesar para esta pessoa. Falso enquanto ela não está conectada.
+func (p *Peer) stepRate(now time.Time) (int, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.connected || p.estimator == nil {
+		return 0, false
+	}
+	return p.rate.Step(now, p.estimator.GetTargetBitrate(), p.loss).Kbps, true
 }
 
 func (p *Peer) stats() PeerStats {

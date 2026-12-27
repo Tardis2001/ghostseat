@@ -68,6 +68,7 @@ type Hub struct {
 	mu     sync.Mutex
 	peers  map[string]*Peer
 	closed bool
+	kbps   int
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -85,14 +86,15 @@ func NewHub(cfg Config, stream media.Stream) *Hub {
 		cfg.GiveUp = 30 * time.Second
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Hub{cfg: cfg, stream: stream, peers: map[string]*Peer{}, cancel: cancel}
+	h := &Hub{cfg: cfg, stream: stream, peers: map[string]*Peer{}, kbps: stream.Info().Kbps, cancel: cancel}
 	h.keyframes = media.NewKeyframes(keyframeGap, func() {
 		if err := stream.RequestKeyframe(); err != nil {
 			cfg.Log.Warn("pedir quadro completo", "err", err)
 		}
 	})
-	h.wg.Add(1)
+	h.wg.Add(2)
 	go h.pumpVideo(ctx)
+	go h.controlRate(ctx)
 	if stream.Audio() != nil {
 		h.wg.Add(1)
 		go h.pumpAudio(ctx)
@@ -147,6 +149,47 @@ func (h *Hub) pumpAudio(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// controlRate ajusta o peso do vídeo ao que a internet aguenta. Há um vídeo só para todos, então
+// vale a pessoa com menos folga.
+func (h *Hub) controlRate(ctx context.Context) {
+	defer h.wg.Done()
+	full := h.stream.Info().Kbps
+	current := full
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case now := <-tick.C:
+			want := full
+			for _, p := range h.list() {
+				if kbps, ok := p.stepRate(now); ok {
+					want = min(want, kbps)
+				}
+			}
+			if want == current {
+				continue
+			}
+			h.cfg.Log.Info("peso do vídeo", "de", current, "para", want)
+			current = want
+			h.mu.Lock()
+			h.kbps = want
+			h.mu.Unlock()
+			if err := h.stream.SetBitrate(want); err != nil {
+				h.cfg.Log.Warn("mudar o peso do vídeo", "err", err)
+			}
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// Kbps é o peso atual do vídeo.
+func (h *Hub) Kbps() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.kbps
 }
 
 func (h *Hub) list() []*Peer {

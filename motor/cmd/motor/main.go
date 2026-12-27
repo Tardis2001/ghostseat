@@ -18,6 +18,7 @@ import (
 
 	"github.com/pion/webrtc/v4"
 
+	"github.com/wycktor-dev/ghostseat/motor/internal/audio"
 	"github.com/wycktor-dev/ghostseat/motor/internal/media"
 	"github.com/wycktor-dev/ghostseat/motor/internal/nat"
 	"github.com/wycktor-dev/ghostseat/motor/internal/send"
@@ -30,8 +31,13 @@ var version = "dev"
 type in struct {
 	Op string `json:"op"`
 	// start
-	Source string             `json:"source"`
-	ICE    []webrtc.ICEServer `json:"ice"`
+	Source   string             `json:"source"` // "screen", "window" ou "test"
+	Quality  string             `json:"quality"`
+	Audio    bool               `json:"audio"`
+	Software bool               `json:"software"`
+	ICE      []webrtc.ICEServer `json:"ice"`
+	// calls: deixar entrar o som do navegador em chamada
+	Allow bool `json:"allow"`
 	// offer, candidate, drop
 	Peer      string                   `json:"peer"`
 	Call      string                   `json:"call"`
@@ -46,6 +52,11 @@ type out struct {
 	Ev        string                   `json:"ev"`
 	Version   string                   `json:"version,omitempty"`
 	Info      *media.Info              `json:"info,omitempty"`
+	Label     string                   `json:"label,omitempty"`
+	Sound     *audio.Sound             `json:"sound,omitempty"`
+	Hidden    *bool                    `json:"hidden,omitempty"`
+	Kbps      int                      `json:"kbps,omitempty"`
+	Screen    bool                     `json:"screen,omitempty"`
 	Peer      string                   `json:"peer,omitempty"`
 	Call      string                   `json:"call,omitempty"`
 	SDP       string                   `json:"sdp,omitempty"`
@@ -68,6 +79,9 @@ type engine struct {
 	stream media.Stream
 	hub    *send.Hub
 	stop   context.CancelFunc
+	// opening cancela a janela de escolha do sistema que ainda está aberta.
+	opening context.CancelFunc
+	turn    int
 }
 
 func (e *engine) emit(o out) {
@@ -87,9 +101,18 @@ func (e *engine) fail(op string, err error) {
 func (e *engine) handle(m in) error {
 	switch m.Op {
 	case "start":
-		return e.start(m)
+		e.open(m)
+		return nil
 	case "stop":
 		e.halt("")
+		return nil
+	case "calls":
+		e.mu.Lock()
+		screen, ok := e.stream.(media.Screen)
+		e.mu.Unlock()
+		if ok {
+			screen.SetAllowCalls(m.Allow)
+		}
 		return nil
 	case "nat":
 		go func() {
@@ -119,20 +142,79 @@ func (e *engine) handle(m in) error {
 	return fmt.Errorf("pedido desconhecido: %q", m.Op)
 }
 
-func (e *engine) start(m in) error {
+// open começa uma transmissão sem prender a leitura dos pedidos: a pessoa pode levar minutos na
+// janela de escolha, ou desistir pelo aplicativo.
+func (e *engine) open(m in) {
 	e.halt("")
-	var stream media.Stream
-	var err error
+	ctx, cancel := context.WithCancel(context.Background())
+	e.mu.Lock()
+	e.turn++
+	turn := e.turn
+	e.opening = cancel
+	e.mu.Unlock()
+	go func() {
+		stream, label, err := e.source(ctx, m)
+		e.mu.Lock()
+		mine := e.turn == turn && ctx.Err() == nil
+		if e.turn == turn {
+			e.opening = nil
+		}
+		e.mu.Unlock()
+		if err == nil && !mine {
+			_ = stream.Stop()
+		}
+		if !mine {
+			cancel()
+			return
+		}
+		if err != nil {
+			cancel()
+			e.log.Error("começar", "err", err)
+			e.emit(out{Ev: "error", State: "start", Error: code(err)})
+			return
+		}
+		e.live(ctx, cancel, m, stream, label)
+	}()
+}
+
+func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error) {
 	switch m.Source {
 	case "test":
-		stream, err = media.NewClip()
-	default:
-		err = fmt.Errorf("fonte desconhecida: %q", m.Source)
+		s, err := media.NewClip()
+		return s, "", err
+	case "screen", "window":
+		q, err := media.FindQuality(m.Quality)
+		if err != nil {
+			return nil, "", err
+		}
+		s, err := media.StartScreen(ctx, media.ScreenOptions{
+			Kind: media.SourceKind(m.Source), Quality: q, Audio: m.Audio, Self: os.Getppid(), Software: m.Software,
+			Pattern: os.Getenv("GHOSTSEAT_IMAGEM_DE_TESTE"), Log: e.log,
+			OnSound:  func(s audio.Sound) { e.emit(out{Ev: "sound", Sound: &s}) },
+			OnHidden: func(on bool) { e.emit(out{Ev: "hidden", Hidden: &on}) },
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		return s, s.Label(), nil
 	}
-	if err != nil {
-		return err
+	return nil, "", fmt.Errorf("fonte desconhecida: %q", m.Source)
+}
+
+// code resume o erro para o aplicativo escolher o texto.
+func code(err error) string {
+	for e, c := range map[error]string{
+		media.ErrCancelled: "cancelado", media.ErrEnded: "janela_fechou", media.ErrStalled: "captura_parou",
+		media.ErrNoEncoder: "sem_codificador", media.ErrUnavailable: "sem_captura",
+	} {
+		if errors.Is(err, e) {
+			return c
+		}
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	return "captura"
+}
+
+func (e *engine) live(ctx context.Context, cancel context.CancelFunc, m in, stream media.Stream, label string) {
 	hub := send.NewHub(send.Config{ICEServers: m.ICE, Log: e.log, OnEvent: func(ev send.Event) {
 		e.emit(out{Ev: ev.Kind, Peer: ev.Peer, Call: ev.Call, SDP: ev.SDP, Candidate: ev.Candidate, State: ev.State, AfterMs: ev.After.Milliseconds(), Path: ev.Path})
 	}}, stream)
@@ -140,33 +222,36 @@ func (e *engine) start(m in) error {
 	e.stream, e.hub, e.stop = stream, hub, cancel
 	e.mu.Unlock()
 	info := stream.Info()
-	e.emit(out{Ev: "started", Info: &info})
-	go func() {
-		tick := time.NewTicker(time.Second)
-		defer tick.Stop()
-		for {
-			select {
-			case <-tick.C:
-				if s := hub.Stats(); len(s) > 0 {
-					e.emit(out{Ev: "stats", Peers: s})
-				}
-			case err, ok := <-stream.Err():
-				if ok && err != nil {
-					e.halt(err.Error())
-				}
-				return
-			case <-ctx.Done():
-				return
+	e.emit(out{Ev: "started", Info: &info, Label: label})
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-tick.C:
+			if s := hub.Stats(); len(s) > 0 {
+				e.emit(out{Ev: "stats", Peers: s, Kbps: hub.Kbps()})
 			}
+		case err, ok := <-stream.Err():
+			if ok && err != nil {
+				e.log.Error("a captura terminou", "err", err)
+				e.halt(code(err))
+			}
+			return
+		case <-ctx.Done():
+			return
 		}
-	}()
-	return nil
+	}
 }
 
 func (e *engine) halt(why string) {
 	e.mu.Lock()
 	stream, hub, cancel := e.stream, e.hub, e.stop
 	e.stream, e.hub, e.stop = nil, nil, nil
+	if e.opening != nil {
+		e.opening()
+		e.opening = nil
+	}
+	e.turn++
 	e.mu.Unlock()
 	if hub == nil {
 		return
@@ -185,7 +270,7 @@ func main() {
 		level = slog.LevelDebug
 	}
 	e := &engine{enc: json.NewEncoder(os.Stdout), log: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))}
-	e.emit(out{Ev: "ready", Version: version})
+	e.emit(out{Ev: "ready", Version: version, Screen: media.ScreenAvailable})
 	r := bufio.NewScanner(os.Stdin)
 	r.Buffer(make([]byte, 64<<10), 1<<20)
 	for r.Scan() {
