@@ -80,7 +80,9 @@ jobs:
         run: |
           node testes/digitar.mjs
           node testes/ponta-a-ponta.mjs
+          node testes/cliques.mjs
           node testes/camera.mjs
+          node testes/configuracoes.mjs
 
   publicar:
     needs: provar
