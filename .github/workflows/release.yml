@@ -1,0 +1,190 @@
+name: Release
+# A version tag (v0.5.0) builds, proves on clean machines and publishes. By hand, it stops before publishing.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  # Without a tag, an old version, so the update tests still have somewhere to go.
+  VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.1' }}
+  # Never published: the update tests go from VERSION to this one.
+  NEXT: 99.0.0
+  PAGES: https://wycktor-dev.github.io/ghostseat
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: --linux, file: Ghostseat-Linux.AppImage }
+          - { os: windows-latest, target: --win, file: Ghostseat-Setup.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: ./.github/actions/motor
+        with: { versao: '${{ github.ref_name }}' }
+      - name: Address of the signaling server
+        env: { SERVER: '${{ secrets.GHOSTSEAT_SERVIDOR }}' }
+        run: |
+          test -n "$SERVER" || { echo 'The GHOSTSEAT_SERVIDOR secret is missing'; exit 1; }
+          node -e 'require("fs").writeFileSync("app/servidor.json", JSON.stringify({ url: process.env.SERVER }))'
+      - name: Installers of this version and of the next one
+        working-directory: app
+        run: |
+          npm ci
+          npm run instalador -- ${{ matrix.target }} -c.extraMetadata.version="${VERSION#v}"
+          npm run instalador -- ${{ matrix.target }} -c.extraMetadata.version="$NEXT" -c.directories.output=dist-next
+      - name: Flatpak
+        if: runner.os == 'Linux'
+        env: { KEY: '${{ secrets.GHOSTSEAT_FLATPAK_KEY }}' }
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends flatpak ostree
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.electronjs.Electron2.BaseApp//26.08
+          mkdir -m 700 "$RUNNER_TEMP/gnupg"
+          gpg --homedir "$RUNNER_TEMP/gnupg" --batch --quiet --import <<< "$KEY"
+          pack() { node packaging/flatpak/build.mjs --app "app/$1/linux-unpacked" --site "$2" --url "$PAGES" --version "$3" --gpg-home "$RUNNER_TEMP/gnupg"; }
+          pack dist site "${VERSION#v}"
+          pack dist-next site-next "$NEXT"
+          # An archive keeps the exact file names.
+          tar -cf site.tar site && tar -cf site-next.tar site-next
+      - uses: actions/upload-artifact@v7
+        with: { name: '${{ matrix.file }}', path: 'app/dist/${{ matrix.file }}', retention-days: 7, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: 'next-${{ matrix.file }}', path: 'app/dist-next/${{ matrix.file }}', retention-days: 2, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with: { name: flatpak, path: site.tar, retention-days: 7, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with: { name: next-flatpak, path: site-next.tar, retention-days: 2, if-no-files-found: error }
+
+  # A clean machine, without GStreamer: the app has to work only with what came in it.
+  prove:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, file: Ghostseat-Linux.AppImage, browser: /usr/bin/google-chrome }
+          - { os: windows-latest, file: Ghostseat-Setup.exe, browser: 'C:/Program Files/Google/Chrome/Application/chrome.exe' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run: { shell: bash }
+    env: { NAVEGADOR: '${{ matrix.browser }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: '${{ matrix.file }}', path: ready }
+      - uses: actions/download-artifact@v8
+        with: { name: 'next-${{ matrix.file }}', path: next }
+      - name: Install
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            MSYS_NO_PATHCONV=1 ./ready/Ghostseat-Setup.exe /S
+            for i in $(seq 60); do [ -f "$LOCALAPPDATA/Programs/ghostseat/Ghostseat.exe" ] && break; sleep 1; done
+            echo "APLICATIVO=$(cygpath -m "$LOCALAPPDATA/Programs/ghostseat/Ghostseat.exe")" >> "$GITHUB_ENV"
+            reg query 'HKCU\Software\Classes\ghostseat\shell\open\command' || true
+            MSYS_NO_PATHCONV=1 "$LOCALAPPDATA/Programs/ghostseat/resources/motor/ghostseat-motor.exe" --conferir
+          else
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libpipewire-0.3-0t64
+            ! command -v gst-inspect-1.0
+            chmod +x ready/*.AppImage && (cd ready && ./Ghostseat-Linux.AppImage --appimage-extract > /dev/null)
+            echo "APLICATIVO=$PWD/ready/squashfs-root/ghostseat" >> "$GITHUB_ENV"
+          fi
+          cd testes && npm ci
+      - name: Use it
+        run: |
+          node testes/digitar.mjs
+          node testes/ponta-a-ponta.mjs
+          node testes/cliques.mjs
+          node testes/camera.mjs
+          node testes/configuracoes.mjs
+          node testes/modais.mjs
+          node testes/sala.mjs
+          node testes/esconder.mjs
+          node testes/janelinha.mjs
+          node testes/queda.mjs
+      - name: Update from this version to the next
+        if: runner.os == 'Windows'
+        run: node testes/file-update.mjs ready/Ghostseat-Setup.exe next/Ghostseat-Setup.exe
+
+  # Fedora has the desktop, the sound server and the Flatpak people really use.
+  prove-flatpak:
+    needs: build
+    runs-on: ubuntu-latest
+    container: { image: 'fedora:44', options: --privileged }
+    timeout-minutes: 40
+    steps:
+      - name: System
+        run: |
+          dnf install -y -q git tar nodejs npm flatpak dbus-daemon dbus-tools glib2 kwin-wayland pipewire wireplumber pipewire-pulseaudio pipewire-utils pulseaudio-utils gnupg2 procps-ng fuse3 xdg-utils chromium mesa-dri-drivers mesa-vulkan-drivers util-linux
+          useradd -m tester
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: '*flatpak', merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: 'Ghostseat-Linux.AppImage', path: ready }
+      - uses: actions/download-artifact@v8
+        with: { name: 'next-Ghostseat-Linux.AppImage', path: next }
+      - name: Install, use, hear, update and open again
+        run: |
+          tar -xf site.tar && tar -xf site-next.tar && chmod +x ready/* next/*
+          chown -R tester: . && install -d -o tester -m 700 /run/user/1000
+          cat > /tmp/prove.sh <<'S'
+          set -e
+          export XDG_RUNTIME_DIR=/run/user/1000 NAVEGADOR=/usr/bin/chromium-browser CI=1
+          (cd testes && npm ci) && (cd app && npm ci)
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          export FLATPAK_USER_DIR=$HOME/.local/share/flatpak
+          node testes/flatpak-update.mjs site site-next
+          export APLICATIVO=$PWD/testes/in-flatpak.sh
+          node testes/sound-split.mjs
+          node testes/janelinha.mjs
+          unset APLICATIVO
+          node testes/file-update.mjs ready/Ghostseat-Linux.AppImage next/Ghostseat-Linux.AppImage
+          S
+          chmod 755 /tmp/prove.sh; runuser -u tester -- bash /tmp/prove.sh
+
+  publish:
+    needs: [prove, prove-flatpak]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment: { name: github-pages, url: '${{ steps.pages.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { pattern: 'Ghostseat-*', path: files, merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: flatpak }
+      - name: Sign the list of files
+        env: { GHOSTSEAT_UPDATE_KEY: '${{ secrets.GHOSTSEAT_UPDATE_KEY }}' }
+        run: node packaging/sign-update.mjs "$VERSION" files
+      - name: Flatpak repository
+        run: |
+          tar -xf site.tar
+          cp packaging/flatpak/index.html site/
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+      - id: pages
+        uses: actions/deploy-pages@v5
+      - name: Release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          title="Ghostseat ${VERSION#v}"
+          gh release create "$VERSION" files/* --title "${title/-/ }" --notes-file docs/release-notes.md

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=@NAME@
+Comment=Transmissão de tela entre amigos
+Exec=ghostseat %u
+Icon=@ID@
+Terminal=false
+Categories=AudioVideo;Network;
+MimeType=x-scheme-handler/@SCHEME@;
+StartupWMClass=@ID@

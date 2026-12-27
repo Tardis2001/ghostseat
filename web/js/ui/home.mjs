@@ -1,17 +1,19 @@
-import { BRAND, DOWNLOADS } from '../brand.mjs';
+import { BRAND, DOWNLOADS, INSTALL_LINUX } from '../brand.mjs';
 import { hide, log } from '../log.mjs';
 import { look } from '../session.mjs';
-import { h, store } from './dom.mjs';
+import { copyText } from './copylog.mjs';
+import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 import { openSettings } from './settings.mjs';
 import { errorText } from './text.mjs';
+import { updateNotice } from './updates.mjs';
 
 const field = (label, props) => {
   const input = h('input', props);
   return { el: h('label.campo', {}, h('span', {}, label), input), input };
 };
 
-const brand = () => h('div.marca', {}, h('img', { src: '/imagens/logo.svg', alt: '', width: 72, height: 72 }), h('h1', {}, BRAND.name));
+const brand = () => h('div.marca', {}, h('img', { src: '/imagens/icone-192.png', alt: '', width: 96, height: 96 }), h('h1', {}, BRAND.name));
 
 /** Um envio por vez: o botão mostra que está trabalhando e volta se der erro. */
 function busy(button, error, label, run) {
@@ -78,7 +80,9 @@ export function homeView(api, { message = '' } = {}) {
     password.input.focus();
   } }, 'Adicionar senha');
 
+  const notice = updateNotice();
   const el = h('main.inicio', {},
+    notice.el,
     api.isApp && h('button.redondo.canto', { type: 'button', 'aria-label': 'Configurações', title: 'Configurações', onclick: () => {
       if (document.querySelector('dialog[open]')) return;
       const bridge = globalThis.ghostseat;
@@ -93,10 +97,10 @@ export function homeView(api, { message = '' } = {}) {
       link.el,
       enter,
       error,
-      !api.isApp && h('p.sub', {}, 'Para criar salas e transmitir, ', h('a', { href: downloadLink() ?? DOWNLOADS.windows }, 'baixe o aplicativo'), '.'),
+      !api.isApp && h('p.sub', {}, 'Para criar salas e transmitir, ', installButton('linkado', 'baixe o aplicativo'), '.'),
     ));
   queueMicrotask(() => (name.input.value ? null : name.input.focus()));
-  return { el };
+  return { el, destroy: notice.close };
 }
 
 /** Quem abriu o link: falta só o nome e, se houver, a senha. */
@@ -142,11 +146,29 @@ export function joinView(api, target) {
   return { el };
 }
 
-/** O instalador certo para este computador, ou null no celular. */
-export function downloadLink() {
+/** Which installer fits this computer: 'windows', 'linux', or null on a phone. */
+export function installer() {
   const ua = navigator.userAgent;
   if (/android|iphone|ipad|mobile/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return null;
-  if (/windows/i.test(ua)) return DOWNLOADS.windows;
-  if (/linux|x11/i.test(ua)) return DOWNLOADS.linux;
+  if (/windows/i.test(ua)) return 'windows';
+  if (/linux|x11/i.test(ua)) return 'linux';
   return null;
+}
+
+/** On Linux the app is installed with one command. */
+export function installOnLinux() {
+  dialog(
+    h('h2', {}, 'Instalar no Linux'),
+    h('p.sub', {}, 'Execute este comando no terminal:'),
+    h('code.comando', {}, INSTALL_LINUX),
+    h('button.botao.principal.grande', { type: 'button', onclick: () => copyText(INSTALL_LINUX, 'Comando copiado') }, icon('link', 18), 'Copiar comando'),
+    h('p.sub', {}, 'Sem suporte a Flatpak? ', h('a', { href: DOWNLOADS.linux }, 'Baixe o AppImage'), '.'),
+  );
+}
+
+/** A link or a button that installs the app here. */
+export function installButton(kind, ...content) {
+  return installer() === 'linux'
+    ? h(`button.${kind}`, { type: 'button', onclick: installOnLinux }, content)
+    : h(`a.${kind}`, { href: DOWNLOADS.windows }, content);
 }

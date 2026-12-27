@@ -56,10 +56,12 @@ const api = {
     enter(await Session.join(target.base, { room: target.room, name, password, client }), target.base);
   },
   home: (message) => {
+    bridge?.setRoom(false);
     if (!bridge) history.replaceState(null, '', '/');
     show(homeView(api, { message }));
   },
   openRoom: (target) => {
+    bridge?.setRoom(false);
     if (!bridge) history.replaceState(null, '', `/s/${target.room}`);
     show(joinView(api, target));
   },
@@ -67,6 +69,7 @@ const api = {
 
 function enter(s) {
   session = s;
+  bridge?.setRoom(true);
   log('sala', `entrou, ${s.members.length} na sala`);
   if (!bridge) history.replaceState(null, '', `/s/${s.room}`);
   s.addEventListener('ended', ({ detail }) => {

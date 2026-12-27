@@ -155,7 +155,7 @@ test('a página abre no início e no link da sala, com proteção', async () => 
     assert.match(r.headers.get('content-security-policy'), /default-src 'none'/);
     assert.equal(r.headers.get('referrer-policy'), 'no-referrer');
   }
-  for (const [file, type] of [['/imagens/logo.svg', 'image/svg+xml'], ['/manifest.webmanifest', 'application/manifest+json'], ['/fontes/inter.woff2', 'font/woff2']]) {
+  for (const [file, type] of [['/imagens/favicon.svg', 'image/svg+xml'], ['/manifest.webmanifest', 'application/manifest+json'], ['/fontes/inter.woff2', 'font/woff2']]) {
     const r = await fetch(base + file);
     assert.equal(r.status, 200, file);
     assert.equal(r.headers.get('content-type'), type);

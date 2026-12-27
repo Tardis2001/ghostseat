@@ -1,6 +1,6 @@
 // O que os testes de tela têm em comum: servidor, aplicativos sem janela nem som, e navegador.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { _electron, chromium } from 'playwright-core';
 export const root = fileURLToPath(new URL('..', import.meta.url));
 // APLICATIVO=caminho testa o aplicativo já empacotado.
 const packed = process.env.APLICATIVO;
-const electronPath = packed ?? createRequire(join(root, 'app/package.json'))('electron');
+const localElectron = existsSync(join(root, 'app/node_modules')) ? createRequire(join(root, 'app/package.json'))('electron') : packed;
 export const shots = join(root, 'testes/registros');
 mkdirSync(shots, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'ghostseat-teste-'));
@@ -44,8 +44,9 @@ function listen(page, name) {
   return page;
 }
 
-export async function openApp(name, { server, args = [], size, env = {} }) {
-  const a = await _electron.launch({ executablePath: electronPath, args: [...(packed ? [] : [join(root, 'app')]), ...quiet, ...args], env: { ...process.env, GHOSTSEAT_SERVIDOR: server, GHOSTSEAT_PERFIL: join(tmp, name), GHOSTSEAT_IMAGEM_DE_TESTE: 'smpte', ...env } });
+/** `plain`: always the app from this folder. `installed`: the path of another one. `loud`: plays sound for real. Give it an output nobody hears (PULSE_SINK). */
+export async function openApp(name, { server, args = [], size, env = {}, loud = false, plain = false, installed = !plain && packed }) {
+  const a = await _electron.launch({ executablePath: installed || localElectron, args: [...(installed ? [] : [join(root, 'app')]), ...quiet.filter((q) => !loud || q !== '--mute-audio'), ...args], env: { ...process.env, GHOSTSEAT_SERVIDOR: server, GHOSTSEAT_PERFIL: join(tmp, name), GHOSTSEAT_IMAGEM_DE_TESTE: 'smpte', ...env } });
   // Fecha direto: transmitindo, o aplicativo perguntaria antes.
   closers.push(() => a.evaluate(({ app }) => app.exit(0)).catch(() => {}));
   const page = listen(await a.firstWindow(), name);
@@ -61,6 +62,21 @@ export async function openApp(name, { server, args = [], size, env = {} }) {
   });
   page.clipboard = () => a.evaluate(({ clipboard }) => clipboard.readText());
   return page;
+}
+
+/**
+ * Opens an installed app like the menu does, without the Node debugger: that one holds a closing app open.
+ * Resolves with its page, reached through the port.
+ */
+export async function openInstalled(file, port, { env = {}, args = [] } = {}) {
+  spawn(file, [`--remote-debugging-port=${port}`, '--mute-audio', ...args], { env: { ...process.env, GHOSTSEAT_IMAGEM_DE_TESTE: 'smpte', ...env }, stdio: 'ignore', detached: true }).unref();
+  for (const end = Date.now() + 40_000; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) {
+    const remote = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
+    const page = remote?.contexts()[0]?.pages()[0];
+    if (page) return page;
+    await remote?.close();
+  }
+  throw new Error(`${file} did not open`);
 }
 
 let browser;

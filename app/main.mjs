@@ -1,11 +1,13 @@
 import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, powerMonitor, protocol, screen, session, shell } from 'electron';
 import { totalmem } from 'node:os';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Engine } from './engine.mjs';
+import { adoptAppImage, host, sandbox } from './sandbox.mjs';
+import { fileSource, flatpakSource, replaceFile, Updates } from './updates.mjs';
 import { readUsage } from './usage.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +29,11 @@ function serverAddress() {
 const config = { server: serverAddress(), platform: process.platform, version: app.getVersion(), memMB: Math.round(totalmem() / 1048576) };
 
 app.setName(BRAND.name);
+// The window and the menu entry only match when both use the Flatpak id.
+if (sandbox) {
+  app.setDesktopName(`${sandbox.id}.desktop`);
+  if (!process.env.GHOSTSEAT_PERFIL) adoptAppImage({ name: BRAND.name, slug: BRAND.slug, scheme: BRAND.scheme, to: app.getPath('userData') });
+}
 if (process.env.GHOSTSEAT_PERFIL) app.setPath('userData', resolve(process.env.GHOSTSEAT_PERFIL));
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 // Na mesma casa, os dois computadores se acham pelo endereço local, sem depender de mDNS.
@@ -106,6 +113,44 @@ StartupWMClass=${BRAND.slug}
   }
 }
 
+// --- updates (updates.mjs) ---
+
+/** The system is shutting down: this is no time to install anything. */
+let shutdown = false;
+
+function updateSource() {
+  // A copy under test only updates itself when the test says from where.
+  const feed = process.env.GHOSTSEAT_UPDATE_FEED;
+  if (!packed || (process.env.GHOSTSEAT_PERFIL && !feed)) return null;
+  if (sandbox) return flatpakSource({ host, sandbox });
+  const appImage = process.platform === 'linux' && process.env.APPIMAGE;
+  if (!appImage && process.platform !== 'win32') return null;
+  const setup = (file, ...args) => spawn(file, ['--updated', '/S', ...args], { detached: true, stdio: 'ignore' }).unref();
+  return fileSource({
+    feed: feed || `${BRAND.repo}/releases/latest/download`,
+    key: process.env.GHOSTSEAT_UPDATE_KEY || readFileSync(join(here, 'update-key.pub'), 'utf8'),
+    dir: join(app.getPath('userData'), 'updates'),
+    platform: process.platform,
+    version: app.getVersion(),
+    ...(appImage
+      ? { install: (file) => replaceFile(file, appImage), restart: () => (openAppImage(appImage), app.quit()) }
+      : { restart: (file) => (setup(file, '--force-run'), app.exit(0)), quit: (file) => shutdown || setup(file) }),
+  });
+}
+
+/**
+ * Opens the new AppImage as soon as this copy closes. Not app.relaunch: Chromium starts programs without the
+ * right to gain privileges, and then the AppImage cannot mount itself and hangs.
+ */
+function openAppImage(file) {
+  const env = { ...process.env };
+  for (const k of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD']) delete env[k];
+  const script = 'old=$1; shift; while kill -0 "$old" 2>/dev/null; do sleep 0.1; done; exec "$0" "$@"';
+  spawn('sh', ['-c', script, file, String(process.pid), ...process.argv.slice(1)], { env, detached: true, stdio: 'ignore' }).unref();
+}
+
+const updates = new Updates({ source: updateSource(), onChange: (s) => win?.webContents.send('updates', s), log: (line) => win?.webContents.send('log', line) });
+
 async function serve(request) {
   const url = new URL(request.url);
   const path = normalize(join(web, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
@@ -147,8 +192,9 @@ function createWindow() {
     setTimeout(() => (asked = false), 4000);
   });
   // O Windows está desligando ou trocando de usuário: perguntar só atrasaria.
-  for (const e of ['query-session-end', 'session-end']) win.on(e, () => (asked = true));
+  for (const e of ['query-session-end', 'session-end']) win.on(e, () => (asked = shutdown = true));
   win.on('closed', () => {
+    updates.setBusy(false);
     win = null;
     normal = null;
     live = false;
@@ -277,6 +323,19 @@ function miniOff() {
 
 ipcMain.on('mini-size', (e, w, h) => ours(e) && normal && win?.setContentSize(whole(w, MINI_MIN[0], 1280), whole(h, MINI_MIN[1], 900)));
 
+ipcMain.on('updates', (e) => (e.returnValue = updates.state));
+ipcMain.on('updates:check', (e) => ours(e) && updates.check());
+ipcMain.on('updates:restart', (e) => ours(e) && restart());
+ipcMain.on('room', (e, on) => ours(e) && updates.setBusy(on === true));
+
+async function restart() {
+  if (updates.state.status !== 'ready') return;
+  asked = true;
+  engine.stop();
+  await updates.restart();
+  if (sandbox) app.quit();
+}
+
 ipcMain.on('live', (e, on) => ours(e) && (live = on === true));
 ipcMain.on('close', (e) => ours(e) && win?.destroy());
 ipcMain.on('link:ready', (e) => {
@@ -296,11 +355,12 @@ app.whenReady().then(() => {
   const first = linkIn(process.argv);
   if (first) openLink(first);
   createWindow();
+  updates.start();
 });
 
 // O sistema está desligando, ou alguém mandou fechar por fora: vai direto. A pergunta é só para o X.
 app.on('before-quit', () => (asked = true));
-app.whenReady().then(() => powerMonitor.on('shutdown', () => app.quit()));
+app.whenReady().then(() => powerMonitor.on('shutdown', () => ((shutdown = true), app.quit())));
 
 app.on('window-all-closed', () => app.quit());
-app.on('quit', () => engine.stop());
+app.on('quit', () => (engine.stop(), updates.quit()));

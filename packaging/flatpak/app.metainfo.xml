@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>@ID@</id>
+  <name>@NAME@</name>
+  <summary>Transmissão de tela entre amigos</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <developer id="io.github.wycktor_dev"><name>wycktor-dev</name></developer>
+  <description><p>Transmissão de tela direta entre amigos, sem o vídeo passar por um servidor.</p></description>
+  <launchable type="desktop-id">@ID@.desktop</launchable>
+  <url type="homepage">@REPO@</url>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="@VERSION@" date="@DATE@"/></releases>
+</component>

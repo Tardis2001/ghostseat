@@ -153,6 +153,9 @@ button, input { font: inherit; color: inherit; }
 .codigo.controle.menor:hover { background: var(--fundo-4); }
 .par { display: flex; gap: var(--e-2); flex-wrap: wrap; justify-content: center; }
 .faixa { display: flex; align-items: center; gap: var(--e-3); position: fixed; left: 50%; top: var(--e-4); translate: -50% 0; background: var(--fundo-3); border-radius: var(--canto-2); padding: var(--e-2) var(--e-4); box-shadow: var(--sombra); z-index: 20; font-size: var(--t-2); max-width: calc(100vw - 32px); animation: descer var(--suave) both; }
+.novidade .botao { min-height: 32px; padding: 0 var(--e-3); }
+.novidade { padding: var(--e-2) var(--e-2) var(--e-2) var(--e-4); }
+.botao.fixo { min-width: 148px; }
 .painel { position: absolute; left: var(--e-4); bottom: 84px; z-index: 6; width: min(340px, calc(100vw - 32px)); display: grid; gap: var(--e-2); padding: var(--e-3) var(--e-4); background: var(--fundo-2); border-radius: var(--canto-2); box-shadow: var(--sombra); font-size: var(--t-2); animation: surgir var(--suave) both; }
 .painel .linha { display: flex; gap: var(--e-2); align-items: flex-start; color: var(--texto-2); }
 .painel .linha .icone { margin-top: 2px; }
@@ -214,6 +217,8 @@ h3 { font-size: var(--t-2); color: var(--texto-2); font-weight: 700; }
 .linhas .ajuste + .ajuste { border-top: 1px solid var(--linha); }
 .ajuste .que { display: grid; font-weight: 600; }
 .ajuste .que .sub { font-size: var(--t-1); font-weight: 400; font-variant-numeric: tabular-nums; }
+/* Esta descrição muda sozinha: o espaço de duas linhas já fica guardado. */
+.ajuste.variavel .sub { min-height: 2.9em; }
 .controle-de { display: flex; align-items: center; justify-content: flex-end; gap: var(--e-3); min-width: 0; }
 .controle-de output { width: 84px; flex: none; text-align: right; color: var(--texto-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .controle-de input[type='range'] { flex: 1; min-width: 0; appearance: none; height: 20px; margin: 0; background: none; cursor: pointer; }
@@ -239,6 +244,7 @@ h3 { font-size: var(--t-2); color: var(--texto-2); font-weight: 700; }
 :root { interpolate-size: allow-keywords; }
 .avancado::details-content { height: 0; overflow: clip; transition: height var(--suave), content-visibility var(--suave) allow-discrete; }
 .avancado[open]::details-content { height: auto; }
+.comando { display: block; padding: var(--e-3); border-radius: var(--canto-1); background: var(--fundo-0); font-size: var(--t-2); line-height: 1.5; overflow-wrap: anywhere; user-select: all; }
 .linkado { border: 0; background: none; padding: 0; color: var(--foco); cursor: pointer; text-decoration: underline; font: inherit; }
 .fontes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--e-2); align-content: start; height: min(300px, 38vh); overflow-y: auto; padding: 2px; }
 .fontes .estado { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: var(--e-2); height: calc(min(300px, 38vh) - 4px); }

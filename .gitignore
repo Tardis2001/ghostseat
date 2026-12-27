@@ -18,3 +18,4 @@ motor/pacote/
 .ferramentas/
 *.log
 app/servidor.json
+.flatpak-test/

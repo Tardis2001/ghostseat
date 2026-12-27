@@ -5,6 +5,7 @@ import { copyLogButton } from './copylog.mjs';
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 import { play, setSounds, soundsOn } from './sounds.mjs';
+import { spoken, updateControl } from './updates.mjs';
 
 const bridge = globalThis.ghostseat;
 const number = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -137,14 +138,18 @@ export function openSettings({ onChange, onUsage, now }) {
   fields.uploadMbps.note('Total da transmissão. Em uso: –');
   show();
   const { title, sounds, help } = common(() => box.close());
+  const update = updateControl((text) => version.note(text));
+  const version = row(`Versão ${spoken(bridge.version)}`, 'Atualizações automáticas.', update.button);
+  version.el.classList.add('variavel');
   const box = dialog(
     title,
     h('section', {}, h('h3', {}, 'Perfil'), modes, advanced),
     sounds,
+    h('section', {}, h('h3', {}, 'Atualizações'), version.el),
     help,
-    h('p.sub', {}, `${BRAND.name} ${bridge.version}. Licença AGPL-3.0. Inclui partes do Openlive. `, h('button.linkado', { type: 'button', onclick: () => bridge.openRepo() }, 'Código e créditos')),
+    h('p.sub', {}, `${BRAND.name}. Licença AGPL-3.0. Inclui partes do Openlive. `, h('button.linkado', { type: 'button', onclick: () => bridge.openRepo() }, 'Código e créditos')),
   );
   box.classList.add('larga', 'rolavel', 'configuracoes');
-  box.addEventListener('close', off);
+  box.addEventListener('close', () => (off(), update.close()));
   return box;
 }

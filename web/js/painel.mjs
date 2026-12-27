@@ -7,7 +7,7 @@ const rooms = h('strong', {}, '–');
 const people = h('strong', {}, '–');
 const note = h('p.sub', { role: 'status' }, 'Abrindo…');
 document.getElementById('app').append(h('div.inicio', {}, h('main.cartao', {},
-  h('div.marca', {}, h('img', { src: '/imagens/logo.svg', alt: '', width: 56, height: 56 }), h('h1', {}, 'Agora')),
+  h('div.marca', {}, h('img', { src: '/imagens/icone-192.png', alt: '', width: 72, height: 72 }), h('h1', {}, 'Agora')),
   h('div.numeros', {}, h('div', {}, rooms, h('span.sub', {}, 'salas abertas')), h('div', {}, people, h('span.sub', {}, 'pessoas conectadas'))),
   note)));
 

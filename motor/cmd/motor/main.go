@@ -22,6 +22,7 @@ import (
 	"github.com/wycktor-dev/ghostseat/motor/internal/floating"
 	"github.com/wycktor-dev/ghostseat/motor/internal/media"
 	"github.com/wycktor-dev/ghostseat/motor/internal/nat"
+	"github.com/wycktor-dev/ghostseat/motor/internal/parent"
 	"github.com/wycktor-dev/ghostseat/motor/internal/send"
 	"github.com/wycktor-dev/ghostseat/motor/internal/usage"
 )
@@ -136,7 +137,7 @@ func (e *engine) handle(m in) error {
 		return nil
 	case "float":
 		go func() {
-			r, err := floating.Apply(context.Background(), os.Getppid(), m.Float)
+			r, err := floating.Apply(context.Background(), parent.PID(), m.Float)
 			if err != nil {
 				e.log.Info("janelinha", "err", err)
 			}
@@ -286,7 +287,7 @@ func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error)
 			return nil, "", err
 		}
 		s, err := media.StartScreen(ctx, media.ScreenOptions{
-			Kind: media.SourceKind(m.Source), Quality: q.WithBitrate(m.Bitrate, m.Reduced), Audio: m.Audio, Self: os.Getppid(), Software: m.Software,
+			Kind: media.SourceKind(m.Source), Quality: q.WithBitrate(m.Bitrate, m.Reduced), Audio: m.Audio, Self: parent.PID(), Software: m.Software,
 			Window: m.Window, Monitor: m.Monitor, Title: m.Title,
 			Pattern: os.Getenv("GHOSTSEAT_IMAGEM_DE_TESTE"), Tone: os.Getenv("GHOSTSEAT_SOM_DE_TESTE") != "", Log: e.log,
 			OnSound:  func(s audio.Sound) { e.emit(out{Ev: "sound", Sound: &s}) },

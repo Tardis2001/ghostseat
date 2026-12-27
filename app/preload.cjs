@@ -26,6 +26,14 @@ contextBridge.exposeInMainWorld('ghostseat', {
   setLive: (on) => ipcRenderer.send('live', !!on),
   onClosing: (fn) => listen('closing', fn),
   close: () => ipcRenderer.send('close'),
+  /** In a room, updates wait. */
+  setRoom: (on) => ipcRenderer.send('room', !!on),
+  updates: {
+    get: () => ipcRenderer.sendSync('updates'),
+    check: () => ipcRenderer.send('updates:check'),
+    restart: () => ipcRenderer.send('updates:restart'),
+    listen: (fn) => listen('updates', fn),
+  },
   /** A janelinha por cima das outras. Devolve onde ela estava, ao desligar. */
   mini: (want) => ipcRenderer.invoke('mini', want),
   miniSize: (w, h) => ipcRenderer.send('mini-size', w, h),

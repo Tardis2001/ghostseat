@@ -4,6 +4,7 @@ import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { host, sandbox } from './sandbox.mjs';
 
 const OPS = new Set(['start', 'stop', 'nat', 'offer', 'candidate', 'drop', 'tune', 'bench', 'source', 'float']);
 
@@ -42,23 +43,26 @@ export class Engine {
    */
   async #environment() {
     const dir = dirname(this.#path);
-    if (process.platform !== 'linux' || !existsSync(join(dir, 'lib'))) return process.env;
+    const plain = sandbox ? { ...process.env, GHOSTSEAT_SANDBOX: sandbox.instance, GHOSTSEAT_SANDBOX_PID: String(process.pid) } : process.env;
+    if (process.platform !== 'linux' || !existsSync(join(dir, 'lib'))) return plain;
     this.#env ??= await new Promise((resolve) => {
       const own = {
-        ...process.env,
-        LD_LIBRARY_PATH: [join(dir, 'lib'), process.env.LD_LIBRARY_PATH].filter(Boolean).join(':'),
+        ...plain,
+        LD_LIBRARY_PATH: [host.path(join(dir, 'lib')), sandbox ? '' : process.env.LD_LIBRARY_PATH].filter(Boolean).join(':'),
         GST_PLUGIN_PATH_1_0: '',
-        GST_PLUGIN_SYSTEM_PATH_1_0: join(dir, 'gstreamer-1.0'),
+        GST_PLUGIN_SYSTEM_PATH_1_0: host.path(join(dir, 'gstreamer-1.0')),
         GST_REGISTRY_1_0: join(this.#cache, 'gstreamer.bin'),
         GST_REGISTRY_FORK: 'no',
       };
-      execFile(this.#path, ['--conferir'], { timeout: 15_000 }, (error) => resolve(error ? own : process.env));
+      const [file, args, env] = host.command(this.#path, ['--conferir'], plain);
+      execFile(file, args, { timeout: 15_000, env }, (error) => resolve(error ? own : plain));
     });
     return this.#env;
   }
 
   #open(env) {
-    const child = (this.#child = spawn(this.#path, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env }));
+    const [file, args, vars] = host.command(this.#path, [], env);
+    const child = (this.#child = spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: vars }));
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('o motor não respondeu')), 10_000);
       const gone = (why) => {
@@ -102,7 +106,7 @@ export class Engine {
     if (!child) return;
     // Fechar a entrada pede para sair com calma. Se travar, encerra à força.
     child.stdin.end();
-    const timer = setTimeout(() => child.kill('SIGKILL'), 4000);
+    const timer = setTimeout(() => child.kill(sandbox ? 'SIGTERM' : 'SIGKILL'), 4000);
     child.once('exit', () => clearTimeout(timer));
   }
 }

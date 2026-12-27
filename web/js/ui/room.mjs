@@ -7,7 +7,7 @@ import { networkReport } from '../report.mjs';
 import { Resources } from '../resources.mjs';
 import { copyLogButton, copyText, setSummary } from './copylog.mjs';
 import { confirm, dialog, fill, h, keep, store, toast } from './dom.mjs';
-import { downloadLink } from './home.mjs';
+import { installButton, installer } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { Mini } from './mini.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
@@ -334,14 +334,13 @@ export function roomView(api, session, leave) {
 
   /** O navegador não transmite: abre no aplicativo ou baixa. */
   function needApp() {
-    const file = downloadLink();
     const q = new URLSearchParams({ sala: session.link, nome: store.get('nome') ?? '' });
     const box = dialog(
       h('h2', {}, 'Transmita pelo aplicativo'),
-      file
+      installer()
         ? [
             h('a.botao.principal.grande', { href: `${BRAND.scheme}://entrar?${q}`, onclick: () => (box.close(), pause()) }, 'Abrir no aplicativo'),
-            h('a.botao.grande', { href: file }, icon('download', 18), 'Baixar aplicativo'),
+            installButton('botao.grande', icon('download', 18), 'Baixar aplicativo'),
             h('p.sub', {}, 'Após instalar, volte a esta página e clique em Abrir no aplicativo.'),
           ]
         : h('p', {}, `A transmissão está disponível apenas no computador. Abra este link em um computador para instalar o ${BRAND.name}.`),

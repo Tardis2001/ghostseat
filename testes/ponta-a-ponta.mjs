@@ -89,7 +89,17 @@ await run(async () => {
   await button(web, 'Transmitir').click();
   const box = web.getByRole('dialog');
   await box.getByText('Transmita pelo aplicativo').waitFor();
-  assert.match(await box.getByRole('link', { name: 'Baixar aplicativo' }).getAttribute('href'), /releases\/latest\/download\/Ghostseat-/);
+  // On Windows it is a download. On Linux it is a command for the terminal.
+  if (process.platform === 'win32') assert.match(await box.getByRole('link', { name: 'Baixar aplicativo' }).getAttribute('href'), /releases\/latest\/download\/Ghostseat-Setup.exe$/);
+  else {
+    await box.getByRole('button', { name: 'Baixar aplicativo' }).click();
+    const help = web.locator('dialog[open]').last();
+    assert.match(await help.locator('.comando').textContent(), /^flatpak install --user https:\/\/\S+\.flatpakref$/);
+    await web.waitForTimeout(300);
+    await web.screenshot({ path: join(shots, 'install-linux.png') });
+    await web.keyboard.press('Escape');
+    await help.waitFor({ state: 'visible' });
+  }
   const shortcut = await box.getByRole('link', { name: 'Abrir no aplicativo' }).getAttribute('href');
   await web.screenshot({ path: join(shots, 'aviso.png') });
   await box.getByRole('button', { name: 'Fechar' }).click();

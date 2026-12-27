@@ -4,6 +4,8 @@ export const BRAND = {
   slug: 'ghostseat',
   // Atalho que abre o aplicativo pelo navegador: ghostseat://
   scheme: 'ghostseat',
+  // Flatpak application id. Changing it makes everyone install again.
+  flatpak: 'io.github.wycktor_dev.Ghostseat',
   repo: 'https://github.com/wycktor-dev/ghostseat',
 };
 
@@ -13,3 +15,5 @@ export const DOWNLOADS = {
   windows: `${latest}/${BRAND.name}-Setup.exe`,
   linux: `${latest}/${BRAND.name}-Linux.AppImage`,
 };
+/** Installs the Flatpak, which updates itself. */
+export const INSTALL_LINUX = `flatpak install --user https://wycktor-dev.github.io/ghostseat/${BRAND.slug}.flatpakref`;
