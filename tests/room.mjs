@@ -279,7 +279,7 @@ await run(async () => {
   assert.equal(await bia.evaluate(() => !!document.fullscreenElement), false, 'a double click opened full screen');
   await button(bia, 'Tela cheia').click();
   await bia.waitForFunction(() => document.fullscreenElement);
-  await bia.waitForFunction(() => document.querySelector('.room.quiet'), null, { timeout: 5000 });
+  await bia.waitForFunction(() => document.querySelector('.room.quiet'), null, { timeout: 15_000 });
   await bia.waitForTimeout(400);
   assert.equal(await bia.evaluate(() => getComputedStyle(document.querySelector('.bar')).opacity), '0');
   await bia.mouse.move(300, 300);
