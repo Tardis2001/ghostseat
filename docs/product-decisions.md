@@ -45,7 +45,8 @@ microphone is never requested.
 - Technical terms with numbers, sliders instead of number fields, no usage bars.
 - Each viewer picks the quality they receive, among the same ones as streaming and never above it. The streamer makes at most two extra versions, and only with a graphics card. Whoever does not fit is told and gets the closest one.
 - The app never lowers the quality because the computer runs short of graphics card, CPU or memory. It warns, with a button to lower it, and the choice is the person's. What still adapts by itself is the connection: without that, the video freezes. Measured on the owner's PC with a game at 90% of the card and this app at 2%: 720p and 1080p lose the same frames, so a smaller picture gives nothing back.
-- Bitrate is automatic by default. Set by hand, it is a ceiling per viewer.
+- The bitrate has a general level: automatic, low, medium and high, with a number for each quality, in any profile. The same control is in the share dialog. A number of the person's own locks it, is fixed, and is only for that size and frame rate. Only the automatic one is a range: it goes from one level to another with the connection.
+- The chosen bitrate always goes out. Whoever's connection does not take it gets the same picture with less weight, apart, and the others are not touched. 480p is the last resort, and the person is told.
 
 ## Floating window
 

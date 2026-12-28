@@ -37,5 +37,10 @@ export function slider(name, { min, max, step, unit, off, offFirst = false, ends
       input.value = !ends || v > 0 ? v : offFirst ? min - step : max + step;
       paint();
     },
+    /** Locked, it only shows. `shown` takes the place of the value, such as a range. */
+    lock(on, shown = '') {
+      input.disabled = on;
+      if (shown) input.setAttribute('aria-valuetext', (value.textContent = shown));
+    },
   };
 }

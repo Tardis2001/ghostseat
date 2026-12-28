@@ -11,7 +11,7 @@ import { installButton, installer } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { Floating } from './floating.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
-import { BITRATE, label as qualityName, watchPick } from '../settings.mjs';
+import { BITRATE, current, label as qualityName, load, save, watchPick } from '../settings.mjs';
 import { lighter } from '../strain.mjs';
 import { openSettings } from './settings.mjs';
 import { askShare } from './share.mjs';
@@ -383,7 +383,14 @@ export function roomView(api, session, leave) {
   async function askSource(now) {
     if (document.querySelector('dialog[open]')) return null;
     const bridge = globalThis.ghostseat;
-    return askShare({ ownPicker: bridge.ownPicker, sources: bridge.sources, limits: resources.limits, best: publisher.best(), people: session.members.length - 1, now });
+    return askShare({ ownPicker: bridge.ownPicker, sources: bridge.sources, limits: resources.limits, best: publisher.best(), people: session.members.length - 1, now, onLevel });
+  }
+
+  /** The level is one thing only, in the settings and in the share dialog. */
+  function onLevel(level) {
+    const { mode, limits } = current();
+    save(mode, { ...limits, level });
+    resources.setLimits(load());
   }
 
   async function onChangeSource() {

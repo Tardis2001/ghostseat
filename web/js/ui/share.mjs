@@ -1,21 +1,21 @@
 // Picking what to share. On Linux the system itself shows the list of windows.
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
-import { number, slider } from './controls.mjs';
+import { number, slider, toggle } from './controls.mjs';
 import { BITRATE, bitrates, capQuality, effort, handmade, HEIGHTS, label, LEVELS, MAX_BITRATE, MIN_BITRATE, setHandmade, uploadText } from '../settings.mjs';
 
 const option = (group, value, checked, ...content) => h('label.option', {}, h('input', { type: 'radio', name: group, value, checked }), ...content);
 
 /**
  * Resolves with the choice, or null if the person gave up. `limits` are the ones in the settings, `best` is a promise
- * with the highest quality the quick test of this computer could take, `people` how many others are in the room, and `now` is what is on air, when it is a
- * swap.
+ * with the highest quality the quick test of this computer could take, `people` how many others are in the room, `now` is what is on air, when it is a
+ * swap, and `onLevel` gets the level of the bitrate if it changed here.
  */
-export function askShare({ ownPicker, sources, limits, best, people = 0, now }) {
+export function askShare({ ownPicker, sources, limits, best, people = 0, now, onLevel = () => {} }) {
   return new Promise((resolve) => {
     let answer = null;
     const last = store.get('share') ?? {};
-    const box = choose({ last: { ...last, ...now }, ownPicker, sources, limits, best, people, now }, (v) => {
+    const box = choose({ last: { ...last, ...now }, ownPicker, sources, limits, best, people, now, onLevel }, (v) => {
       answer = v;
       box.close();
     });
@@ -69,7 +69,7 @@ function sourceList(sources, onPick) {
   return { el, stop: () => clearInterval(timer), setKind: (k) => ((kind = k), show()), get: () => all.find((s) => s.id === picked) ?? null };
 }
 
-function choose({ last, ownPicker, sources, limits, best, people, now }, finish) {
+function choose({ last, ownPicker, sources, limits, best, people, now, onLevel }, finish) {
   const source = last.source === 'screen' ? 'screen' : 'window';
   const fits = (q) => capQuality(q, limits.maxSend) === q;
   const picked = capQuality(last.quality in BITRATE ? last.quality : '720p60', limits.maxSend);
@@ -92,11 +92,16 @@ function choose({ last, ownPicker, sources, limits, best, people, now }, finish)
   const heights = radios('height', HEIGHTS, 'Resolução');
   const rates = radios('fps', [30, 60], 'Quadros por segundo');
   const cost = h('p.sub.held', { role: 'status' });
-  // The number of the level for this quality. Touching it makes it the person's, for this quality only.
+  // The same general choice of the settings. A number of the person's own locks it, and is only for one quality.
+  const names = Object.keys(LEVELS);
+  let level = limits.level;
   const mine = {};
   const own = (q) => (q in mine ? mine[q] : handmade(q) ?? 0);
-  const rate = slider('Taxa de bits', { min: MIN_BITRATE, max: MAX_BITRATE, step: 0.1, unit: ' Mbps', ends: false, note: ' ', onInput: (v) => ((mine[quality()] = v), explain()) });
-  const level = h('button.btn.plain', { type: 'button', onclick: () => ((mine[quality()] = 0), explain()) }, 'Voltar ao nível');
+  const general = slider('Taxa de bits', { min: 0, max: names.length - 1, step: 1, ends: false, text: (v) => LEVELS[names[v]], note: ' ', onInput: (v) => ((level = names[v]), explain()) });
+  const exact = slider('Taxa personalizada', { min: MIN_BITRATE, max: MAX_BITRATE, step: 0.1, unit: ' Mbps', ends: false, note: ' ', onInput: (v) => ((mine[quality()] = v), explain()) });
+  const customize = toggle({ 'aria-label': 'Personalizar taxa de bits', onchange: () => ((mine[quality()] = customize.checked ? reference() : 0), explain()) });
+  /** Where a number of the person's own starts: the one of the level, or the middle one of the automatic. */
+  const reference = () => bitrates(quality(), level === 'auto' ? 'medium' : level, 0)[0];
   const chosen = (el) => el.querySelector('input:checked')?.value;
   const quality = () => `${chosen(heights)}p${chosen(rates)}`;
   function check(q) {
@@ -112,11 +117,15 @@ function choose({ last, ownPicker, sources, limits, best, people, now }, finish)
     if (slow.disabled && slow.checked) rates.querySelector('[value="30"]').checked = true;
     const q = quality();
     const heavy = !!strongest && effort(q) > effort(strongest);
-    const steps = bitrates(q, limits.level, own(q));
-    const auto = steps.length > 1;
-    rate.set(auto ? steps[1] : steps[0]);
-    rate.note(own(q) ? `Definida por você para ${label(q)}.` : auto ? `Automática: de ${number(steps[0])} a ${number(steps.at(-1))} Mbps, conforme a conexão.` : `Nível ${LEVELS[limits.level]} das configurações.`);
-    level.style.visibility = own(q) ? '' : 'hidden'; // Its place stays: the dialog never changes size.
+    const steps = bitrates(q, level, own(q));
+    const range = bitrates(q, level, 0).map(number);
+    general.set(names.indexOf(level));
+    general.lock(!!own(q));
+    general.note(range.length > 1 ? `De ${range[0]} a ${range.at(-1)} Mbps, conforme a conexão.` : `${range[0]} Mbps para ${label(q)}.`);
+    customize.checked = !!own(q);
+    exact.set(own(q) || reference());
+    exact.lock(!own(q));
+    exact.note(`Valor fixo, só para ${label(q)}.`);
     cost.textContent = heavy ? 'Pode travar neste computador.' : uploadText(steps, people);
     cost.classList.toggle('bad', heavy);
   }
@@ -130,7 +139,7 @@ function choose({ last, ownPicker, sources, limits, best, people, now }, finish)
       option('source', 'screen', source === 'screen', icon('monitor', 28), h('strong', {}, 'Tela inteira'), h('span.sub', {}, 'Toda a tela, com o som do computador'))),
     list?.el,
     h('div.quality-pick', {}, heights, rates),
-    h('div.rate', {}, rate.el, level),
+    h('div.rates', {}, general.el, h('div.rate', {}, exact.el, customize)),
     cost,
     h('div.switch-row', {}, h('span.with-info', {}, h('label', { htmlFor: 'transmitir-som' }, 'Transmitir o som'), info), sound),
     h('div.actions', {}, h('button.btn', { type: 'button', onclick: () => finish(null) }, 'Cancelar'), go),
@@ -141,6 +150,7 @@ function choose({ last, ownPicker, sources, limits, best, people, now }, finish)
     const choice = { source: data.get('source'), quality: quality(), audio: sound.checked };
     store.set('share', choice);
     for (const [q, v] of Object.entries(mine)) setHandmade(q, v);
+    if (level !== limits.level) onLevel(level);
     const s = list?.get();
     if (list && !s) return;
     finish(s ? { ...choice, window: s.window, monitor: s.monitor ?? undefined, title: s.name } : choice);
