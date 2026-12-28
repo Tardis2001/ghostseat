@@ -99,7 +99,7 @@ func TestChosenBitrate(t *testing.T) {
 		kbps     int
 		ceiling  bool
 		want, lo int
-	}{{0, false, 8000, 2000}, {12000, false, 12000, 2000}, {3000, false, 3000, 1500}, {100, false, 1000, 500}, {90000, false, 20000, 2000}, {12000, true, 8000, 2000}, {3000, true, 3000, 1500}} {
+	}{{0, false, 8000, 2000}, {12000, false, 12000, 2000}, {3000, false, 3000, 1500}, {100, false, 1000, 500}, {90000, false, 50000, 2000}, {12000, true, 8000, 2000}, {3000, true, 3000, 1500}} {
 		if got := q.WithBitrate(c.kbps, c.ceiling); got.Kbps != c.want || got.MinKbps != c.lo || got.Height != 1080 {
 			t.Errorf("%d kbps, ceiling %v: %+v", c.kbps, c.ceiling, got)
 		}

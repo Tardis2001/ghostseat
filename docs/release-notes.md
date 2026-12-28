@@ -3,6 +3,7 @@
 ### New
 
 - **Every quality** from 360p to 1080p, each one at 30 or 60 FPS.
+- **Bitrate** by hand up to 50 Mbps per viewer. It was 20.
 - **Who is watching.** Each stream shows how many people watch it, and who they are.
 - **Groups.** The owner of a server can ask for a keyword on first use. Each group has its own keyword and a number of seats, and access lasts while the person keeps coming back at least once every 7 days.
 - **Owner's panel** at `/admin`, behind a login: create, edit and remove groups, take one person out, change a keyword, and see rooms and people live.

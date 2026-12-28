@@ -91,7 +91,7 @@ test('touching a profile becomes Custom, which is kept, and the choices of 0.4.0
     assert.deepEqual(current(), { mode: 'quality', limits: MODES.quality.limits });
     assert.deepEqual([custom().memMB, custom().bitrateMbps], [700, 6], 'the values of Custom are kept');
     save(CUSTOM, { ...limits, bitrateMbps: 900, memMB: 10 });
-    assert.deepEqual([load().bitrateMbps, load().memMB], [20, 450], 'never outside what is safe');
+    assert.deepEqual([load().bitrateMbps, load().memMB], [50, 450], 'never outside what is safe');
   } finally {
     delete globalThis.localStorage;
   }

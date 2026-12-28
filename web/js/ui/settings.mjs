@@ -87,7 +87,7 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
     maxSend: choice('Resolução da transmissão', QUALITIES.toReversed().map((q) => [q, label(q)]), 'Resolução e FPS máximos ao transmitir.', change('maxSend')),
     maxWatch: choice('Resolução ao assistir', [['normal', 'Original'], ['light', '480p 30 FPS']], '480p reduz o uso de download e GPU.', change('maxWatch')),
     bitrateMbps: slider('Taxa de bits', { min: MINIMUM.bitrateMbps, max: MAX_BITRATE, step: 0.5, unit: ' Mbps', off: 'Automática', offFirst: true, note: 'Máximo por espectador. Diminui em conexões lentas.', onChange: change('bitrateMbps') }),
-    uploadMbps: slider('Limite de upload', { min: MINIMUM.uploadMbps, max: 50, step: 0.5, unit: ' Mbps', off: 'Sem limite', onChange: change('uploadMbps') }),
+    uploadMbps: slider('Limite de upload', { min: MINIMUM.uploadMbps, max: 200, step: 0.5, unit: ' Mbps', off: 'Sem limite', onChange: change('uploadMbps') }),
     cpuPct: slider('Limite de CPU', { min: MINIMUM.cpuPct, max: 99, step: 1, unit: '%', off: 'Sem limite', onChange: change('cpuPct') }),
     memMB: slider('Limite de RAM', { min: MINIMUM.memMB, max: ram, step: 50, unit: ' MB', off: 'Sem limite', onChange: change('memMB') }),
     cores: slider('Núcleos de CPU', { min: MINIMUM.cores, max: Math.max(1, cpus - 1), step: 1, unit: '', off: 'Todos', note: 'Usados na captura e na codificação. Aplicado na próxima transmissão.', onChange: change('cores') }),

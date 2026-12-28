@@ -47,7 +47,8 @@ func FindQuality(name string) (Layer, error) {
 // The limits of the bitrate chosen by hand, in kbps.
 const (
 	minBitrate = 1000
-	maxBitrate = 20000
+	// What H.264 allows for 1080p60 (level 4.2).
+	maxBitrate = 50000
 )
 
 // WithBitrate replaces the bitrate of the quality with the one the person chose. Zero: the one of the quality

@@ -27,7 +27,7 @@ export const MODES = {
 /** The safe minimum of each limit, taken from the measurements (docs/performance.md). */
 export const MINIMUM = { memMB: 450, cpuPct: 4, cores: 1, uploadMbps: 1.5, bitrateMbps: 1 };
 /** The highest bitrate, the same as the engine's (engine/internal/media/quality.go). */
-export const MAX_BITRATE = 20;
+export const MAX_BITRATE = 50;
 
 const same = (a, b) => Object.keys(b).every((k) => a[k] === b[k]);
 

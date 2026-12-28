@@ -217,7 +217,7 @@ func (p *Peer) newAPI() (*webrtc.API, error) {
 			gcc.SendSideBWEInitialBitrate(target*100/85),
 			gcc.SendSideBWEMinBitrate(200_000),
 			// With room for the bitrate to go up during the stream, up to the highest value in the settings.
-			gcc.SendSideBWEMaxBitrate(max(target*2, 30_000_000)),
+			gcc.SendSideBWEMaxBitrate(max(target*2, 110_000_000)),
 			gcc.SendSideBWEPacer(newPacer(target/1000)),
 		)
 	})
