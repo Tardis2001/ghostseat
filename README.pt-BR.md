@@ -35,7 +35,7 @@ sem gravação.
 Ele foi feito para ficar ao lado de uma chamada do Discord. A voz continua no Discord, e o Ghostseat tira o app do Discord
 do som que captura, para ninguém ouvir a própria voz de volta.
 
-> **Beta.** Um projeto pessoal, usado por amigos. A interface está em português do Brasil.
+> **Beta.** Um projeto pessoal, usado por amigos. A interface está em português do Brasil e em inglês.
 > O que foi e o que não foi testado de verdade está em [docs/testing.md](docs/testing.md).
 
 ## Instalação

@@ -49,6 +49,11 @@ microphone is never requested.
 - The bitrate has a general level: automatic, low, medium and high, with a number for each quality, in any profile. The same control is in the share dialog. A number of the person's own is fixed, and only for that size and frame rate. Only the automatic one is a range: it goes from one level to another with the connection.
 - The chosen bitrate always goes out, and every viewer gets the full quality. Whoever's connection does not take it is told to pick a lower one: nothing changes by itself, and the others are not touched. The owner's choice, knowing that it takes the protection away from slow connections (`Adapt` in `engine/internal/send` brings it back).
 
+## Language
+
+- Portuguese on a system or browser in Portuguese, English on any other. One click changes it, on the first screen, in the panel and in the settings, and the choice stays.
+- It does not change inside a room, because the page opens again.
+
 ## Floating window
 
 - Only for watching: the tiles, back to the grid, volume, camera, leaving and restoring the window. Streaming, settings and the invite stay in the large one. It is dragged by the strip at the top. Opens at the top right corner of the Discord window and remembers where it was left.

@@ -7,12 +7,15 @@ const listen = (channel, fn) => {
   return () => ipcRenderer.off(channel, on);
 };
 
-const { server, platform, version, memMB } = ipcRenderer.sendSync('config');
+const { server, platform, version, memMB, system } = ipcRenderer.sendSync('config');
 
 contextBridge.exposeInMainWorld('ghostseat', {
   server,
   platform,
   version,
+  /** The language of the system, and the one the interface is in (web/js/i18n.mjs). */
+  system,
+  setLanguage: (id) => ipcRenderer.send('language', String(id)),
   /** The memory of this computer. */
   memMB,
   /** On Linux the list of windows belongs to the system. On Windows it is ours. */

@@ -100,12 +100,12 @@ export async function openInstalled(file, port, { env = {}, args = [] } = {}) {
 }
 
 let browser;
-export async function openBrowser(name) {
+export async function openBrowser(name, { locale = process.env.GHOSTSEAT_TEST_LANG } = {}) {
   if (!browser) {
     browser = await chromium.launch({ executablePath: process.env.TEST_BROWSER ?? '/usr/bin/brave-browser', headless: true, args: ['--mute-audio', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
     closers.push(() => browser.close());
   }
-  return listen(await (await browser.newContext()).newPage(), name);
+  return listen(await (await browser.newContext({ locale })).newPage(), name);
 }
 
 export const button = (page, name) => page.getByRole('button', { name, exact: true });

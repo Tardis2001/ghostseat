@@ -20,9 +20,12 @@ if (!opt.app || !opt.site || !opt.url || !opt.version) throw new Error('missing 
 
 const server = opt.product === 'server';
 const { name: NAME, slug: SLUG, flatpak: ID } = server ? SERVER_APP : BRAND;
-const ABOUT = server
-  ? ['Servidor de salas do Ghostseat', 'Hospeda as salas do Ghostseat neste computador, com um painel para controlar quem entra. O vídeo não passa pelo servidor.'] // english-ok
-  : ['Transmissão de tela entre amigos', 'Transmissão de tela direta entre amigos, sem o vídeo passar por um servidor.']; // english-ok
+// In English and, for whoever has the system in it, Portuguese.
+const [ABOUT, ABOUT_PT] = server
+  ? [['Room server for Ghostseat', 'Hosts Ghostseat rooms on this computer, with a panel to choose who gets in. The video does not go through the server.'],
+    ['Servidor de salas do Ghostseat', 'Hospeda as salas do Ghostseat neste computador, com um painel para controlar quem entra. O vídeo não passa pelo servidor.']] // english-ok
+  : [['Screen sharing between friends', 'Screen sharing straight between friends, without the video going through a server.'],
+    ['Transmissão de tela entre amigos', 'Transmissão de tela direta entre amigos, sem o vídeo passar por um servidor.']]; // english-ok
 const run = (...args) => execFileSync('flatpak', args, { stdio: 'inherit' });
 const repo = join(opt.site, 'flatpak');
 const gpg = (...args) => execFileSync('gpg', ['--homedir', opt['gpg-home'], '--batch', ...args]);
@@ -37,7 +40,7 @@ try {
   const files = join(dir, 'files');
   cpSync(opt.app, join(files, SLUG), { recursive: true });
 
-  const fill = (name) => readFileSync(join(here, name), 'utf8').replaceAll('@ID@', ID).replaceAll('@NAME@', NAME).replaceAll('@SLUG@', SLUG).replaceAll('@SUMMARY@', ABOUT[0]).replaceAll('@ABOUT@', ABOUT[1]).replaceAll('@SCHEME@', BRAND.scheme).replaceAll('@REPO@', BRAND.repo).replaceAll('@VERSION@', opt.version).replaceAll('@DATE@', new Date().toISOString().slice(0, 10));
+  const fill = (name) => readFileSync(join(here, name), 'utf8').replaceAll('@ID@', ID).replaceAll('@NAME@', NAME).replaceAll('@SLUG@', SLUG).replaceAll('@SUMMARY@', ABOUT[0]).replaceAll('@ABOUT@', ABOUT[1]).replaceAll('@SUMMARY_PT@', ABOUT_PT[0]).replaceAll('@ABOUT_PT@', ABOUT_PT[1]).replaceAll('@SCHEME@', BRAND.scheme).replaceAll('@REPO@', BRAND.repo).replaceAll('@VERSION@', opt.version).replaceAll('@DATE@', new Date().toISOString().slice(0, 10));
   mkdirSync(join(files, 'bin'), { recursive: true });
   writeFileSync(join(files, 'bin', SLUG), fill('launch.sh'));
   chmodSync(join(files, 'bin', SLUG), 0o755);

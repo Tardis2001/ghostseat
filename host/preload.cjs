@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('ghostseatHost', {
   listen: (fn) => listen('state', fn),
   setPort: (port) => ipcRenderer.invoke('port', port),
   setAccess: (mode, domain) => ipcRenderer.invoke('access', mode, domain),
+  setLanguage: (id) => ipcRenderer.sendSync('language', String(id)),
   test: () => ipcRenderer.invoke('test'),
   setAutostart: (on) => ipcRenderer.invoke('autostart', on === true),
   copy: (text) => ipcRenderer.send('copy', String(text)),

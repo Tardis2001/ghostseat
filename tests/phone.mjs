@@ -17,7 +17,7 @@ try {
   await ana.getByRole('button', { name: 'Criar sala' }).click();
   const link = await ana.getByRole('button', { name: 'Copiar link' }).getAttribute('data-link');
   await ana.getByRole('button', { name: 'Transmitir' }).click();
-  const phone = await (await browser.newContext({ ...devices['Pixel 7'] })).newPage();
+  const phone = await (await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' })).newPage();
   await phone.goto(link);
   await phone.getByLabel('Seu nome').fill('Bia');
   await phone.screenshot({ path: join(root, 'tests/output/celular-1.png') });

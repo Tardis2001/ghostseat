@@ -6,6 +6,7 @@ import { confirm, store, toast } from './ui/dom.mjs';
 import { homeView, joinView, keywordView, waitingView } from './ui/home.mjs';
 import { roomView } from './ui/room.mjs';
 import { askServer, currentServer } from './ui/server.mjs';
+import { language, tr } from './i18n.mjs';
 
 const bridge = globalThis.ghostseat;
 const root = document.getElementById('app');
@@ -105,14 +106,15 @@ addEventListener('pagehide', () => session?.leave());
 addEventListener('pageshow', (e) => e.persisted && location.reload());
 
 if (bridge) {
+  bridge.setLanguage(language);
   bridge.onLog((line) => log('engine', line));
   bridge.onClosing(async () => {
-    if (await confirm({ title: `Fechar o ${BRAND.name}?`, text: 'Sua transmissão será encerrada.', yes: 'Fechar' })) bridge.close();
+    if (await confirm({ title: tr`Fechar o ${BRAND.name}?`, text: tr`Sua transmissão será encerrada.`, yes: tr`Fechar` })) bridge.close();
   });
   bridge.onLink((link) => {
     if (link.server !== undefined) {
       // Never in the middle of a room, and never without asking: any page can call this link.
-      if (session) toast('Saia da sala para alterar o servidor.');
+      if (session) toast(tr`Saia da sala para alterar o servidor.`);
       else if (!document.querySelector('dialog[open]')) askServer(link.server);
       return;
     }

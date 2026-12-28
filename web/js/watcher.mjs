@@ -213,8 +213,8 @@ export class Watcher extends EventTarget {
     if (this.status === status && this.reason === reason) return;
     this.status = status;
     this.reason = reason;
-    log(`${this.#media === 'camera' ? 'câmera' : 'watching'} ${this.peer.slice(0, 4)}`, `${status}${reason ? ` (${reason})` : ''}${status === 'live' ? ` em ${this.took} ms` : ''}`);
-    if (status === 'live') this.stats().then((s) => s?.path && log(`assistir ${this.peer.slice(0, 4)}`, `caminho ${s.path.local}/${s.path.remote}${s.path.ipv6 ? ' IPv6' : ''}`), () => {});
+    log(`${this.#media === 'camera' ? 'camera' : 'watching'} ${this.peer.slice(0, 4)}`, `${status}${reason ? ` (${reason})` : ''}${status === 'live' ? ` in ${this.took} ms` : ''}`);
+    if (status === 'live') this.stats().then((s) => s?.path && log(`watching ${this.peer.slice(0, 4)}`, `path ${s.path.local}/${s.path.remote}${s.path.ipv6 ? ' IPv6' : ''}`), () => {});
     this.dispatchEvent(new CustomEvent('status'));
   }
 

@@ -19,6 +19,7 @@ import { changes, play } from './sounds.mjs';
 import { audience, duration, errorText, spell } from './text.mjs';
 import { MineTile, PersonTile, quality, StreamTile } from './tiles.mjs';
 import { askCamera } from './webcam.mjs';
+import { tr } from '../i18n.mjs';
 
 const IDLE_MS = 2600;
 /** Tiles shorter than this, in real pixels of the screen, get the light version of the video. So do the thumbnails. */
@@ -44,53 +45,53 @@ export function roomView(api, session, leave) {
   const stage = h('main.stage');
   // Alone in the room, a card in the top corner shows the code large, to dictate. It leaves when someone joins.
   const inviteCode = h('strong');
-  const invite = h('aside.invite', { hidden: true, 'aria-label': 'Convite' },
-    h('span', {}, 'Convide seus amigos'),
-    h('button.big-code', { type: 'button', title: 'Copiar código', 'aria-label': 'Copiar código do convite', onclick: copyCode }, inviteCode),
-    h('span.sub', {}, 'Envie o código ou ', h('button.link', { type: 'button', onclick: copyLink }, 'copie o link')));
+  const invite = h('aside.invite', { hidden: true, 'aria-label': tr`Convite` },
+    h('span', {}, tr`Convide seus amigos`),
+    h('button.big-code', { type: 'button', title: tr`Copiar código`, 'aria-label': tr`Copiar código do convite`, onclick: copyCode }, inviteCode),
+    h('span.sub', {}, tr`Envie o código ou `, h('button.link', { type: 'button', onclick: copyLink }, tr`copie o link`)));
   // The room timer, the same for everyone: it counts from when the room was created.
-  const clock = h('div.clock', { role: 'timer', 'aria-label': 'Tempo da sala', hidden: session.openedAt == null });
+  const clock = h('div.clock', { role: 'timer', 'aria-label': tr`Tempo da sala`, hidden: session.openedAt == null });
   const tick = () => {
     clock.hidden = session.openedAt == null;
     if (!clock.hidden) clock.textContent = duration(performance.now() - session.openedAt);
   };
   tick();
   const ticking = setInterval(tick, 1000);
-  const empty = h('p.empty', {}, api.isApp ? 'Nenhuma transmissão no momento. Clique em Transmitir para iniciar.' : 'Nenhuma transmissão no momento.');
-  const offline = h('div.banner', { hidden: true, role: 'status' }, 'Sem conexão. Reconectando…');
+  const empty = h('p.empty', {}, api.isApp ? tr`Nenhuma transmissão no momento. Clique em Transmitir para iniciar.` : tr`Nenhuma transmissão no momento.`);
+  const offline = h('div.banner', { hidden: true, role: 'status' }, tr`Sem conexão. Reconectando…`);
   const control = (name, label, onclick, kind = '') => h(`button.control${kind}`, { type: 'button', 'aria-label': label, onclick }, icon(name, 22));
 
   // The order is the one of whoever comes from Discord: camera, share and settings in the middle, and leaving apart.
   // The drawing says how the camera is, as on Discord: crossed out is off. The text says what the click does.
-  const cam = control('video-off', 'Ligar câmera', () => (camera.on ? camera.stop() : onCamera()));
-  const camPick = control('chevron-up', 'Opções de câmera', onCamera, '.arrow');
+  const cam = control('video-off', tr`Ligar câmera`, () => (camera.on ? camera.stop() : onCamera()));
+  const camPick = control('chevron-up', tr`Opções de câmera`, onCamera, '.arrow');
   const cams = h('div.group', { hidden: !CameraPublisher.available }, cam, camPick);
-  const share = control('monitor-up', 'Transmitir', onShare, api.isApp ? '.primary' : '.muted');
-  const swap = control('replace', 'Trocar janela ou tela', onChangeSource);
+  const share = control('monitor-up', tr`Transmitir`, onShare, api.isApp ? '.primary' : '.muted');
+  const swap = control('replace', tr`Trocar janela ou tela`, onChangeSource);
   swap.hidden = true;
-  const gear = control('settings', 'Configurações', onSettings);
-  const exit = control('log-out', 'Sair da sala', onLeave, '.danger');
-  const copy = control('link', 'Copiar link', copyLink, '.small');
+  const gear = control('settings', tr`Configurações`, onSettings);
+  const exit = control('log-out', tr`Sair da sala`, onLeave, '.danger');
+  const copy = control('link', tr`Copiar link`, copyLink, '.small');
   copy.dataset.link = session.link;
   const codeText = h('span');
-  const code = h('button.control.small.code', { type: 'button', 'aria-label': 'Copiar código', onclick: copyCode }, codeText);
+  const code = h('button.control.small.code', { type: 'button', 'aria-label': tr`Copiar código`, onclick: copyCode }, codeText);
   // While the code is covered, this shows it to whoever asks.
-  const reveal = control('eye', 'Mostrar código', () => {
+  const reveal = control('eye', tr`Mostrar código`, () => {
     revealed = !revealed;
     showCode();
   }, '.small');
-  const peopleButton = control('users', 'Ocultar participantes', () => {
+  const peopleButton = control('users', tr`Ocultar participantes`, () => {
     people = !people;
     store.set('participants', people);
     arrange();
   }, '.small');
-  const back = control('layout-grid', 'Ver em grade', () => pick(null), '.small');
-  const full = control('maximize', 'Tela cheia', toggleFull, '.small');
+  const back = control('layout-grid', tr`Ver em grade`, () => pick(null), '.small');
+  const full = control('maximize', tr`Tela cheia`, toggleFull, '.small');
   const mini = publisher && Floating.available ? new Floating((want) => publisher.float(want), onMini, { drag: (on) => publisher.drag(on), hold: (on) => publisher.hold(on) }) : null;
-  const small = control('picture-in-picture-2', 'Janela flutuante', () => mini.toggle(true), '.small');
+  const small = control('picture-in-picture-2', tr`Janela flutuante`, () => mini.toggle(true), '.small');
   small.hidden = !mini;
   // In the floating window, the top strip is the handle to drag it.
-  const grow = h('button', { type: 'button', title: 'Restaurar janela', 'aria-label': 'Restaurar janela', onclick: () => mini.toggle(false) }, icon('maximize', 14));
+  const grow = h('button', { type: 'button', title: tr`Restaurar janela`, 'aria-label': tr`Restaurar janela`, onclick: () => mini.toggle(false) }, icon('maximize', 14));
   const handle = h('header.handle', {}, h('i'), grow);
   const grip = h('div.grip', { 'aria-hidden': 'true' });
   mini?.grip(grip);
@@ -103,10 +104,10 @@ export function roomView(api, session, leave) {
   const el = h('div.room', {}, stage, clock, invite, empty, bar, offline, handle, grip);
 
   function copyLink() {
-    copyText(session.link, 'Link copiado');
+    copyText(session.link, tr`Link copiado`);
   }
   function copyCode() {
-    copyText(session.short.toUpperCase(), 'Código copiado');
+    copyText(session.short.toUpperCase(), tr`Código copiado`);
   }
 
   // --- tiles ---
@@ -119,7 +120,7 @@ export function roomView(api, session, leave) {
     const text = seen && !revealed ? '••• •••' : spell(session.short);
     code.hidden = !session.short;
     reveal.hidden = !seen || !session.short;
-    setIcon(reveal, revealed ? 'eye-off' : 'eye', revealed ? 'Ocultar código' : 'Mostrar código');
+    setIcon(reveal, revealed ? 'eye-off' : 'eye', revealed ? tr`Ocultar código` : tr`Mostrar código`);
     if (codeText.textContent !== text) codeText.textContent = inviteCode.textContent = text;
   }
 
@@ -154,7 +155,7 @@ export function roomView(api, session, leave) {
       if (!tile) {
         tile = key === 'mine' ? new MineTile(key, { onPick }) : key.endsWith(':screen') ? new StreamTile(key, session, m, { onPick, onRemove }) : new PersonTile(key, session, { onPick, onRemove });
         tile.fresh = true;
-        if (key === 'mine') tile.nameOf = (id) => session.member(id)?.name ?? 'Espectador';
+        if (key === 'mine') tile.nameOf = (id) => session.member(id)?.name ?? tr`Espectador`;
         // Stopping and resuming changes what each person sends: work out the size of each tile again.
         tile.el.addEventListener('watching', () => {
           arrange({ animate: false });
@@ -201,7 +202,7 @@ export function roomView(api, session, leave) {
       if (!id) continue;
       // Versions up to 0.5 do not tell what they watch, but whoever streams knows who is connected.
       const direct = id === session.me ? publisher.viewers : null;
-      t.audience.set(session.members.filter((m) => m.id !== id && (m.watching?.includes(id) || direct?.has(m.id))).map((m) => (m.id === session.me ? `${m.name} (você)` : m.name)));
+      t.audience.set(session.members.filter((m) => m.id !== id && (m.watching?.includes(id) || direct?.has(m.id))).map((m) => (m.id === session.me ? tr`${m.name} (você)` : m.name)));
     }
   }
 
@@ -280,7 +281,7 @@ export function roomView(api, session, leave) {
     }
     back.hidden = !big;
     peopleButton.hidden = !big || rest.length === 0;
-    peopleButton.setAttribute('aria-label', people ? 'Ocultar participantes' : 'Mostrar participantes');
+    peopleButton.setAttribute('aria-label', people ? tr`Ocultar participantes` : tr`Mostrar participantes`);
     peopleButton.style.opacity = people ? '' : '0.6';
     awake();
   }
@@ -317,7 +318,7 @@ export function roomView(api, session, leave) {
   const onFullChange = () => {
     const on = !!document.fullscreenElement;
     awake();
-    setIcon(full, on ? 'minimize' : 'maximize', on ? 'Sair da tela cheia' : 'Tela cheia');
+    setIcon(full, on ? 'minimize' : 'maximize', on ? tr`Sair da tela cheia` : tr`Tela cheia`);
   };
   document.addEventListener('fullscreenchange', onFullChange);
   const onVisible = () => arrange({ animate: false });
@@ -332,7 +333,7 @@ export function roomView(api, session, leave) {
   hide(...session.members.map((m) => m.name), store.get('name'));
 
   async function onRemove(member) {
-    const ok = await confirm({ title: `Remover ${member.name} da sala?`, text: 'Essa pessoa ainda poderá entrar com o código ou o link.', yes: 'Remover' });
+    const ok = await confirm({ title: tr`Remover ${member.name} da sala?`, text: tr`Essa pessoa ainda poderá entrar com o código ou o link.`, yes: tr`Remover` });
     if (ok) session.remove(member.id).catch((e) => toast(errorText(e)));
   }
 
@@ -363,7 +364,7 @@ export function roomView(api, session, leave) {
   const live = () => publisher && publisher.status !== 'idle' && publisher.status !== 'error';
 
   async function onLeave() {
-    const ok = await confirm({ title: 'Sair da sala?', text: live() ? 'Sua transmissão será encerrada.' : '', yes: 'Sair' });
+    const ok = await confirm({ title: tr`Sair da sala?`, text: live() ? tr`Sua transmissão será encerrada.` : '', yes: tr`Sair` });
     if (ok) leave();
   }
 
@@ -372,7 +373,7 @@ export function roomView(api, session, leave) {
     if (publisher.status === 'starting') return publisher.stop();
     if (publisher.status === 'live') {
       const n = publisher.viewers.size;
-      const ok = await confirm({ title: 'Parar transmissão?', text: n ? `${audience(n)} no momento.` : '', yes: 'Parar' });
+      const ok = await confirm({ title: tr`Parar transmissão?`, text: n ? tr`${audience(n)} no momento.` : '', yes: tr`Parar` });
       if (ok) publisher.stop();
       return;
     }
@@ -403,15 +404,15 @@ export function roomView(api, session, leave) {
     const [room, name] = [session.link, store.get('name') ?? ''];
     const q = new URLSearchParams({ room, name, sala: room, nome: name }); // The last two are for apps up to 0.5. english-ok
     const box = dialog(
-      h('h2', {}, 'Transmita pelo aplicativo'),
+      h('h2', {}, tr`Transmita pelo aplicativo`),
       installer()
         ? [
-            h('a.btn.primary.large', { href: `${BRAND.scheme}://join?${q}`, onclick: () => (box.close(), pause()) }, 'Abrir no aplicativo'),
-            installButton('btn.large', icon('download', 18), 'Baixar aplicativo'),
-            h('p.sub', {}, 'Após instalar, volte a esta página e clique em Abrir no aplicativo.'),
+            h('a.btn.primary.large', { href: `${BRAND.scheme}://join?${q}`, onclick: () => (box.close(), pause()) }, tr`Abrir no aplicativo`),
+            installButton('btn.large', icon('download', 18), tr`Baixar aplicativo`),
+            h('p.sub', {}, tr`Após instalar, volte a esta página e clique em Abrir no aplicativo.`),
           ]
-        : h('p', {}, `A transmissão está disponível apenas no computador. Abra este link em um computador para instalar o ${BRAND.name}.`),
-      h('button.btn.plain', { type: 'button', onclick: () => box.close() }, 'Fechar'),
+        : h('p', {}, tr`A transmissão está disponível apenas no computador. Abra este link em um computador para instalar o ${BRAND.name}.`),
+      h('button.btn.plain', { type: 'button', onclick: () => box.close() }, tr`Fechar`),
     );
   }
 
@@ -423,11 +424,11 @@ export function roomView(api, session, leave) {
     focus = null;
     chosen = false;
     empty.hidden = invite.hidden = true;
-    pausedNote = h('div.home', {}, h('div.card', {}, h('h2', {}, 'Sala aberta no aplicativo'), h('p.sub', {}, 'A reprodução nesta página foi pausada.'), h('button.btn.primary.large', { type: 'button', onclick: () => {
+    pausedNote = h('div.home', {}, h('div.card', {}, h('h2', {}, tr`Sala aberta no aplicativo`), h('p.sub', {}, tr`A reprodução nesta página foi pausada.`), h('button.btn.primary.large', { type: 'button', onclick: () => {
       paused = false;
       pausedNote.remove();
       sync();
-    } }, 'Continuar no navegador')));
+    } }, tr`Continuar no navegador`)));
     stage.replaceChildren(pausedNote);
   }
 
@@ -444,12 +445,12 @@ export function roomView(api, session, leave) {
   }
 
   const SHORT = {
-    frames: 'A GPU está no limite, e o FPS da transmissão pode cair. Limitar o FPS do jogo costuma resolver.',
-    slow: 'A CPU não acompanha a transmissão, e o FPS pode cair. Uma qualidade menor costuma resolver.',
-    computer: 'A CPU do computador está no limite, e a transmissão pode travar.',
-    full: 'Resta pouca RAM no computador. O sistema pode fechar o Ghostseat ou o jogo.',
-    cpu: 'O Ghostseat passou do uso de CPU definido nas configurações.',
-    memory: 'O Ghostseat passou do uso de RAM definido nas configurações.',
+    frames: tr`A GPU está no limite, e o FPS da transmissão pode cair. Limitar o FPS do jogo costuma resolver.`,
+    slow: tr`A CPU não acompanha a transmissão, e o FPS pode cair. Uma qualidade menor costuma resolver.`,
+    computer: tr`A CPU do computador está no limite, e a transmissão pode travar.`,
+    full: tr`Resta pouca RAM no computador. O sistema pode fechar o Ghostseat ou o jogo.`,
+    cpu: tr`O Ghostseat passou do uso de CPU definido nas configurações.`,
+    memory: tr`O Ghostseat passou do uso de RAM definido nas configurações.`,
   };
   /** The computer runs short. Nothing changes by itself: the person may prefer a sharp picture with fewer frames. */
   function runsShort(cause) {
@@ -457,7 +458,7 @@ export function roomView(api, session, leave) {
     const button = less && h('button.btn', { type: 'button', onclick: () => {
       button.closest('.banner')?.remove();
       resources.choose(less);
-    } }, `Mudar para ${qualityName(less)}`);
+    } }, tr`Mudar para ${qualityName(less)}`);
     // Without a graphics card, it is the CPU that encodes.
     warn(SHORT[cause === 'frames' && publisher.info && !publisher.info.hardware ? 'slow' : cause], button);
   }
@@ -468,22 +469,22 @@ export function roomView(api, session, leave) {
     // Red, like leaving the room: it ends something.
     share.classList.toggle('danger', s === 'live');
     share.classList.toggle('primary', s !== 'live');
-    setIcon(share, s === 'starting' ? 'x' : s === 'live' ? 'screen-share-off' : 'monitor-up', s === 'live' ? 'Parar transmissão' : s === 'starting' ? 'Cancelar' : 'Transmitir');
+    setIcon(share, s === 'starting' ? 'x' : s === 'live' ? 'screen-share-off' : 'monitor-up', s === 'live' ? tr`Parar transmissão` : s === 'starting' ? tr`Cancelar` : tr`Transmitir`);
     showCode();
     status.hidden = s !== 'live';
     swap.hidden = s !== 'live';
     swap.disabled = !!publisher.changing;
-    fill(status, viewers.size, () => [h('span.badge', {}, 'Transmitindo'), h('span.long', {}, audience(viewers.size)), h('span.short', { 'aria-hidden': 'true' }, icon('users', 14), String(viewers.size))]);
+    fill(status, viewers.size, () => [h('span.badge', {}, tr`Transmitindo`), h('span.long', {}, audience(viewers.size)), h('span.short', { 'aria-hidden': 'true' }, icon('users', 14), String(viewers.size))]);
 
     if (s === 'live') {
-      if (publisher.changing && publisher.picking) warn('Escolha a nova fonte na janela do sistema.');
-      if (!info.hardware) warn('GPU indisponível. O vídeo está sendo codificado pela CPU e pode reduzir o FPS dos jogos.');
+      if (publisher.changing && publisher.picking) warn(tr`Escolha a nova fonte na janela do sistema.`);
+      if (!info.hardware) warn(tr`GPU indisponível. O vídeo está sendo codificado pela CPU e pode reduzir o FPS dos jogos.`);
       // Well below the lowest level. A stream that just started is still climbing.
       const tight = kbps > 0 && !publisher.settling && kbps < BITRATE[resources.quality]?.[0] * 700;
       // If the connection gets tight, the camera gives way before the screen.
       camera.reduce(tight);
-      if (tight) warn('A conexão está apertada. A taxa de bits baixou, e a resolução continua a mesma.');
-      if (info.audio && publisher.source !== 'test' && sound && !sound.ok) warn('Som desativado: não foi possível separar o som do Discord.');
+      if (tight) warn(tr`A conexão está apertada. A taxa de bits baixou, e a resolução continua a mesma.`);
+      if (info.audio && publisher.source !== 'test' && sound && !sound.ok) warn(tr`Som desativado: não foi possível separar o som do Discord.`);
     } else warned.clear();
     if (s === 'error') toast(errorText(publisher.error), publisher.error === 'window_closed' ? null : copyLogButton());
     api.setLive?.(s === 'live');
@@ -500,7 +501,7 @@ export function roomView(api, session, leave) {
   // --- the room ---
 
   camera.addEventListener('change', () => {
-    setIcon(cam, camera.on ? 'video' : 'video-off', camera.on ? 'Desligar câmera' : 'Ligar câmera');
+    setIcon(cam, camera.on ? 'video' : 'video-off', camera.on ? tr`Desligar câmera` : tr`Ligar câmera`);
     cam.classList.toggle('on', camera.on);
     play(camera.on ? 'camera' : 'cameraOff');
     sync();
@@ -522,7 +523,7 @@ export function roomView(api, session, leave) {
   session.addEventListener('online', ({ detail }) => (offline.hidden = detail));
   publisher?.addEventListener('status', onPublisher);
   publisher?.addEventListener('stats', onPublisher);
-  publisher?.addEventListener('kept', () => toast('Não foi possível trocar a fonte. A transmissão anterior continua.', copyLogButton()));
+  publisher?.addEventListener('kept', () => toast(tr`Não foi possível trocar a fonte. A transmissão anterior continua.`, copyLogButton()));
   resources?.addEventListener('short', ({ detail }) => runsShort(detail));
   sync();
   play('joined');

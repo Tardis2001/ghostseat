@@ -1,6 +1,7 @@
 // The performance settings. A profile is only a ready-made set of the same limits in Advanced: there are not two
 // systems. Touching any limit becomes the Custom profile, which is kept.
 import { store } from './ui/dom.mjs';
+import { number, tr } from './i18n.mjs';
 
 /** From the lightest to the heaviest. */
 export const HEIGHTS = [360, 480, 720, 1080];
@@ -14,7 +15,7 @@ export const BITRATE = {
   '720p30': [4, 7, 13], '720p60': [6, 11, 20], '1080p30': [9, 16, 30], '1080p60': [12, 22, 40],
 };
 /** The general choice. Automatic goes from one level to another with the connection, starting in the middle. */
-export const LEVELS = { auto: 'Automático', low: 'Baixo', medium: 'Médio', high: 'Alto' };
+export const LEVELS = { auto: tr`Automático`, low: tr`Baixo`, medium: tr`Médio`, high: tr`Alto` };
 
 /** The number set by hand for a quality when streaming, or undefined. It is kept for that quality only. */
 export const handmade = (quality) => store.get('bitrate')?.[quality];
@@ -42,8 +43,9 @@ export function sending(wanted, limits) {
 /** What a stream asks from the connection of whoever streams, in words. */
 export function uploadText(steps, people = 0) {
   const top = steps.at(-1);
-  const mbps = (v) => `${String(Math.round(v * 10) / 10).replace('.', ',')} Mbps`;
-  return `Usa até ${mbps(top)} de upload por espectador${people > 1 ? `, e ${mbps(top * people)} com as ${people} pessoas da sala` : ''}.`; // english-ok
+  const mbps = (v) => `${number(v)} Mbps`;
+  const each = tr`Usa até ${mbps(top)} de upload por espectador`;
+  return people > 1 ? tr`${each}, e ${mbps(top * people)} com as ${people} pessoas da sala.` : `${each}.`;
 }
 
 /** How much work each one gives to the computer: pixels per second. */
@@ -61,9 +63,9 @@ export const CUSTOM = 'custom';
  * computer: the bitrate, the upload, the quality to watch and the graphics card are apart (FREE), and neither side changes the other.
  */
 export const MODES = {
-  light: { name: 'Economia', text: 'Até 720p 30 FPS. Avisa acima de 10% de CPU ou 600 MB de RAM.', limits: { memMB: 600, cpuPct: 10, cores: 0, maxSend: '720p30' } },
-  auto: { name: 'Equilíbrio', text: 'Até 1080p 60 FPS. Avisa acima de 30% de CPU ou 1 GB de RAM.', limits: { memMB: 1000, cpuPct: 30, cores: 0, maxSend: '1080p60' } },
-  quality: { name: 'Desempenho', text: 'Até 1080p 60 FPS. Avisa acima de 60% de CPU ou 2 GB de RAM.', limits: { memMB: 2000, cpuPct: 60, cores: 0, maxSend: '1080p60' } },
+  light: { name: tr`Economia`, text: tr`Até 720p 30 FPS. Avisa acima de 10% de CPU ou 600 MB de RAM.`, limits: { memMB: 600, cpuPct: 10, cores: 0, maxSend: '720p30' } },
+  auto: { name: tr`Equilíbrio`, text: tr`Até 1080p 60 FPS. Avisa acima de 30% de CPU ou 1 GB de RAM.`, limits: { memMB: 1000, cpuPct: 30, cores: 0, maxSend: '1080p60' } },
+  quality: { name: tr`Desempenho`, text: tr`Até 1080p 60 FPS. Avisa acima de 60% de CPU ou 2 GB de RAM.`, limits: { memMB: 2000, cpuPct: 60, cores: 0, maxSend: '1080p60' } },
 };
 const FREE = { level: 'auto', uploadMbps: 0, maxWatch: 'normal', gpu: true };
 /** Up to 0.7 the profile chose these too. Whoever had one keeps what it did. */
@@ -119,7 +121,7 @@ export function save(mode, limits) {
 export const modeOf = (limits) => Object.keys(MODES).find((m) => COMPUTER.every((k) => limits[k] === MODES[m].limits[k])) ?? null;
 
 /** The choices to watch: the one of the stream, or a lower one. On the page of the browser it is kept apart. */
-export const WATCH = [['normal', 'Original'], ...QUALITIES.toReversed().map((q) => [q, label(q)])]; // english-ok
+export const WATCH = [['normal', tr`Original`], ...QUALITIES.toReversed().map((q) => [q, label(q)])]; // english-ok
 export const watchPick = () => (globalThis.ghostseat ? load().maxWatch : store.get('watch') ?? 'normal');
 export const setWatchPick = (v) => store.set('watch', v);
 
@@ -136,17 +138,17 @@ export const capQuality = (wanted, max) => (QUALITIES.indexOf(wanted) > QUALITIE
 export function hindrance({ gpu, maxSend, uploadMbps }, steps) {
   const top = capQuality(maxSend, gpu ? '1080p60' : '720p30');
   const parts = [];
-  if (top !== '1080p60') parts.push(`${gpu ? 'Os limites do computador' : 'A aceleração de hardware desligada'} permite${gpu ? 'm' : ''} até ${label(top)}.`);
-  if (uploadMbps > 0 && uploadMbps < steps.at(-1)) parts.push(`O limite de upload é de ${String(uploadMbps).replace('.', ',')} Mbps.`);
-  return parts.length ? `${parts.join(' ')} Mude nas configurações.` : '';
+  if (top !== '1080p60') parts.push(gpu ? tr`Os limites do computador permitem até ${label(top)}.` : tr`A aceleração de hardware desligada permite até ${label(top)}.`);
+  if (uploadMbps > 0 && uploadMbps < steps.at(-1)) parts.push(tr`O limite de upload é de ${number(uploadMbps)} Mbps.`);
+  return parts.length ? `${parts.join(' ')} ${tr`Mude nas configurações.`}` : '';
 }
 
 /** The effect of each tight limit of the computer: [is it true now?, the sentence]. Always the same lines, in order. */
 export function effect({ cpuPct, gpu, memMB, maxSend }) {
   return [
-    [cpuPct > 0 && cpuPct < 8, 'Abaixo de 8% de CPU, o aviso pode aparecer em qualquer transmissão.'],
-    [memMB > 0 && memMB < 550, 'Abaixo de 550 MB de RAM, o aviso pode aparecer ao assistir a duas transmissões.'],
-    [!gpu, 'Sem aceleração de hardware, a transmissão fica em até 720p 30 FPS.'],
-    [gpu && maxSend !== '1080p60', `A transmissão fica em até ${label(maxSend)}.`],
+    [cpuPct > 0 && cpuPct < 8, tr`Abaixo de 8% de CPU, o aviso pode aparecer em qualquer transmissão.`],
+    [memMB > 0 && memMB < 550, tr`Abaixo de 550 MB de RAM, o aviso pode aparecer ao assistir a duas transmissões.`],
+    [!gpu, tr`Sem aceleração de hardware, a transmissão fica em até 720p 30 FPS.`],
+    [gpu && maxSend !== '1080p60', tr`A transmissão fica em até ${label(maxSend)}.`],
   ];
 }

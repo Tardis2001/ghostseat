@@ -36,6 +36,10 @@ const save = (change) => store.write(Object.assign(settings, change));
 /** Without a desktop session to show it in, making a tray icon on Linux brings the whole program down. */
 const desktop = process.platform !== 'linux' || /^unix:/.test(process.env.DBUS_SESSION_BUS_ADDRESS ?? '');
 
+/** The language the owner chose or, without a choice, the one of the system. */
+const language = () => settings.language || (/^pt\b/i.test(process.env.GHOSTSEAT_TEST_LANG ?? app.getPreferredSystemLanguages()[0] ?? '') ? 'pt' : 'en');
+const say = (pt, en) => (language() === 'en' ? en : pt);
+
 let win = null;
 let tray = null;
 let leaving = false;
@@ -68,7 +72,7 @@ function follow() {
 /** The address to give away, or empty while nobody outside can use it. */
 const address = () => (settings.access === 'temporary' ? tunnel.state.address : settings.access === 'domain' ? settings.domain : '');
 const state = () => ({
-  version: app.getVersion(), port: local.port, wanted: settings.port, moved: local.moved, access: settings.access, domain: settings.domain, address: address(),
+  version: app.getVersion(), language: language(), port: local.port, wanted: settings.port, moved: local.moved, access: settings.access, domain: settings.domain, address: address(),
   tunnel: { ...tunnel.state, missing: tunnel.missing }, tested, autostart: settings.autostart,
 });
 const tell = () => {
@@ -107,25 +111,26 @@ function createWindow() {
     win.hide();
     if (settings.told || !desktop) return;
     save({ told: true });
-    new Notification({ title: SERVER_APP.name, body: 'O servidor continua em execução. Para encerrar, use o ícone na bandeja do sistema.' }).show();
+    new Notification({ title: SERVER_APP.name, body: say('O servidor continua em execução. Para encerrar, use o ícone na bandeja do sistema.', 'The server is still running. To stop it, use the icon in the system tray.') }).show();
   });
   win.on('closed', () => (win = null));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Changing the language opens the same page again (web/js/i18n.mjs).
+  win.webContents.on('will-navigate', (e) => e.url !== `${page()}/admin` && e.preventDefault());
 }
 
 function drawTray() {
   if (!tray) return;
   const { people } = local.count();
-  tray.setToolTip(`${SERVER_APP.name}: ${people === 1 ? '1 pessoa conectada' : `${people} pessoas conectadas`}`); // english-ok
+  tray.setToolTip(`${SERVER_APP.name}: ${people} ${people === 1 ? say('pessoa conectada', 'person connected') : say('pessoas conectadas', 'people connected')}`);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Abrir painel', click: open },
-    { label: 'Copiar endereço', enabled: !!address(), click: () => clipboard.writeText(address()) },
+    { label: say('Abrir painel', 'Open panel'), click: open },
+    { label: say('Copiar endereço', 'Copy address'), enabled: !!address(), click: () => clipboard.writeText(address()) },
     { type: 'separator' },
-    { label: 'Encerrar servidor', click: stop },
+    { label: say('Encerrar servidor', 'Stop server'), click: stop },
   ]));
 }
 
@@ -133,7 +138,7 @@ function drawTray() {
 async function stop() {
   const { people } = local.count();
   if (people) {
-    const { response } = await dialog.showMessageBox({ type: 'question', title: SERVER_APP.name, message: 'Encerrar o servidor?', detail: 'Há pessoas conectadas. As transmissões atuais continuam, mas ninguém poderá criar salas nem entrar nelas.', buttons: ['Cancelar', 'Encerrar'], defaultId: 0, cancelId: 0 });
+    const { response } = await dialog.showMessageBox({ type: 'question', title: SERVER_APP.name, message: say('Encerrar o servidor?', 'Stop the server?'), detail: say('Há pessoas conectadas. As transmissões atuais continuam, mas ninguém poderá criar salas nem entrar nelas.', 'There are people connected. Current streams go on, but nobody will be able to create or join rooms.'), buttons: [say('Cancelar', 'Cancel'), say('Encerrar', 'Stop')], defaultId: 0, cancelId: 0 });
     if (response !== 1) return;
   }
   app.quit();
@@ -156,6 +161,12 @@ async function access() {
 const ours = (e) => e.senderFrame?.url.startsWith(`${page()}/`);
 const handle = (channel, run) => ipcMain.handle(channel, (e, ...args) => (ours(e) ? inTurn(() => run(...args)) : null));
 ipcMain.on('state', (e) => (e.returnValue = ours(e) ? state() : null));
+// It answers at once: the page opens again right after, already asking for the new one.
+ipcMain.on('language', (e, id) => {
+  if (ours(e) && ['pt', 'en'].includes(id)) save({ language: id });
+  drawTray();
+  e.returnValue = true;
+});
 handle('port', async (port) => {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return 'bad_port';
   save({ port });
@@ -184,7 +195,7 @@ handle('autostart', async (on) => {
   tell();
 });
 ipcMain.on('copy', (e, text) => ours(e) && clipboard.writeText(text));
-ipcMain.on('guide', (e) => ours(e) && shell.openExternal(`${BRAND.repo}/blob/main/docs/pt-BR/hosting.md`));
+ipcMain.on('guide', (e) => ours(e) && shell.openExternal(`${BRAND.repo}/blob/main/docs/${say('pt-BR/', '')}hosting.md`));
 ipcMain.on('stop', (e) => ours(e) && stop());
 
 // --- updates ---
@@ -224,7 +235,7 @@ async function begin() {
   try {
     await local.start(settings.port);
   } catch (e) {
-    dialog.showErrorBox(SERVER_APP.name, `Não foi possível abrir a porta ${settings.port}. ${e.message}`);
+    dialog.showErrorBox(SERVER_APP.name, `${say('Não foi possível abrir a porta', 'Could not open port')} ${settings.port}. ${e.message}`);
     app.exit(1);
   }
   try {

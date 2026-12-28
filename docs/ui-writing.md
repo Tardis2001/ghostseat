@@ -1,6 +1,6 @@
 # UI writing guide
 
-The interface is in Brazilian Portuguese. This guide keeps every screen sounding like one product. Examples stay in Portuguese because that is what ships.
+The interface is in Brazilian Portuguese and in English. This guide keeps every screen sounding like one product. The rules are the same in both, and the examples are in Portuguese, which is written first.
 
 ## Voice
 
@@ -40,6 +40,14 @@ The interface is in Brazilian Portuguese. This guide keeps every screen sounding
 | ocultar / mostrar | hide / show | esconder |
 | remover | take someone out | tirar, expulsar |
 | Tente novamente | after an error | Tente de novo |
+
+## Two languages
+
+- A text is written in Portuguese where it is used, as `` tr`Sair da sala` ``, and in English in `web/js/en.mjs`. `tests/i18n.test.mjs` fails when one is missing.
+- A sentence is never made of pieces: the order of the words changes from one language to the other. Values go in as `${…}`.
+- Two texts that are the same in Portuguese and not in English get a hint after `||`, which nobody sees: `` tr`Sair||panel` ``.
+- In English: *stream* for transmitir, *viewer* for espectador, *room*, *keyword*, *copy* of the groups. Plain words and short sentences, like the Portuguese.
+- Leave room: a button has to fit in both. `tests/language.mjs` measures it.
 
 ## References
 

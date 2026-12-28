@@ -25,20 +25,20 @@ without it.
    - Windows: [Ghostseat-Server-Setup.exe](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Server-Setup.exe)
    - Linux: `flatpak install --user https://wycktor-dev.github.io/ghostseat/ghostseat-server.flatpakref`
 2. Open it. The server is already running, on port 7800.
-3. In **Acesso pela internet** (access from the internet), pick **Endereço temporário** (temporary address) and accept the download.
-4. Wait until it says **Endereço acessível pela internet** (reachable from the internet). In our tests that took about ten minutes. Then copy the address: it is what your friends need.
+3. In **Access from the internet**, pick **Temporary address** and accept the download.
+4. Wait until it says **Address reachable from the internet**. In our tests that took about ten minutes. Then copy the address: it is what your friends need.
 
 The temporary address is a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
 It works behind CGNAT and without touching the router, but Cloudflare offers it for testing, with no guarantee, and the
-address changes every time the server opens. If it is not ready after twenty minutes, pick **Desativado** (off) and then
-**Endereço temporário** again to get another one.
+address changes every time the server opens. If it is not ready after twenty minutes, pick **Off** and then
+**Temporary address** again to get another one.
 
-Closing the window leaves the server running in the tray. **Encerrar servidor** (stop the server) ends it. It updates by
+Closing the window leaves the server running in the tray. **Stop server** ends it. It updates by
 itself when no room is open.
 
 ### Your PC with a fixed address
 
-You need a domain. Then pick one of these and type the address in **Domínio próprio** (own domain). **Testar** (test)
+You need a domain. Then pick one of these and type the address in **Own domain**. **Test**
 goes out to the internet and back to check it.
 
 **A named Cloudflare tunnel.** Free with an account, works behind CGNAT, and no port has to be opened. Follow
@@ -128,8 +128,8 @@ syncing the fork.
 Until you do this, **anyone with the address can create rooms**. It is done in the panel: the window of Ghostseat Server,
 or `/admin` on the address of the server.
 
-1. Click **Adicionar grupo** (add group). Give it a name, a keyword and how many people fit in it.
-2. Turn on **Exigir palavra-chave** (ask for a keyword) and confirm.
+1. Click **Add group**. Give it a name, a keyword and how many people fit in it.
+2. Turn on **Require a keyword** and confirm.
 3. Send your friends the address and the keyword.
 
 Each person types the keyword once and takes a seat in the group. After 7 days away the seat is free for someone else.
@@ -139,7 +139,7 @@ Each person types the keyword once and takes a seat in the group. After 7 days a
 
 ### Limits
 
-**Alterar limites** (change the limits), in the panel, sets how many rooms may be open at the same time (40 at first, up to
+**Change limits**, in the panel, sets how many rooms may be open at the same time (40 at first, up to
 1,000) and how many people fit in each one (10 at first, up to 30). It counts at once, and lowering it closes no room and
 takes nobody out. Think before raising the people per room: the video leaves the computer of whoever streams, once for each
 viewer.
@@ -148,11 +148,11 @@ The variables `GHOSTSEAT_MAX_ROOMS` and `GHOSTSEAT_MAX_MEMBERS` set the starting
 
 ### Copies
 
-**Baixar cópia** (download a copy) saves the groups, the keywords and the people with access in one file, encrypted with the
-password you type. **Restaurar** (restore) replaces what the server has with it, also on a new server, after showing what is
+**Download copy** saves the groups, the keywords and the people with access in one file, encrypted with the
+password you type. **Restore** replaces what the server has with it, also on a new server, after showing what is
 inside. Whoever was taken out since then stays out. Without that password, nobody opens the file, not even you.
 
-**Chave de cópia** (copy key), only in the panel on the web, makes a key that only downloads that copy, for a program that
+**Copy key**, only in the panel on the web, makes a key that only downloads that copy, for a program that
 saves one before each update. Put the file in `docs/private/copy-key.json` and run
 `node scripts/fetch-copy.mjs <output file>`. The copy still opens only with the panel's password. Changing that password
 ends the key. Whoever finds the key cannot read the groups or change anything, but keep it private all the same.
@@ -160,7 +160,7 @@ ends the key. Whoever finds the key cannot read the groups or change anything, b
 ### The password of the panel
 
 In the window of Ghostseat Server there is no login, because whoever is at the computer already controls it. To open the
-panel from elsewhere, create a password in it first, with **Senha do painel** (password of the panel).
+panel from elsewhere, create a password in it first, with **Panel password**.
 
 **Forgot it?** Delete `admin.json` in the data folder and start the server again: the log shows a new link to create one.
 If you set `GHOSTSEAT_ADMIN_KEY`, the link that came with it works again. The groups stay.
@@ -169,14 +169,14 @@ If you set `GHOSTSEAT_ADMIN_KEY`, the link that came with it works again. The gr
 
 Each person who will **create rooms** does this once:
 
-1. On the first screen of Ghostseat, next to **Servidor** (server), click **Alterar** (change).
-2. Paste the address and click **Usar servidor** (use server).
+1. On the first screen of Ghostseat, next to **Server**, click **Change**.
+2. Paste the address and click **Use server**.
 3. Type the keyword, if there is one.
 
-Or open the address in a browser, on the computer that has the app, and click **Usar no aplicativo** (use in the app).
+Or open the address in a browser, on the computer that has the app, and click **Use in the app**.
 
 - **To only join a room, nothing has to change:** its link already leads to the right server. The short code only works in an app set to the same server.
-- **To go back** to the server that came with the app: **Alterar**, then **Usar o padrão** (use the default).
+- **To go back** to the server that came with the app: **Change**, then **Use the default**.
 - With a temporary address, repeat this whenever it changes.
 
 ## When someone cannot connect

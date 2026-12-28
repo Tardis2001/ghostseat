@@ -35,7 +35,7 @@ account, nothing recorded.
 It is made to sit next to a Discord call. The voice stays on Discord, and Ghostseat keeps the Discord app out
 of the sound it captures, so nobody hears themselves back.
 
-> **Beta.** A personal project, used by friends. The interface is in Brazilian Portuguese.
+> **Beta.** A personal project, used by friends. The interface is in English and Brazilian Portuguese.
 > What has and has not been tested for real is in [docs/testing.md](docs/testing.md).
 
 ## Install
@@ -68,8 +68,8 @@ All of them update by themselves, except the browser, which is always current.
 ## Start here
 
 1. Install the app on the computer that will stream.
-2. Click **Alterar** (change), next to **Servidor** (server), and paste the address of yours. The app comes set to the author's server, which is closed to friends and asks for a keyword.
-3. Click **Criar sala** (create room), send the link, and click **Transmitir** (stream).
+2. Click **Change**, next to **Server**, and paste the address of yours. The app comes set to the author's server, which is closed to friends and asks for a keyword.
+3. Click **Create room**, send the link, and click **Stream**.
 
 Without a server? Ghostseat Server makes one on your PC in a few clicks: [host for 5 friends](docs/examples.md#host-for-5-friends-on-my-pc-for-one-evening).
 

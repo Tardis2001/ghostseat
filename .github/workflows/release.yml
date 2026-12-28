@@ -137,6 +137,7 @@ jobs:
           node tests/clicks.mjs
           node tests/camera.mjs
           node tests/settings.mjs
+          node tests/language.mjs
           node tests/dialogs.mjs
           node tests/panel.mjs
           node tests/host.mjs

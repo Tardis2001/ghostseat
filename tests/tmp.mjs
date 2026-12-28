@@ -4,6 +4,9 @@ import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// The tests look for the Portuguese texts, on any computer. tests/language.mjs looks at the others.
+process.env.GHOSTSEAT_TEST_LANG ??= 'pt-BR';
+
 if (!process.env.CI) {
   const dir = fileURLToPath(new URL('../.tmp', import.meta.url));
   mkdirSync(dir, { recursive: true });

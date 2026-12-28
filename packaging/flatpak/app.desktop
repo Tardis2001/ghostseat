@@ -2,6 +2,7 @@
 Type=Application
 Name=@NAME@
 Comment=@SUMMARY@
+Comment[pt_BR]=@SUMMARY_PT@
 Exec=@SLUG@ %u
 Icon=@ID@
 Terminal=false

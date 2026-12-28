@@ -1,5 +1,6 @@
 // Pieces shared by the settings and by the owner's panel.
 import { h } from './dom.mjs';
+import { number } from '../i18n.mjs';
 
 /** A row: name and description on the left, control on the right. In a narrow window, the control goes below. */
 export function row(name, note, control) {
@@ -11,7 +12,7 @@ export function row(name, note, control) {
 
 export const toggle = (props) => h('input.toggle', { type: 'checkbox', ...props });
 
-export const number = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+export { number };
 
 /**
  * A limit on a slider. `off` is the name of the end where there is no limit: the right one, or the left one

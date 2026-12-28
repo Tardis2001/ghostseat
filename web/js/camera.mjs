@@ -2,6 +2,7 @@
 // browser or the app itself, apart from the screen stream.
 
 import { log } from './log.mjs';
+import { tr } from './i18n.mjs';
 
 export const CAMERA_QUALITIES = {
   '480p': { width: 854, height: 480, frameRate: 30, kbps: 700 },
@@ -13,7 +14,7 @@ const REDUCED = { scale: 2, kbps: 250, fps: 15 };
 
 export async function listCameras() {
   const all = await navigator.mediaDevices.enumerateDevices();
-  return all.filter((d) => d.kind === 'videoinput').map((d, i) => ({ id: d.deviceId, name: d.label || `Câmera ${i + 1}` }));
+  return all.filter((d) => d.kind === 'videoinput').map((d, i) => ({ id: d.deviceId, name: d.label || tr`Câmera ${i + 1}` }));
 }
 
 export function openCamera(id, quality) {

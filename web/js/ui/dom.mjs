@@ -1,3 +1,4 @@
+import { tr } from '../i18n.mjs';
 /** Creates an element: h('button.btn.primary', { onclick }, 'Entrar'). */
 export function h(spec, props = {}, ...children) {
   const [tag, ...classes] = spec.split('.');
@@ -78,7 +79,7 @@ export function confirm({ title, text, yes, danger = true }) {
       h('h2', {}, title),
       text && h('p.sub', {}, text),
       h('div.actions', {},
-        h('button.btn', { type: 'button', onclick: () => box.close() }, 'Cancelar'),
+        h('button.btn', { type: 'button', onclick: () => box.close() }, tr`Cancelar`),
         h(`button.btn.${danger ? 'danger' : 'primary'}`, { type: 'button', autofocus: true, onclick: () => ((answer = true), box.close()) }, yes)),
     );
     box.addEventListener('close', () => resolve(answer));

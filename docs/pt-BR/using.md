@@ -2,6 +2,9 @@
 
 [English](../using.md) · [Hospedar um servidor](hosting.md) · [Exemplos](examples.md) · [Problemas comuns](troubleshooting.md)
 
+O app está em português e em inglês. Ele começa em português em um sistema em português, e em inglês nos outros. O botão com
+o globo, na tela inicial, troca o idioma, e **Idioma**, nas configurações, também, fora de uma sala.
+
 ## Instalar
 
 | Onde | Como |
@@ -87,7 +90,7 @@ qualidade menor.
 
 - **Ao transmitir:** o nível da taxa de bits, um limite para o upload inteiro e quanto do computador o app pode usar. O app nunca baixa nada sozinho: ele avisa, com um botão para reduzir a qualidade.
 - **Ao assistir:** a qualidade padrão das transmissões que você assiste.
-- **Geral:** aceleração de hardware e sons.
+- **Geral:** aceleração de hardware, sons e idioma.
 
 **Personalizado** começa com os valores do nível que estava antes e vale até você escolher outro nível.
 

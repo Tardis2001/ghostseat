@@ -96,7 +96,8 @@ function registerAppImage() {
   const text = `[Desktop Entry]
 Type=Application
 Name=${BRAND.name}
-Comment=Transmissão de tela direta entre amigos
+Comment=Screen sharing between friends
+Comment[pt_BR]=Transmissão de tela entre amigos
 Exec=${quoted(file)} %u
 Icon=${BRAND.slug}
 Terminal=false
@@ -113,9 +114,17 @@ StartupWMClass=${BRAND.slug}
     execFile('xdg-mime', ['default', `${BRAND.slug}.desktop`, `x-scheme-handler/${BRAND.scheme}`], () => {});
     execFile('update-desktop-database', [dirname(entry)], () => {});
   } catch (e) {
-    console.error('atalho:', e.message);
+    console.error('shortcut:', e.message);
   }
 }
+
+// --- language ---
+
+/** The few texts outside the page. The page says which language it is in (web/js/i18n.mjs). */
+let english = false;
+const say = (pt, en) => (english ? en : pt);
+const systemLanguage = () => process.env.GHOSTSEAT_TEST_LANG ?? app.getPreferredSystemLanguages()[0] ?? app.getLocale();
+ipcMain.on('language', (_e, id) => (english = id === 'en'));
 
 // --- updates (updates.mjs) ---
 
@@ -183,10 +192,10 @@ function createWindow() {
   // Right click in the fields: Electron does not bring this menu.
   win.webContents.on('context-menu', (_e, p) => {
     if (!p.isEditable && !p.selectionText) return;
-    const items = [{ role: 'copy', label: 'Copiar', enabled: p.editFlags.canCopy }];
+    const items = [{ role: 'copy', label: say('Copiar', 'Copy'), enabled: p.editFlags.canCopy }];
     if (p.isEditable) {
-      items.unshift({ role: 'cut', label: 'Recortar', enabled: p.editFlags.canCut });
-      items.push({ role: 'paste', label: 'Colar', enabled: p.editFlags.canPaste }, { role: 'selectAll', label: 'Selecionar tudo' });
+      items.unshift({ role: 'cut', label: say('Recortar', 'Cut'), enabled: p.editFlags.canCut });
+      items.push({ role: 'paste', label: say('Colar', 'Paste'), enabled: p.editFlags.canPaste }, { role: 'selectAll', label: say('Selecionar tudo', 'Select all') });
     }
     Menu.buildFromTemplate(items).popup({ window: win });
   });
@@ -208,7 +217,7 @@ async function listSources() {
       return {
         id: s.id,
         kind,
-        name: kind === 'screen' && displays.length > 1 ? `Tela ${displays.indexOf(display) + 1}` : kind === 'screen' ? 'Tela' : s.name, // english-ok
+        name: kind === 'screen' && displays.length > 1 ? `${say('Tela', 'Screen')} ${displays.indexOf(display) + 1}` : kind === 'screen' ? say('Tela', 'Screen') : s.name,
         window: kind === 'window' ? Number(handle) : 0,
         monitor: r ? { X: r.x, Y: r.y, W: r.width, H: r.height } : null,
         image: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
@@ -228,7 +237,7 @@ function watchUsage(on) {
 const ours = (e) => e.senderFrame?.url.startsWith(`${ORIGIN}/`);
 // A copy only for trying (scripts/try.sh) is another device: with the same id, its access would replace the installed app's.
 ipcMain.on('device', (e, base) => (e.returnValue = ours(e) && !process.env.GHOSTSEAT_TRY ? deviceFor(base) : null));
-ipcMain.on('config', (e) => (e.returnValue = config));
+ipcMain.on('config', (e) => (e.returnValue = { ...config, system: systemLanguage() }));
 ipcMain.handle('engine:start', (e) => (ours(e) ? engine.start() : Promise.reject(new Error('origem'))));
 ipcMain.on('engine:send', (e, m) => ours(e) && engine.send(m));
 ipcMain.on('engine:stop', (e) => ours(e) && engine.stop());

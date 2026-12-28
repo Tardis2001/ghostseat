@@ -1,6 +1,7 @@
 // The floating window: the whole app shrinks, with the entire room inside, and stays on top of the others, at the top right corner of
 // Discord. It is the same window as always, so it stays out of the person's own stream, as it already did.
 import { store, toast } from './dom.mjs';
+import { tr } from '../i18n.mjs';
 
 const bridge = globalThis.ghostseat;
 /** Far enough from the corner not to cover Discord's top buttons. */
@@ -55,7 +56,7 @@ export class Floating {
     if (!r.done) {
       await bridge.mini({ on: true, place: true, ...at, anchor: r.anchor });
       // Outside KDE, Wayland does not let a program put itself on top.
-      if (bridge.platform === 'linux') toast('Para manter a janela na frente, clique com o botão direito na barra de título e ative a opção de sempre no topo.');
+      if (bridge.platform === 'linux') toast(tr`Para manter a janela na frente, clique com o botão direito na barra de título e ative a opção de sempre no topo.`);
     }
   }
 

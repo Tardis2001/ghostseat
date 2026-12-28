@@ -3,6 +3,7 @@
 // Usage: node scripts/check-english.mjs   (part of npm test)
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { literals } from '../tests/texts.mjs';
 
 /** Words that are Portuguese and nothing else, common in code and comments. Not a dictionary: a net. */
 const WORDS = `abre abrir ajuda ajuste alguem alguma ainda altura antes ao aos apagar apenas aplicativo aqui arquivo arquivos as assim
@@ -28,6 +29,9 @@ const ALLOWED = 'english-ok';
 
 const STRINGS = /(?<=[(,=:[!&|?{};\n] *)\/(?![/*])(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
 const problems = [];
+const blank = (t) => t.replace(/[^\n]/g, ' ');
+/** The texts of the interface have others inside (`${tr`…`}`), which a regular expression does not follow. */
+const unquoted = (file, text) => (file.startsWith('web/js/') ? literals(text).reduce((t, l) => t.slice(0, l.s) + blank(t.slice(l.s, l.e)) + t.slice(l.e), text) : text);
 for (const file of execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean)) {
   if (SKIP.test(file)) continue;
   for (const part of file.split(/[/._-]/)) if (net.has(plain(part))) problems.push(`${file}: the file name`);
@@ -35,7 +39,7 @@ for (const file of execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split
   // So do regular expressions, which often look for a text on screen. A string may cross lines. Blanked in place, the line numbers stay right.
   const text = readFileSync(file, 'utf8');
   // In a guide, bold is the name of something as it is on screen.
-  const code = file.endsWith('.md') ? text.replace(/\*\*[^*]+\*\*/g, (s) => s.replace(/[^\n]/g, ' ')) : quiet || !/\.(?:mjs|cjs)$/.test(file) ? text : text.replace(STRINGS, (s) => s.replace(/[^\n]/g, ' '));
+  const code = file.endsWith('.md') ? text.replace(/\*\*[^*]+\*\*/g, (s) => s.replace(/[^\n]/g, ' ')) : quiet || !/\.(?:mjs|cjs)$/.test(file) ? text : unquoted(file, text).replace(STRINGS, (s) => s.replace(/[^\n]/g, ' '));
   code.split('\n').forEach((line, i) => {
     if (text.split('\n')[i].includes(ALLOWED)) return;
     const words = line.match(/[A-Z]?[a-zà-ÿ]+|[A-Z]+(?![a-z])/g) ?? [];

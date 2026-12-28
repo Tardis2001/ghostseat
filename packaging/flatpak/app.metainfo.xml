@@ -3,10 +3,11 @@
   <id>@ID@</id>
   <name>@NAME@</name>
   <summary>@SUMMARY@</summary>
+  <summary xml:lang="pt-BR">@SUMMARY_PT@</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>AGPL-3.0-only</project_license>
   <developer id="io.github.wycktor_dev"><name>wycktor-dev</name></developer>
-  <description><p>@ABOUT@</p></description>
+  <description><p>@ABOUT@</p><p xml:lang="pt-BR">@ABOUT_PT@</p></description>
   <launchable type="desktop-id">@ID@.desktop</launchable>
   <url type="homepage">@REPO@</url>
   <content_rating type="oars-1.1"/>
