@@ -1,11 +1,9 @@
-**Easier to use with your own server.**
+**Room limits in the panel, and guides for everything.**
 
-- The first screen of the app shows the server it uses, with a button to change it.
-- Ghostseat Server says when the temporary address really opens. Cloudflare can take some minutes, and before that nobody could join.
-- The README has a step by step, in English and Portuguese: put a server up, choose who gets in, and set up the apps.
-- When several warnings come at once, the one that matters most stays on the screen.
+- The panel of the server chooses how many rooms may be open and how many people fit in each. It counts at once, and nobody is taken out.
+- New guides, in English and Portuguese: [using the app](https://github.com/wycktor-dev/ghostseat/blob/main/docs/using.md), [hosting a server](https://github.com/wycktor-dev/ghostseat/blob/main/docs/hosting.md), [examples](https://github.com/wycktor-dev/ghostseat/blob/main/docs/examples.md) and [common problems](https://github.com/wycktor-dev/ghostseat/blob/main/docs/troubleshooting.md).
 
-What came in 0.8.0: [release notes](https://github.com/wycktor-dev/ghostseat/releases/tag/v0.8.0-beta).
+What came in 0.8.1: [release notes](https://github.com/wycktor-dev/ghostseat/releases/tag/v0.8.1-beta).
 
 ### Install
 

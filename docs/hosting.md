@@ -1,8 +1,16 @@
 # Hosting your own server
 
-The signaling server introduces people to each other and serves the web page. No video goes through it, so any
-computer is strong enough. What it needs is **an https address that everyone can reach**: browsers refuse cameras and
-the app refuses servers without it.
+[Português](pt-BR/hosting.md) · [Using the app](using.md) · [Examples](examples.md) · [Common problems](troubleshooting.md)
+
+The server introduces people to each other and serves the web page. No video goes through it, so any computer is strong
+enough. What it needs is **an https address that everyone can reach**: browsers refuse cameras and the app refuses servers
+without it.
+
+1. [Put a server up](#1-put-a-server-up)
+2. [Choose who gets in](#2-choose-who-gets-in)
+3. [Set up the apps](#3-set-up-the-apps)
+
+## 1. Put a server up
 
 | Where | Address | Good for |
 | --- | --- | --- |
@@ -11,25 +19,27 @@ the app refuses servers without it.
 | [VPS](#vps) | Yours, fixed | Always on, full control |
 | [Shared hosting with Node.js](#shared-hosting) | Given by the host, or yours | Always on, no maintenance |
 
-## Your PC
+### Your PC
 
 1. Install **Ghostseat Server**.
-   - Linux: `flatpak install --user https://wycktor-dev.github.io/ghostseat/ghostseat-server.flatpakref`
    - Windows: [Ghostseat-Server-Setup.exe](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Server-Setup.exe)
+   - Linux: `flatpak install --user https://wycktor-dev.github.io/ghostseat/ghostseat-server.flatpakref`
 2. Open it. The server is already running, on port 7800.
-3. In **Acesso pela internet**, pick **Endereço temporário**. Send the address to your friends when the window says it is reachable, which can take some minutes. <!-- english-ok -->
+3. In **Acesso pela internet** (access from the internet), pick **Endereço temporário** (temporary address) and accept the download.
+4. Wait until it says **Endereço acessível pela internet** (reachable from the internet). In our tests that took about ten minutes. Then copy the address: it is what your friends need.
 
 The temporary address is a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
-It works behind CGNAT and without touching the router, but Cloudflare offers it for testing, with no guarantee, and
-the address changes every time the server opens. If it is not ready after twenty minutes, turn it off and on to
-get another one.
+It works behind CGNAT and without touching the router, but Cloudflare offers it for testing, with no guarantee, and the
+address changes every time the server opens. If it is not ready after twenty minutes, pick **Desativado** (off) and then
+**Endereço temporário** again to get another one.
 
-Closing the window leaves the server running in the tray. It updates by itself when no room is open.
+Closing the window leaves the server running in the tray. **Encerrar servidor** (stop the server) ends it. It updates by
+itself when no room is open.
 
-## Your PC with a fixed address
+### Your PC with a fixed address
 
-You need a domain. Then pick one of these and type the address in **Domínio próprio**. **Testar** goes out to the
-internet and back to check it.
+You need a domain. Then pick one of these and type the address in **Domínio próprio** (own domain). **Testar** (test)
+goes out to the internet and back to check it.
 
 **A named Cloudflare tunnel.** Free with an account, works behind CGNAT, and no port has to be opened. Follow
 [their guide](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) and point the
@@ -47,7 +57,7 @@ ghostseat.example.com {
 }
 ```
 
-## VPS
+### VPS
 
 Any Linux. Point the domain to the IP of the VPS, and let ports 80 and 443 through its firewall.
 
@@ -58,10 +68,11 @@ curl -L https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghosts
 cd ghostseat-server
 echo "GHOSTSEAT_DOMAIN=ghostseat.example.com" > .env
 docker compose up -d
-docker compose logs server | grep admin     # the link that creates the password of the panel
+docker compose logs server | grep admin     # if nothing shows, wait a few seconds and run it again
 ```
 
-In that link, put your domain in the place of `<address of this server>`.
+The last line shows a link that ends in `/admin#` and a key. Open `https://your-domain/admin#key` and create the password
+of the panel.
 
 Groups, the password and the key of the open rooms are in the `data` volume. To copy them out:
 `docker compose cp server:/home/node/data ./backup`. The copy opens your groups to whoever has it, so keep it private.
@@ -90,15 +101,17 @@ ReadWritePaths=/var/lib/ghostseat
 WantedBy=multi-user.target
 S
 sudo systemctl enable --now ghostseat
-sudo journalctl -u ghostseat | grep admin   # the link that creates the password of the panel
+sudo journalctl -u ghostseat | grep admin
 ```
+
+The last line shows the same kind of link as above.
 
 Put [Caddy](https://caddyserver.com) in front for the domain and the certificate, with the same `Caddyfile` as above.
 
 New versions are downloaded to the data folder, checked against the project's signing key, and used as soon as no
 room is open. Set `GHOSTSEAT_AUTO_UPDATE=0` to turn that off.
 
-## Shared hosting
+### Shared hosting
 
 Works on any plan that runs Node.js apps, such as Hostinger's.
 
@@ -110,31 +123,70 @@ Works on any plan that runs Node.js apps, such as Hostinger's.
 The app checks for new versions only when it is started by `launch.mjs`. On a host that deploys from Git, update by
 syncing the fork.
 
-## The panel
+## 2. Choose who gets in
 
-At `/admin`, or in the window of Ghostseat Server. Create groups, each with a keyword and a number of seats, and turn
-on the switch that asks for one. Until then, anyone with the address can create rooms.
+Until you do this, **anyone with the address can create rooms**. It is done in the panel: the window of Ghostseat Server,
+or `/admin` on the address of the server.
 
-**Baixar cópia** saves the groups, the keywords and the people with access in one file, encrypted with the password you <!-- english-ok -->
-type. **Restaurar** replaces what the server has with it, also on a new server, after showing what is inside. Whoever was <!-- english-ok -->
-taken out since then stays out. Without that password, nobody opens the file, not even you.
+1. Click **Adicionar grupo** (add group). Give it a name, a keyword and how many people fit in it.
+2. Turn on **Exigir palavra-chave** (ask for a keyword) and confirm.
+3. Send your friends the address and the keyword.
 
-**Chave de cópia** makes a key that only downloads that copy, for a program that saves one before each update. Put the <!-- english-ok -->
-file in `docs/private/copy-key.json` and run `node scripts/fetch-copy.mjs <output file>`. The copy still opens only with
-the panel's password. Changing that password ends the key. Whoever finds the key cannot read the groups or change
-anything, but keep it private all the same.
+Each person types the keyword once and takes a seat in the group. After 7 days away the seat is free for someone else.
 
-In the window there is no login, because whoever is at the computer already controls it. To open the panel from
-elsewhere, create a password in it first.
+- **Taking someone out** ends their access at once and suggests a new keyword. Whoever is already in stays.
+- **Several groups** share the same server without seeing each other's rooms: a room is only found with its code or link.
 
-## Using it from the app
+### Limits
 
-Open the address of the server in a browser and click **Usar no aplicativo**, or type it in the app: **Alterar**, next to <!-- english-ok -->
-**Servidor**, on the first screen or in **Configurações**. Room links always go to the server where the room is, whatever <!-- english-ok -->
-the app is set to. The short code only works in an app set to the same server.
+**Alterar limites** (change the limits), in the panel, sets how many rooms may be open at the same time (40 at first, up to
+1,000) and how many people fit in each one (10 at first, up to 30). It counts at once, and lowering it closes no room and
+takes nobody out. Think before raising the people per room: the video leaves the computer of whoever streams, once for each
+viewer.
+
+The variables `GHOSTSEAT_MAX_ROOMS` and `GHOSTSEAT_MAX_MEMBERS` set the starting numbers, until something is chosen in the panel.
+
+### Copies
+
+**Baixar cópia** (download a copy) saves the groups, the keywords and the people with access in one file, encrypted with the
+password you type. **Restaurar** (restore) replaces what the server has with it, also on a new server, after showing what is
+inside. Whoever was taken out since then stays out. Without that password, nobody opens the file, not even you.
+
+**Chave de cópia** (copy key), only in the panel on the web, makes a key that only downloads that copy, for a program that
+saves one before each update. Put the file in `docs/private/copy-key.json` and run
+`node scripts/fetch-copy.mjs <output file>`. The copy still opens only with the panel's password. Changing that password
+ends the key. Whoever finds the key cannot read the groups or change anything, but keep it private all the same.
+
+### The password of the panel
+
+In the window of Ghostseat Server there is no login, because whoever is at the computer already controls it. To open the
+panel from elsewhere, create a password in it first, with **Senha do painel** (password of the panel).
+
+**Forgot it?** Delete `admin.json` in the data folder and start the server again: the log shows a new link to create one.
+If you set `GHOSTSEAT_ADMIN_KEY`, the link that came with it works again. The groups stay.
+
+## 3. Set up the apps
+
+Each person who will **create rooms** does this once:
+
+1. On the first screen of Ghostseat, next to **Servidor** (server), click **Alterar** (change).
+2. Paste the address and click **Usar servidor** (use server).
+3. Type the keyword, if there is one.
+
+Or open the address in a browser, on the computer that has the app, and click **Usar no aplicativo** (use in the app).
+
+- **To only join a room, nothing has to change:** its link already leads to the right server. The short code only works in an app set to the same server.
+- **To go back** to the server that came with the app: **Alterar**, then **Usar o padrão** (use the default).
+- With a temporary address, repeat this whenever it changes.
 
 ## When someone cannot connect
 
 The server only introduces people. If both sides are behind CGNAT without IPv6, the video has no way through. A TURN
 server solves it, at the cost of its bandwidth: set `GHOSTSEAT_TURN_URL`, `GHOSTSEAT_TURN_USER` and
-`GHOSTSEAT_TURN_PASSWORD`. All options are in [.env.example](../.env.example).
+`GHOSTSEAT_TURN_PASSWORD`. All options are in [.env.example](../.env.example). Other causes are in
+[common problems](troubleshooting.md).
+
+## How much it takes
+
+Measured on a small shared plan, one process handles far more people than friends need: 400 connected people used less
+than 1% of a core and 90 MB. The limits that matter are the host's own.

@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SERVER_APP } from '../web/js/brand.mjs';
+import { BRAND, SERVER_APP } from '../web/js/brand.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const [version, out] = process.argv.slice(2);
@@ -18,7 +18,8 @@ for (const f of ['web', 'server/index.mjs', 'server/src', 'scripts/admin-key.mjs
 copy('server/launch.mjs', 'launch.mjs');
 copy('app/updates.mjs', 'updates.mjs');
 copy('app/update-key.pub', 'update-key.pub');
-copy('docs/hosting.md', 'README.md');
+// Its links lead to the other guides, which are not in the package.
+writeFileSync(join(dir, 'README.md'), readFileSync(join(root, 'docs/hosting.md'), 'utf8').replace(/\]\((?!https?:|#)(\.\.\/)?/g, (_all, up) => `](${BRAND.repo}/blob/main/${up ? '' : 'docs/'}`));
 copy('packaging/vps/compose.yaml', 'compose.yaml');
 copy('packaging/vps/Caddyfile', 'Caddyfile');
 const { name, license, type, engines } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));

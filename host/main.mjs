@@ -184,7 +184,7 @@ handle('autostart', async (on) => {
   tell();
 });
 ipcMain.on('copy', (e, text) => ours(e) && clipboard.writeText(text));
-ipcMain.on('guide', (e) => ours(e) && shell.openExternal(`${BRAND.repo}/blob/main/docs/hosting.md`));
+ipcMain.on('guide', (e) => ours(e) && shell.openExternal(`${BRAND.repo}/blob/main/docs/pt-BR/hosting.md`));
 ipcMain.on('stop', (e) => ours(e) && stop());
 
 // --- updates ---

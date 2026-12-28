@@ -22,7 +22,7 @@ const net = new Set(WORDS.filter((w) => !FINE.has(w)));
 const plain = (w) => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Files where Portuguese is the point: texts for people, and names kept for versions still in use. */
-const SKIP = /^\.gitignore$|package-lock\.json$|go\.sum$|^LICENSE$|\.(?:png|jpg|ico|woff2|ogg|h264)$|^docs\/ui-writing\.md$|^README\.pt-BR\.md$|^scripts\/check-english\.mjs$|^server\/src\/config\.mjs$|^packaging\/flatpak\/app\./;
+const SKIP = /^\.gitignore$|package-lock\.json$|go\.sum$|^LICENSE$|\.(?:png|jpg|ico|woff2|ogg|h264)$|^docs\/ui-writing\.md$|^README\.pt-BR\.md$|^docs\/pt-BR\/|^scripts\/check-english\.mjs$|^server\/src\/config\.mjs$|^packaging\/flatpak\/app\./;
 /** `english-ok` at the end of a line lets it through, for words older versions still use. */
 const ALLOWED = 'english-ok';
 
@@ -34,7 +34,8 @@ for (const file of execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split
   const quiet = /^(?:engine|server)\//.test(file);
   // So do regular expressions, which often look for a text on screen. A string may cross lines. Blanked in place, the line numbers stay right.
   const text = readFileSync(file, 'utf8');
-  const code = quiet || !/\.(?:mjs|cjs)$/.test(file) ? text : text.replace(STRINGS, (s) => s.replace(/[^\n]/g, ' '));
+  // In a guide, bold is the name of something as it is on screen.
+  const code = file.endsWith('.md') ? text.replace(/\*\*[^*]+\*\*/g, (s) => s.replace(/[^\n]/g, ' ')) : quiet || !/\.(?:mjs|cjs)$/.test(file) ? text : text.replace(STRINGS, (s) => s.replace(/[^\n]/g, ' '));
   code.split('\n').forEach((line, i) => {
     if (text.split('\n')[i].includes(ALLOWED)) return;
     const words = line.match(/[A-Z]?[a-zà-ÿ]+|[A-Z]+(?![a-z])/g) ?? [];
