@@ -55,6 +55,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     if (now() - t.t > TOKEN_AGE) throw new RoomError('room_ended', 410);
     // Taken out of the group while away, or while the server was restarting.
     if (t.u && !groups.staying(t.u)) throw new RoomError('no_access', 403);
+    if (t.u && groups.required) rooms.claim(t.u, t.m);
     const room = rooms.get(t.r) ?? rooms.create({ code: t.r, short: t.s, createdAt: t.a, password: t.p, ownerId: t.o });
     const member = rooms.enter(room, { id: t.m, name: t.b, client: t.k, order: { n: t.n, color: t.c }, holder: t.u ?? null });
     return { room, member };
@@ -161,6 +162,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       if (!name) throw new RoomError('name_missing');
       const holder = allowed(req, body, name);
       const password = typeof body.password === 'string' && body.password ? await hashPassword(body.password.slice(0, MAX_PASSWORD)) : null;
+      if (holder && groups.required) rooms.claim(holder);
       const room = rooms.create({ password });
       const m = rooms.enter(room, { name, client: clientOf(req, body), holder });
       room.ownerId = m.id;
@@ -192,6 +194,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
         // Checking the password takes a moment: the room may have ended meanwhile.
         if (rooms.get(room.code) !== room) throw new RoomError('room_not_found', 404);
       }
+      if (holder && groups.required) rooms.claim(holder);
       return welcome(room, rooms.enter(room, { name, client: clientOf(req, body), holder }));
     },
 

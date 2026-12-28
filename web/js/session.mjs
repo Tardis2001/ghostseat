@@ -14,7 +14,7 @@ export class ServerError extends Error {
 }
 
 /** Answers that end the room for this person. The others are temporary. */
-const FINAL = new Set(['removed', 'no_access', 'room_ended', 'bad_token', 'room_full']);
+const FINAL = new Set(['removed', 'no_access', 'pass_in_use', 'room_ended', 'bad_token', 'room_full']);
 
 /**
  * How often to poll. With the bell (WebSocket) on, almost never: it rings when there is

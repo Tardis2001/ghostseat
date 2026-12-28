@@ -266,6 +266,21 @@ export class Rooms {
     this.onWake(id);
   }
 
+  /**
+   * A pass is good for one person at a time: a copy of it does not bring more people in. `id` is the seat that is
+   * asking, or null for a new one. Whoever crashed and opened again takes the place of the seat they left behind.
+   */
+  claim(holder, id = null) {
+    for (const room of [...this.#rooms.values()]) {
+      for (const m of [...room.members.values()]) {
+        if (m.holder !== holder || m.id === id) continue;
+        if (!m.away && !m.hung) throw new RoomError('pass_in_use', 409);
+        room.removed.add(m.id);
+        this.leave(room, m.id);
+      }
+    }
+  }
+
   /** Who holds a pass and is in a room now. */
   holders() {
     const out = new Set();

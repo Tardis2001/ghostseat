@@ -277,6 +277,7 @@ test('groups and the password survive a restart', async () => {
   assert.ok(!readFileSync(join(data, 'admin.json'), 'utf8').includes('good password'));
   const two = await start({ setupDigest, data });
   assert.equal((await two.post('/api/sync', { token: a.token })).status, 200);
+  await two.post('/api/leave', { token: a.token });
   assert.equal((await two.post('/api/rooms', { name: 'Ana', client: 'app', pass }, asApp)).status, 200);
   assert.equal((await two.post('/api/rooms', { name: 'X', client: 'app' }, asApp)).code, 'keyword_needed');
   assert.equal((await browser(two.post)('/api/admin/login', { password: 'a good password' })).status, 200);
@@ -376,4 +377,36 @@ test('without a setup key of its own, the server makes one for the first passwor
   assert.notEqual(createApp(config).setupKey, setupKey);
   writeFileSync(join(dir, 'admin.json'), JSON.stringify({ password: 'scrypt.65536.x.x' }));
   assert.equal(createApp(config).setupKey, '');
+});
+
+test('a copied pass lets one person in at a time, and a crash does not lock anyone out', async () => {
+  const { rooms, post } = await start({ setupDigest });
+  const owner = browser(post);
+  await owner('/api/admin/setup', { key: SETUP, password: 'a good password' });
+  await owner('/api/admin/group', { op: 'add', name: 'Friends', keyword: 'forest', limit: 2 });
+  const { pass } = await post('/api/access/enter', { keyword: 'forest', name: 'Ana', client: 'app' }, asApp);
+  const other = await post('/api/access/enter', { keyword: 'forest', name: 'Bia', client: 'app' }, asApp);
+  // While the server does not ask for a keyword, there is no limit to protect.
+  const free = await post('/api/rooms', { name: 'Ana', client: 'app', pass }, asApp);
+  assert.equal((await post('/api/join', { room: free.room, name: 'Copy', client: 'app', pass }, asApp)).status, 200);
+  for (const id of [...rooms.get(free.room).members.keys()]) rooms.leave(rooms.get(free.room), id);
+
+  await owner('/api/admin/required', { on: true });
+  const a = await post('/api/rooms', { name: 'Ana', client: 'app', pass }, asApp);
+  assert.equal(a.status, 200);
+  for (let i = 0; i < 5; i++) assert.equal((await post('/api/join', { room: a.room, name: `Copy ${i}`, client: 'app', pass }, asApp)).code, 'pass_in_use');
+  assert.equal((await post('/api/rooms', { name: 'Copy', client: 'app', pass }, asApp)).code, 'pass_in_use');
+  assert.equal((await post('/api/join', { room: a.room, name: 'Bia', client: 'app', pass: other.pass }, asApp)).status, 200);
+  const room = rooms.get(a.room);
+  assert.equal(room.members.size, 2);
+  assert.equal((await post('/api/sync', { token: a.token })).status, 200, 'the seat itself goes on');
+
+  // The app crashed: its bell went down. Opening again works, and the old seat is good for nothing.
+  rooms.hungUp(a.me);
+  const back = await post('/api/join', { room: a.room, name: 'Ana', client: 'app', pass }, asApp);
+  assert.equal(back.status, 200);
+  assert.equal((await post('/api/sync', { token: a.token })).code, 'pass_in_use');
+  assert.equal(room.members.size, 2);
+  await post('/api/leave', { token: back.token });
+  assert.equal((await post('/api/join', { room: a.room, name: 'Ana', client: 'app', pass }, asApp)).status, 200, 'after leaving, the pass is free');
 });
