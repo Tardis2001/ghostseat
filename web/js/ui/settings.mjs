@@ -95,8 +95,8 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
     maxWatch: choice('Resolução ao assistir', WATCH, WATCH_NOTE, change('maxWatch')),
     bitrateMbps: slider('Taxa de bits', { min: MINIMUM.bitrateMbps, max: MAX_BITRATE, step: 0.5, unit: ' Mbps', off: 'Automática', offFirst: true, note: 'Máximo por espectador. Diminui em conexões lentas.', onChange: change('bitrateMbps') }),
     uploadMbps: slider('Limite de upload', { min: MINIMUM.uploadMbps, max: 200, step: 0.5, unit: ' Mbps', off: 'Sem limite', onChange: change('uploadMbps') }),
-    cpuPct: slider('Limite de CPU', { min: MINIMUM.cpuPct, max: 99, step: 1, unit: '%', off: 'Sem limite', onChange: change('cpuPct') }),
-    memMB: slider('Limite de RAM', { min: MINIMUM.memMB, max: ram, step: 50, unit: ' MB', off: 'Sem limite', onChange: change('memMB') }),
+    cpuPct: slider('Aviso de uso da CPU', { min: MINIMUM.cpuPct, max: 99, step: 1, unit: '%', off: 'Não avisar', onChange: change('cpuPct') }),
+    memMB: slider('Aviso de uso da RAM', { min: MINIMUM.memMB, max: ram, step: 50, unit: ' MB', off: 'Não avisar', onChange: change('memMB') }),
     cores: slider('Núcleos de CPU', { min: MINIMUM.cores, max: Math.max(1, cpus - 1), step: 1, unit: '', off: 'Todos', note: 'Usados na captura e na codificação. Aplicado na próxima transmissão.', onChange: change('cores') }),
     gpu: { ...row('Aceleração de hardware', 'Usa a GPU para codificar o vídeo. Aplicado na próxima transmissão.', gpu), set: (v) => (gpu.checked = v) },
   };

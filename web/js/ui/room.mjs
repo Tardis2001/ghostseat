@@ -4,7 +4,6 @@ import { CameraPublisher } from '../camera.mjs';
 import { ScreenPublisher } from '../engine.mjs';
 import { hide } from '../log.mjs';
 import { networkReport } from '../report.mjs';
-import { lighter } from '../governor.mjs';
 import { Resources } from '../resources.mjs';
 import { copyLogButton, copyText, setSummary } from './copylog.mjs';
 import { confirm, dialog, fill, h, store, toast } from './dom.mjs';
@@ -13,6 +12,7 @@ import { icon, setIcon } from './icons.mjs';
 import { Floating } from './floating.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
 import { label as qualityName, watchPick } from '../settings.mjs';
+import { lighter } from '../strain.mjs';
 import { openSettings } from './settings.mjs';
 import { askShare } from './share.mjs';
 import { changes, play } from './sounds.mjs';
@@ -33,7 +33,7 @@ export function roomView(api, session, leave) {
   const publisher = ScreenPublisher.available ? new ScreenPublisher(session) : null;
   const camera = new CameraPublisher(session);
   const tiles = new Map();
-  const resources = publisher && new Resources({ publisher, camera, watching: () => [...tiles.values()].some((t) => t instanceof StreamTile && t.watcher) });
+  const resources = publisher && new Resources({ publisher });
   let focus = null;
   /** The person already chose how to see it: it does not change by itself. */
   let chosen = false;
@@ -272,7 +272,7 @@ export function roomView(api, session, leave) {
       const hide = thumb && !showStrip;
       tile.el.style.visibility = hide ? 'hidden' : '';
       if (tile instanceof StreamTile) tile.watcher?.setPick(watchPick());
-      if (tile instanceof StreamTile) tile.watcher?.setView(hide || document.hidden ? 'none' : box.h < SMALL || resources?.light ? 'small' : 'large');
+      if (tile instanceof StreamTile) tile.watcher?.setView(hide || document.hidden ? 'none' : box.h < SMALL ? 'small' : 'large');
       tile.el.style.zIndex = tile === big ? 1 : 2;
       moveTo(tile.el, box, { animate });
       if (tile.fresh) enter(tile.el);
@@ -436,15 +436,21 @@ export function roomView(api, session, leave) {
     toast(text, action, action ? 15_000 : 8000);
   }
 
-  /** The card is full. Nothing changes by itself: the person may prefer a sharp picture with fewer frames. */
-  function framesMissing() {
-    if (publisher.status !== 'live') return;
-    const less = lighter(resources.plan.quality ?? publisher.quality);
+  const SHORT = {
+    frames: 'A GPU está no limite, e o FPS da transmissão pode cair. Limitar o FPS do jogo costuma resolver.',
+    computer: 'A CPU do computador está no limite, e a transmissão pode travar.',
+    full: 'Resta pouca RAM no computador. O sistema pode fechar o Ghostseat ou o jogo.',
+    cpu: 'O Ghostseat passou do uso de CPU definido nas configurações.',
+    memory: 'O Ghostseat passou do uso de RAM definido nas configurações.',
+  };
+  /** The computer runs short. Nothing changes by itself: the person may prefer a sharp picture with fewer frames. */
+  function runsShort(cause) {
+    const less = publisher.status === 'live' ? lighter(resources.quality) : null;
     const button = less && h('button.btn', { type: 'button', onclick: () => {
       button.closest('.banner')?.remove();
       resources.choose(less);
     } }, `Mudar para ${qualityName(less)}`);
-    warn('A GPU está no limite, e o FPS da transmissão pode cair. Limitar o FPS do jogo costuma resolver.', button);
+    warn(SHORT[cause], button);
   }
 
   let fitted = '';
@@ -465,10 +471,7 @@ export function roomView(api, session, leave) {
       if (!info.hardware) warn('GPU indisponível. O vídeo está sendo codificado pela CPU e pode reduzir o FPS dos jogos.');
       const tight = kbps > 0 && kbps < info.kbps * 0.7;
       // If the connection gets tight, the camera gives way before the screen.
-      camera.reduce(tight || !resources.plan.camera);
-      const why = { cpu: 'CPU', memory: 'RAM' }[resources.cause];
-      // Only when the picture really got smaller or slower.
-      if (why && info.h * info.fps < publisher.first.h * publisher.first.fps) warn(`Limite de ${why} atingido. Qualidade reduzida para ${quality(info)}.`);
+      camera.reduce(tight);
       if (tight) warn('Upload insuficiente. Qualidade reduzida.');
       if (info.audio && publisher.source !== 'test' && sound && !sound.ok) warn('Som desativado: não foi possível separar o som do Discord.');
     } else warned.clear();
@@ -511,12 +514,7 @@ export function roomView(api, session, leave) {
   publisher?.addEventListener('status', onPublisher);
   publisher?.addEventListener('stats', onPublisher);
   publisher?.addEventListener('kept', () => toast('Não foi possível trocar a fonte. A transmissão anterior continua.', copyLogButton()));
-  resources?.addEventListener('frames', framesMissing);
-  resources?.addEventListener('change', () => {
-    camera.reduce(!resources.plan.camera);
-    arrange({ animate: false });
-    if (publisher.status === 'live') onPublisher();
-  });
+  resources?.addEventListener('short', ({ detail }) => runsShort(detail));
   sync();
   play('joined');
 

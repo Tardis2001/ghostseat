@@ -19,9 +19,9 @@ export const label = (quality) => String(quality).replace(/^(\d+p)(\d+)$/, '$1 $
 export const CUSTOM = 'custom';
 /** Zero is "no limit", and for the bitrate it is "automatic". */
 export const MODES = {
-  auto: { name: 'Automático', text: 'Até 1080p 60 FPS. Reduz a qualidade acima de 30% de CPU ou 1 GB de RAM.', limits: { memMB: 1000, cpuPct: 30, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, bitrateMbps: 0 } },
-  light: { name: 'Leve', text: 'Até 720p 30 FPS. Limites de 10% de CPU e 600 MB de RAM. Assiste em 480p.', limits: { memMB: 600, cpuPct: 10, cores: 0, gpu: true, maxSend: '720p30', maxWatch: '480p30', uploadMbps: 0, bitrateMbps: 0 } },
-  quality: { name: 'Qualidade', text: 'Até 1080p 60 FPS. Limites de 60% de CPU e 2 GB de RAM.', limits: { memMB: 2000, cpuPct: 60, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, bitrateMbps: 0 } },
+  auto: { name: 'Automático', text: 'Até 1080p 60 FPS. Avisa acima de 30% de CPU ou 1 GB de RAM.', limits: { memMB: 1000, cpuPct: 30, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, bitrateMbps: 0 } },
+  light: { name: 'Leve', text: 'Até 720p 30 FPS. Avisa acima de 10% de CPU ou 600 MB de RAM. Assiste em 480p.', limits: { memMB: 600, cpuPct: 10, cores: 0, gpu: true, maxSend: '720p30', maxWatch: '480p30', uploadMbps: 0, bitrateMbps: 0 } },
+  quality: { name: 'Qualidade', text: 'Até 1080p 60 FPS. Avisa acima de 60% de CPU ou 2 GB de RAM.', limits: { memMB: 2000, cpuPct: 60, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, bitrateMbps: 0 } },
 };
 
 /** The safe minimum of each limit, taken from the measurements (docs/performance.md). */
@@ -78,12 +78,12 @@ export const setWatchPick = (v) => store.set('watch', v);
 /** The chosen one, or the highest allowed. */
 export const capQuality = (wanted, max) => (QUALITIES.indexOf(wanted) > QUALITIES.indexOf(max) ? max : wanted);
 
-/** The effect of each tight limit: [is it true now?, the sentence]. Always the same lines, in the same order. */
+/** The effect of each tight choice: [is it true now?, the sentence]. Always the same lines, in the same order. */
 export function effect({ uploadMbps, cpuPct, gpu, memMB }) {
   return [
     [uploadMbps > 0 && uploadMbps < 4, `Com ${String(uploadMbps).replace('.', ',')} Mbps de upload, a qualidade cai para cerca de 480p.`],
-    [cpuPct > 0 && cpuPct < 8, 'Abaixo de 8% de CPU, a transmissão pode cair para 480p 30 FPS.'],
+    [cpuPct > 0 && cpuPct < 8, 'Abaixo de 8% de CPU, o aviso pode aparecer em qualquer transmissão.'],
     [!gpu, 'Sem aceleração de hardware, o máximo é 720p 30 FPS.'],
-    [memMB > 0 && memMB < 550, 'Abaixo de 550 MB de RAM, assistir a duas transmissões pode reduzir a qualidade.'],
+    [memMB > 0 && memMB < 550, 'Abaixo de 550 MB de RAM, o aviso pode aparecer ao assistir a duas transmissões.'],
   ];
 }

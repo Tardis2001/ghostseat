@@ -36,8 +36,8 @@ All of them update by themselves, except the browser, which is always current.
 - Several people stream at once. Each viewer picks what to watch, stream by stream.
 - Camera with a private preview. The microphone is never requested.
 - An always-on-top floating window that opens at the corner of the Discord window.
-- Encodes on the graphics card (VA-API, NVENC, AMF, QSV) with a software fallback, and lowers the quality when the
-  connection or the computer cannot keep up.
+- Encodes on the graphics card (VA-API, NVENC, AMF, QSV) with a software fallback. The bitrate follows the
+  connection, and when the computer cannot keep up the app warns and leaves the choice to the person.
 
 ## How it works
 
@@ -146,7 +146,7 @@ cd tests && npm install          # screen tests: real apps and a browser, with n
 | `room.mjs`, `clicks.mjs`, `dialogs.mjs` | Tiles, buttons that answer over their whole area, dialogs that never resize on their own |
 | `panel.mjs` | Keyword in the app and in the browser, and the owner's panel from the first password to removing someone |
 | `host.mjs` | The server app: port, address, panel without a login, and a client that changes to it |
-| `settings.mjs`, `camera.mjs` | Limits, automatic reduction, camera |
+| `settings.mjs`, `camera.mjs` | Limits, warnings, camera |
 | `floating-window.mjs` | Floating window beside a fake Discord, inside an invisible KWin |
 | `sound-split.mjs` | Discord and the app itself stay out of the captured sound, in a private PipeWire |
 | `flatpak-update.mjs`, `file-update.mjs` | Install one version, update to the next, open again |

@@ -17,7 +17,6 @@ await run(async () => {
   await ana.waitForTimeout(25_000);
   assert.equal(await size(bia), 720, 'the picture shrank by itself');
   assert.equal(await ana.getByText('Qualidade reduzida').count(), 0);
-  assert.equal(await ana.evaluate(() => document.documentElement.dataset.effects), undefined);
   step('with the card full, it warns and changes nothing');
 
   // A new stream starts at the chosen quality, and there the button lowers it.

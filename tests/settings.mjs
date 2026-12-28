@@ -33,7 +33,7 @@ await run(async () => {
   assert.deepEqual(await stored(ana), { mode: 'light' });
   await box.getByText('Avançado', { exact: true }).click();
   await ready();
-  const ram = box.getByLabel('Limite de RAM', { exact: true });
+  const ram = box.getByLabel('Aviso de uso da RAM', { exact: true });
   assert.equal(await ram.getAttribute('aria-valuetext'), '600 MB', 'Advanced shows the values of the profile');
   // By keyboard: touching any limit becomes Custom.
   await ram.focus();
@@ -109,8 +109,8 @@ await run(async () => {
   await ana.emulateMedia({ reducedMotion: 'no-preference' });
   step('every dialog closes smoothly, except for who asked for no motion');
 
-  // A CPU limit impossible to meet at 1080p: it has to reduce without dropping anyone.
-  await ana.evaluate(() => localStorage.setItem('ghostseat.performance', JSON.stringify({ cpuPct: 4, bitrateMbps: 3 })));
+  // Over the CPU the person set: it says so, and changes nothing until they ask.
+  await ana.evaluate(() => localStorage.setItem('ghostseat.performance', JSON.stringify({ cpuPct: 4, memMB: 450, bitrateMbps: 3 })));
   const link = await createRoom(ana, 'Ana');
   const bia = await openBrowser('bia');
   await joinRoom(bia, 'Bia', link);
@@ -122,24 +122,10 @@ await run(async () => {
   assert.ok(rated > 0 && rated <= 3000, `the chosen bitrate is a ceiling: ${rated}`);
   // Without a graphics card, as on GitHub's machines, the stream already starts at 720p.
   const first = await size(bia);
-  const start = Date.now();
-  let worst = 0;
-  let last = { t: await bia.evaluate(() => document.querySelector('.tile.stream video').currentTime), at: Date.now() };
-  const heights = [first];
-  while (Date.now() - start < 90_000 && heights.at(-1) >= first) {
-    await bia.waitForTimeout(500);
-    const t = await bia.evaluate(() => document.querySelector('.tile.stream video').currentTime);
-    worst = Math.max(worst, Date.now() - last.at - (t - last.t) * 1000);
-    last = { t, at: Date.now() };
-    const h = await size(bia);
-    if (h && h !== heights.at(-1)) heights.push(h);
-  }
-  console.log(`  ${heights.join(' → ')} in ${Math.round((Date.now() - start) / 1000)} s, longest stop ${Math.round(worst)} ms`);
-  assert.ok(heights.at(-1) < first, 'did not reduce');
-  assert.ok(worst < 700, `the video stopped for ${worst} ms`);
-  assert.equal(await ana.evaluate(() => document.documentElement.dataset.effects), 'less', 'the effects should give way first');
+  await bia.waitForTimeout(30_000);
+  assert.equal(await size(bia), first, 'it reduced by itself');
   await playing(bia);
-  step('with a tight limit, the picture gets smaller without dropping');
+  step('over the limits of the person, nothing changes by itself');
 
   await ana.mouse.move(300, 300);
   await ana.mouse.move(320, 320);
@@ -148,7 +134,7 @@ await run(async () => {
   await ana.getByText('Log copiado').waitFor({ timeout: 15_000 });
   const text = await ana.clipboard();
   assert.match(text, /^Ghostseat log \(app/);
-  for (const part of [/Network: /, /share: live/, /send \S+: connected/, /resources: level/, /engine: .*capturing/, /Sending 1: connected/]) assert.match(text, part);
+  for (const part of [/Network: /, /share: live/, /send \S+: connected/, /engine: .*capturing/, /Sending 1: connected/]) assert.match(text, part);
   const code = /\/s\/(\S+)/.exec(link)[1];
   const short = await ana.locator('.code').textContent();
   assert.equal(short.length, 7);

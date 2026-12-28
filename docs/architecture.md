@@ -22,4 +22,4 @@ The parts and the protocol are in the [README](../README.md#how-it-works). This 
 | The host stops an idle process | Polls keep it alive, and rooms rebuild themselves. |
 | More than one process on the host | Measured: only one. If that changes, rooms need sticky routing. |
 | Discord inside a browser | It cannot be separated from the rest of the browser. The app says so. |
-| Weak computer | A quick test on first use, then automatic reduction. |
+| Weak computer | A quick test on first use, then warnings with a button to lower the quality. Nothing is reduced by itself. |
