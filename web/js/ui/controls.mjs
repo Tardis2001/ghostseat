@@ -33,7 +33,7 @@ export function slider(name, { min, max, step, unit, off, offFirst = false, ends
   return {
     ...row(name, note, [input, value]),
     set(v) {
-      if (document.activeElement === input && input.matches(':active')) return;
+      if (document.activeElement === input && input.matches(':active') && !input.disabled) return;
       input.value = !ends || v > 0 ? v : offFirst ? min - step : max + step;
       paint();
     },

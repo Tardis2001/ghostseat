@@ -56,12 +56,19 @@ export const effort = (quality) => {
 export const label = (quality) => String(quality).replace(/^(\d+p)(\d+)$/, '$1 $2 FPS');
 
 export const CUSTOM = 'custom';
-/** Zero is "no limit". */
+/**
+ * How much of the computer the app may use, from the least to the most. Zero is "no limit". These are only about the
+ * computer: the bitrate, the upload, the quality to watch and the graphics card are apart (FREE), and neither side changes the other.
+ */
 export const MODES = {
-  auto: { name: 'Automático', text: 'Até 1080p 60 FPS. Avisa acima de 30% de CPU ou 1 GB de RAM.', limits: { memMB: 1000, cpuPct: 30, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, level: 'auto' } },
-  light: { name: 'Leve', text: 'Até 720p 30 FPS. Avisa acima de 10% de CPU ou 600 MB de RAM. Assiste em 480p.', limits: { memMB: 600, cpuPct: 10, cores: 0, gpu: true, maxSend: '720p30', maxWatch: '480p30', uploadMbps: 0, level: 'low' } },
-  quality: { name: 'Qualidade', text: 'Até 1080p 60 FPS. Avisa acima de 60% de CPU ou 2 GB de RAM.', limits: { memMB: 2000, cpuPct: 60, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, level: 'high' } },
+  light: { name: 'Economia', text: 'Até 720p 30 FPS. Avisa acima de 10% de CPU ou 600 MB de RAM.', limits: { memMB: 600, cpuPct: 10, cores: 0, maxSend: '720p30' } },
+  auto: { name: 'Equilíbrio', text: 'Até 1080p 60 FPS. Avisa acima de 30% de CPU ou 1 GB de RAM.', limits: { memMB: 1000, cpuPct: 30, cores: 0, maxSend: '1080p60' } },
+  quality: { name: 'Desempenho', text: 'Até 1080p 60 FPS. Avisa acima de 60% de CPU ou 2 GB de RAM.', limits: { memMB: 2000, cpuPct: 60, cores: 0, maxSend: '1080p60' } },
 };
+const FREE = { level: 'auto', uploadMbps: 0, maxWatch: 'normal', gpu: true };
+/** Up to 0.7 the profile chose these too. Whoever had one keeps what it did. */
+const BEFORE = { light: { level: 'low', maxWatch: '480p30' }, quality: { level: 'high' } };
+const COMPUTER = Object.keys(MODES.auto.limits);
 
 /** The safe minimum of each limit, taken from the measurements (docs/performance.md). */
 export const MINIMUM = { memMB: 450, cpuPct: 4, cores: 1, uploadMbps: 1.5 };
@@ -69,12 +76,11 @@ export const MINIMUM = { memMB: 450, cpuPct: 4, cores: 1, uploadMbps: 1.5 };
 export const MIN_BITRATE = 0.5;
 export const MAX_BITRATE = 50;
 
-/** The level of the bitrate is apart: it can change in any profile. */
-const same = (a, b) => Object.keys(b).every((k) => k === 'level' || a[k] === b[k]);
+const only = (keys, from) => Object.fromEntries(keys.filter((k) => from?.[k] !== undefined).map((k) => [k, from[k]]));
 
 /** Only what exists gets in, with the right type and above the minimum. */
 function clean(saved) {
-  const limits = { ...MODES.auto.limits };
+  const limits = { ...MODES.auto.limits, ...FREE };
   for (const [k, v] of Object.entries(saved ?? {})) if (k in limits && typeof v === typeof limits[k]) limits[k] = v;
   for (const [k, min] of Object.entries(MINIMUM)) if (limits[k] > 0 && limits[k] < min) limits[k] = min;
   if (!(limits.level in LEVELS)) limits.level = 'auto';
@@ -86,32 +92,34 @@ function clean(saved) {
   return limits;
 }
 
-/** The chosen profile and its limits. */
+/** The chosen use of the computer, and everything that was chosen. */
 export function current() {
   const saved = store.get('performance');
-  if (saved?.mode in MODES) return { mode: saved.mode, limits: { ...MODES[saved.mode].limits, ...(saved.level in LEVELS && { level: saved.level }) } };
-  if (saved?.mode === CUSTOM) return { mode: CUSTOM, limits: clean(store.get(CUSTOM)) };
-  if (!saved) return { mode: 'auto', limits: { ...MODES.auto.limits } };
-  // Up to 0.4.0 only the limits were kept. The Balanced profile, which no longer exists, becomes Automatic.
-  const limits = clean(saved);
-  const mode = modeOf(limits);
-  if (mode) return { mode, limits };
-  if (saved.memMB === 800 && saved.cpuPct === 20 && saved.maxSend === '720p60') return { mode: 'auto', limits: { ...MODES.auto.limits } };
-  return { mode: CUSTOM, limits };
+  const old = saved?.mode === CUSTOM ? store.get(CUSTOM) : null;
+  // Up to 0.4.0 only the limits were kept, without a name.
+  if (saved && !saved.mode) {
+    const limits = clean(saved);
+    const balanced = saved.memMB === 800 && saved.cpuPct === 20 && saved.maxSend === '720p60'; // A profile that is gone.
+    const mode = balanced ? 'auto' : modeOf(limits) ?? CUSTOM;
+    return { mode, limits: balanced ? { ...clean({}) } : { ...limits, ...(!saved.bitrateMbps && BEFORE[mode]) } };
+  }
+  const mode = saved?.mode in MODES || saved?.mode === CUSTOM ? saved.mode : 'auto';
+  const computer = mode === CUSTOM ? only(COMPUTER, store.get(CUSTOM)) : MODES[mode].limits;
+  return { mode, limits: clean({ ...only([...Object.keys(FREE), 'bitrateMbps'], old), ...BEFORE[mode], ...saved, ...computer }) };
 }
 
 export const load = () => current().limits;
 
 export function save(mode, limits) {
-  if (mode === CUSTOM) store.set(CUSTOM, limits);
-  store.set('performance', mode === CUSTOM ? { mode } : { mode, level: limits.level });
+  if (mode === CUSTOM) store.set(CUSTOM, only(COMPUTER, limits));
+  store.set('performance', { mode, ...only(Object.keys(FREE), limits) });
 }
 
-/** The last values of Custom, or null if the person never touched it. */
-export const custom = () => (store.get(CUSTOM) ? clean(store.get(CUSTOM)) : null);
+/** The last limits of the person's own, or null if they never touched them. */
+export const custom = () => (store.get(CUSTOM) ? only(COMPUTER, clean(store.get(CUSTOM))) : null);
 
-/** The ready-made profile that has exactly these limits, or null. */
-export const modeOf = (limits) => Object.keys(MODES).find((m) => same(limits, MODES[m].limits)) ?? null;
+/** The ready-made choice that has exactly these limits of the computer, or null. */
+export const modeOf = (limits) => Object.keys(MODES).find((m) => COMPUTER.every((k) => limits[k] === MODES[m].limits[k])) ?? null;
 
 /** The choices to watch: the one of the stream, or a lower one. On the page of the browser it is kept apart. */
 export const WATCH = [['normal', 'Original'], ...QUALITIES.toReversed().map((q) => [q, label(q)])]; // english-ok
@@ -121,12 +129,21 @@ export const setWatchPick = (v) => store.set('watch', v);
 /** The chosen one, or the highest allowed. */
 export const capQuality = (wanted, max) => (QUALITIES.indexOf(wanted) > QUALITIES.indexOf(max) ? max : wanted);
 
-/** The effect of each tight choice: [is it true now?, the sentence]. Always the same lines, in the same order. */
-export function effect({ uploadMbps, cpuPct, gpu, memMB }) {
+/** What gets in the way of a stream, for the share dialog, or an empty text. `steps` are the bitrates of the choice. */
+export function hindrance({ gpu, maxSend, uploadMbps }, steps) {
+  const top = capQuality(maxSend, gpu ? '1080p60' : '720p30');
+  const parts = [];
+  if (top !== '1080p60') parts.push(`${gpu ? 'Os limites do computador' : 'A aceleração de hardware desligada'} permite${gpu ? 'm' : ''} até ${label(top)}.`);
+  if (uploadMbps > 0 && uploadMbps < steps.at(-1)) parts.push(`O limite de upload é de ${String(uploadMbps).replace('.', ',')} Mbps.`);
+  return parts.length ? `${parts.join(' ')} Mude nas configurações.` : '';
+}
+
+/** The effect of each tight limit of the computer: [is it true now?, the sentence]. Always the same lines, in order. */
+export function effect({ cpuPct, gpu, memMB, maxSend }) {
   return [
-    [uploadMbps > 0 && uploadMbps < 4, `Com ${String(uploadMbps).replace('.', ',')} Mbps de upload, 720p 60 FPS fica abaixo do nível Baixo.`],
     [cpuPct > 0 && cpuPct < 8, 'Abaixo de 8% de CPU, o aviso pode aparecer em qualquer transmissão.'],
-    [!gpu, 'Sem aceleração de hardware, o máximo é 720p 30 FPS.'],
     [memMB > 0 && memMB < 550, 'Abaixo de 550 MB de RAM, o aviso pode aparecer ao assistir a duas transmissões.'],
+    [!gpu, 'Sem aceleração de hardware, a transmissão fica em até 720p 30 FPS.'],
+    [gpu && maxSend !== '1080p60', `A transmissão fica em até ${label(maxSend)}.`],
   ];
 }

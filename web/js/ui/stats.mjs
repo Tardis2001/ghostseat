@@ -54,7 +54,7 @@ export function sent({ info, fps, kbps, usage, viewers }, nameOf) {
     ...all.flatMap(([id, v]) => [
       [nameOf(id)],
       ['Enviando', `${mbps(v.sentKbps)}, ${v.light ? 'versão leve' : v.thin ? 'mesma imagem, taxa menor' : 'taxa completa'}`],
-      ...(v.small ? [['Motivo', 'vídeo pequeno na tela de quem assiste']] : v.why ? [['Motivo', v.why === 'loss' ? 'a conexão perdeu pacotes' : 'a conexão atrasou']] : []),
+      ...(!v.light && !v.thin ? [] : v.small ? [['Motivo', 'vídeo pequeno na tela de quem assiste']] : v.why ? [['Motivo', v.why === 'loss' ? 'a conexão perdeu pacotes' : 'a conexão atrasou']] : []),
       ['Velocidade estimada', mbps(v.estimateKbps)],
       ['Latência e perda', `${v.rttMs ?? '–'} ms, ${percent(v.loss)}`],
       ['Conexão', route(v.path)],

@@ -73,16 +73,29 @@ func (d *desktop) ask(ctx context.Context, fps int) error {
 	if d.kind == SourceWindow {
 		kind = portal.KindWindow
 	}
-	kctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	var err error
-	d.kwin, err = compositor.WatchKWin(kctx)
-	cancel()
-	if err != nil {
-		// Outside KDE: it works, but without knowing which program the window belongs to.
-		d.log.Info("no answer from KWin", "err", err)
-		d.kwin = nil
+	// KWin takes its time on a busy computer, and nobody waits for it to see the window of the system open.
+	type answer struct {
+		kwin *compositor.KWin
+		err  error
 	}
+	from, kwin := time.Now(), make(chan answer, 1)
+	go func() {
+		kctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		k, err := compositor.WatchKWin(kctx)
+		d.log.Info("KWin answered", "after", time.Since(from).Round(time.Millisecond), "ok", err == nil)
+		kwin <- answer{k, err}
+	}()
+	var err error
 	d.session, err = portal.Open(ctx, portal.Options{Kind: kind})
+	d.log.Info("the person answered the system", "after", time.Since(from).Round(time.Millisecond))
+	got := <-kwin
+	if got.err != nil {
+		// Outside KDE: it works, but without knowing which program the window belongs to.
+		d.log.Info("no answer from KWin", "err", got.err)
+	} else {
+		d.kwin = got.kwin
+	}
 	if errors.Is(err, portal.ErrCancelled) {
 		return ErrCancelled
 	}

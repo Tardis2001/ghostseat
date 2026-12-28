@@ -43,10 +43,8 @@ function openWebSettings({ onChange } = {}) {
 export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   if (!bridge) return openWebSettings({ onChange });
   let { mode, limits } = current();
-  const modes = h('div.profiles', { role: 'radiogroup', 'aria-label': 'Perfil' });
-  // The lines are already there, closed: showing one opens smoothly, and nothing arrives by surprise.
-  const tips = effect(limits).map(() => h('p.sub'));
-  const notes = h('div.tips', {}, tips.map((t) => h('div.tip', {}, t)));
+  const cpus = navigator.hardwareConcurrency || 8;
+  const ram = Math.max(2000, Math.min(8000, Math.floor((bridge.memMB || 8000) / 2 / 100) * 100));
 
   function use(next, values) {
     mode = next;
@@ -55,43 +53,44 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
     show();
     onChange?.(limits);
   }
-  /** Touching any limit, in any profile, becomes Custom. */
-  const change = (key) => (v) => use(CUSTOM, { ...limits, [key]: v });
 
-  const cpus = navigator.hardwareConcurrency || 8;
-  const ram = Math.max(2000, Math.min(8000, Math.floor((bridge.memMB || 8000) / 2 / 100) * 100));
-  const gpu = toggle({ onchange: () => change('gpu')(gpu.checked) });
+  // The stream: nothing here changes with the limits of the computer, and the other way around.
+  const free = (key) => (v) => use(mode, { ...limits, [key]: v });
+  const levels = Object.keys(LEVELS);
+  const stream = {
+    level: slider('Taxa de bits', { min: 0, max: levels.length - 1, step: 1, ends: false, text: (v) => LEVELS[levels[v]], note: 'Cada qualidade tem o próprio número, que aparece ao transmitir.', onChange: (v) => free('level')(levels[v]) }),
+    uploadMbps: slider('Limite de upload', { min: MINIMUM.uploadMbps, max: 200, step: 0.5, unit: ' Mbps', off: 'Sem limite', onChange: free('uploadMbps') }),
+    maxWatch: choice('Resolução ao assistir', WATCH, WATCH_NOTE, free('maxWatch')),
+  };
+
+  // The computer: three ready-made choices, and the person's own, which any detail turns into.
+  const uses = [...Object.keys(MODES), CUSTOM];
+  const names = { ...Object.fromEntries(Object.entries(MODES).map(([id, m]) => [id, m.name])), [CUSTOM]: 'Personalizado' };
+  const change = (key) => (v) => use(CUSTOM, { ...limits, [key]: v });
+  const computer = slider('Uso do computador', { min: 0, max: uses.length - 1, step: 1, ends: false, text: (v) => names[uses[v]], note: ' ', onChange: (v) => pick(uses[v]) });
+  const gpu = toggle({ onchange: () => free('gpu')(gpu.checked) });
   const fields = {
     maxSend: choice('Resolução da transmissão', QUALITIES.toReversed().map((q) => [q, label(q)]), 'Resolução e FPS máximos ao transmitir.', change('maxSend')),
-    maxWatch: choice('Resolução ao assistir', WATCH, WATCH_NOTE, change('maxWatch')),
-    uploadMbps: slider('Limite de upload', { min: MINIMUM.uploadMbps, max: 200, step: 0.5, unit: ' Mbps', off: 'Sem limite', onChange: change('uploadMbps') }),
     cpuPct: slider('Aviso de uso da CPU', { min: MINIMUM.cpuPct, max: 99, step: 1, unit: '%', off: 'Não avisar', onChange: change('cpuPct') }),
     memMB: slider('Aviso de uso da RAM', { min: MINIMUM.memMB, max: ram, step: 50, unit: ' MB', off: 'Não avisar', onChange: change('memMB') }),
     cores: slider('Núcleos de CPU', { min: MINIMUM.cores, max: Math.max(1, cpus - 1), step: 1, unit: '', off: 'Todos', note: 'Usados na captura e na codificação. Aplicado na próxima transmissão.', onChange: change('cores') }),
-    gpu: { ...row('Aceleração de hardware', 'Usa a GPU para codificar o vídeo. Aplicado na próxima transmissão.', gpu), set: (v) => (gpu.checked = v) },
   };
-
-  // The general bitrate, in any profile. The number of each quality is adjusted when streaming.
-  const names = Object.keys(LEVELS);
-  const level = slider('Taxa de bits', {
-    min: 0, max: names.length - 1, step: 1, text: (v) => LEVELS[names[v]], ends: false,
-    note: 'Vale para todas as qualidades. O ajuste fino fica na hora de transmitir.', onChange: (v) => use(mode, { ...limits, level: names[v] }),
-  });
-  level.el.classList.add('level');
-
+  // The lines are already there, closed: showing one opens smoothly, and nothing arrives by surprise.
+  const tips = effect(limits).map(() => h('p.sub'));
+  const notes = h('div.tips', {}, tips.map((t) => h('div.tip', {}, t)));
   const advanced = h('details.advanced', { open: store.get('advanced') === true, ontoggle: () => store.set('advanced', advanced.open) },
     h('summary', {}, icon('chevron-down', 16), 'Avançado'),
     h('div.rows', {}, Object.values(fields).map((f) => f.el)),
-    notes,
   );
 
   function show() {
-    const all = [...Object.entries(MODES), [CUSTOM, { name: 'Personalizado', text: 'Limites definidos por você em Avançado.' }]];
-    modes.replaceChildren(...all.map(([id, m]) => h('label.option', {},
-      h('input', { type: 'radio', name: 'profile', value: id, checked: id === mode, onchange: () => pick(id) }),
-      h('strong', {}, m.name), h('span.sub', {}, m.text))));
+    stream.level.set(levels.indexOf(limits.level));
+    stream.uploadMbps.set(limits.uploadMbps);
+    stream.maxWatch.set(limits.maxWatch);
+    computer.set(uses.indexOf(mode));
+    computer.note(MODES[mode]?.text ?? 'Definido por você em Avançado.');
+    gpu.checked = limits.gpu;
     for (const [key, f] of Object.entries(fields)) f.set(limits[key]);
-    level.set(names.indexOf(limits.level));
     effect(limits).forEach(([on, text], i) => {
       if (on) tips[i].textContent = text;
       tips[i].parentElement.classList.toggle('shown', on);
@@ -100,20 +99,19 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   }
 
   function pick(id) {
-    if (id !== CUSTOM) return use(id, { ...MODES[id].limits });
-    // The last values of the person or, the first time, the ones of the profile they were in.
-    use(CUSTOM, custom() ?? limits);
+    if (id !== CUSTOM) return use(id, { ...limits, ...MODES[id].limits });
+    // The last values of the person or, the first time, the ones they were in.
+    use(CUSTOM, { ...limits, ...custom() });
     advanced.open = true;
-    modes.querySelector('input:checked')?.focus();
   }
 
   const off = onUsage((u) => {
     fields.memMB.note(`Em uso: ${number(u.memMB)} MB`);
     fields.cpuPct.note(`Em uso: ${number(u.cpu)}%`);
-    fields.uploadMbps.note(`Total da transmissão. Em uso: ${number((now?.().uploadKbps ?? 0) / 1000)} Mbps`);
+    stream.uploadMbps.note(`Total da transmissão. Em uso: ${number((now?.().uploadKbps ?? 0) / 1000)} Mbps`);
   });
   for (const k of ['memMB', 'cpuPct']) fields[k].note('Em uso: –');
-  fields.uploadMbps.note('Total da transmissão. Em uso: –');
+  stream.uploadMbps.note('Total da transmissão. Em uso: –');
   show();
   const { title, sounds, help } = common(() => box.close());
   const update = updateControl((text) => version.note(text));
@@ -121,7 +119,9 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   version.el.classList.add('reserved');
   const box = dialog(
     title,
-    h('section', {}, h('h3', {}, 'Perfil'), modes, h('div.rows', {}, level.el), advanced),
+    h('section', {}, h('h3', {}, 'Transmissão'), h('div.rows', {}, Object.values(stream).map((f) => f.el))),
+    h('section', {}, h('h3', {}, 'Limites do computador'), h('div.rows', {}, computer.el), notes, advanced),
+    h('section', {}, h('h3', {}, 'Placa de vídeo'), row('Aceleração de hardware', 'Usa a GPU para codificar o vídeo. Aplicado na próxima transmissão.', gpu).el),
     sounds,
     !inRoom && h('section', {}, h('h3', {}, 'Conexão'), serverRow()),
     h('section', {}, h('h3', {}, 'Atualizações'), version.el),

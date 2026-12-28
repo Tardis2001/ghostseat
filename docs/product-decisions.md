@@ -41,7 +41,7 @@ microphone is never requested.
 
 ## Settings
 
-- Profiles: Automatic, Light, Quality and Custom. Touching any limit turns the profile into Custom, which is remembered.
+- Two sliders, and neither changes the other: the bitrate of the stream, and how much of the computer the app may use (economy, balance, performance). Each one fills in the advanced options, and touching any of those turns the slider into Custom, which is remembered. Hardware acceleration is apart. The share dialog says when a limit gets in the way.
 - Technical terms with numbers, sliders instead of number fields, no usage bars.
 - Each viewer picks the quality they receive, among the same ones as streaming and never above it. The streamer makes at most two extra versions, and only with a graphics card. Whoever does not fit is told and gets the closest one.
 - The app never lowers the quality because the computer runs short of graphics card, CPU or memory. It warns, with a button to lower it, and the choice is the person's. What still adapts by itself is the connection: without that, the video freezes. Measured on the owner's PC with a game at 90% of the card and this app at 2%: 720p and 1080p lose the same frames, so a smaller picture gives nothing back.

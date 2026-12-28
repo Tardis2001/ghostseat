@@ -21,6 +21,7 @@ app.whenReady().then(() => { const w = new BrowserWindow({ width: 1000, height: 
 w.loadURL('data:text/html,<title>Moving</title><body style="margin:0;background:linear-gradient(90deg,red 33%,lime 33% 66%,blue 66%)"><div style="width:80px;height:80px;background:white;animation:m 2s linear infinite"></div><style>@keyframes m{to{transform:translateX(800px)}}</style>');
 setTimeout(() => w.setSize(700, 700), ${process.env.TEST_RESIZE_AT ?? 24000}); });`);
 const moving = WINDOW ? spawn(createRequire(join(root, 'app/package.json'))('electron'), [dir, '--ozone-platform=wayland', '--no-sandbox', `--user-data-dir=${join(dir, 'p')}`], { stdio: 'ignore' }) : null;
+if (WINDOW) await new Promise((r) => setTimeout(r, 4000)); // KDE lists the windows in the order they opened.
 const server = await new Server(7873).start();
 try {
   await run(async () => {
@@ -68,6 +69,7 @@ try {
       assert.match(after, /^-{6}/, 'the window changed size and the picture did not follow');
       const seen = new Set();
       for (let i = 0; i < 12; i++) await bia.waitForTimeout(150), seen.add(await line());
+      console.log('  ', [...seen].slice(0, 6).join('\n   '));
       assert.ok(seen.size > 3, 'the picture stopped after the window changed size');
       step('the window changes size, and the picture follows without stopping');
     }

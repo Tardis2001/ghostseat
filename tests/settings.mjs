@@ -26,36 +26,30 @@ await run(async () => {
   const ready = () => ana.waitForTimeout(350); // The opening or closing animation.
   await button(ana, 'Configurações').click();
   const box = ana.getByRole('dialog');
-  const mode = () => box.locator('input[name=profile]:checked').getAttribute('value');
-  assert.equal(await mode(), 'auto');
-  assert.deepEqual(await box.locator('.profiles strong').allTextContents(), ['Automático', 'Leve', 'Qualidade', 'Personalizado']);
-  await box.getByText('Leve', { exact: true }).click();
-  assert.deepEqual(await stored(ana), { mode: 'light', level: 'low' });
+  const shows = (name) => box.getByLabel(name, { exact: true }).getAttribute('aria-valuetext');
+  const slide = async (name, ...keys) => {
+    await box.getByLabel(name, { exact: true }).focus();
+    for (const k of keys) await ana.keyboard.press(k);
+  };
+  assert.deepEqual([await shows('Taxa de bits'), await shows('Uso do computador')], ['Automático', 'Equilíbrio']);
   await box.getByText('Avançado', { exact: true }).click();
   await ready();
-  const ram = box.getByLabel('Aviso de uso da RAM', { exact: true });
-  assert.equal(await ram.getAttribute('aria-valuetext'), '600 MB', 'Advanced shows the values of the profile');
-  // By keyboard: touching any limit becomes Custom.
-  await ram.focus();
-  await ana.keyboard.press('Home');
-  assert.equal(await ram.getAttribute('aria-valuetext'), '450 MB', 'the safe minimum');
-  assert.equal(await mode(), 'custom');
+  // One side never touches the other.
+  await slide('Taxa de bits', 'End');
+  await slide('Uso do computador', 'Home');
+  assert.deepEqual([await shows('Taxa de bits'), await shows('Uso do computador'), await shows('Aviso de uso da RAM')], ['Alto', 'Economia', '600 MB']);
+  await box.getByText('A transmissão fica em até 720p 30 FPS.').waitFor();
+  assert.deepEqual(await stored(ana), { mode: 'light', level: 'high', uploadMbps: 0, maxWatch: 'normal', gpu: true });
+  // By keyboard: touching any detail becomes the person's own.
+  await slide('Aviso de uso da RAM', 'Home');
+  assert.deepEqual([await shows('Aviso de uso da RAM'), await shows('Uso do computador'), await shows('Taxa de bits')], ['450 MB', 'Personalizado', 'Alto'], 'the safe minimum');
   await box.getByText(/^Em uso: [\d.,]+ MB$/).waitFor({ timeout: 8000 });
-  // The level of the bitrate is general: each profile comes with one, and changing it does not leave the profile.
-  const rate = box.getByLabel('Taxa de bits', { exact: true });
-  const shows = () => rate.getAttribute('aria-valuetext');
-  await box.getByText('Automático', { exact: true }).first().click();
-  assert.equal(await ram.getAttribute('aria-valuetext'), '1.000 MB');
-  assert.equal(await shows(), 'Automático');
-  await box.getByText('Qualidade', { exact: true }).click();
-  assert.equal(await shows(), 'Alto');
-  await rate.focus();
-  await ana.keyboard.press('ArrowLeft');
-  assert.deepEqual([await shows(), await mode()], ['Médio', 'quality']);
-  await box.getByText('Personalizado', { exact: true }).click();
-  assert.equal(await ram.getAttribute('aria-valuetext'), '450 MB', "the person's values are kept");
+  await slide('Uso do computador', 'ArrowLeft');
+  assert.deepEqual([await shows('Uso do computador'), await shows('Aviso de uso da RAM')], ['Desempenho', '2.000 MB']);
+  await slide('Uso do computador', 'End');
+  assert.equal(await shows('Aviso de uso da RAM'), '450 MB', "the person's values are kept");
   assert.equal(await box.locator('.medidor, input[type=number]').count(), 0);
-  step('profiles, safe minimum, current use, and touching anything becomes Custom');
+  step('the stream and the computer apart, safe minimum, current use, and any detail becomes the own choice');
 
   // Everything in the same column, at any width, with nothing sticking out.
   for (const [w, h] of [[1280, 900], [760, 900], [560, 800], [480, 700]]) {
@@ -70,7 +64,7 @@ await run(async () => {
     assert.equal(lines.rows, 8);
     assert.deepEqual([lines.names.length, lines.cells.length, lines.rights.length, lines.sliders.length], [1, 1, 1, 2], `misaligned at ${w}: ${JSON.stringify(lines)}`);
     assert.ok(lines.over <= 0 && lines.inside, `sticking out at ${w}`);
-    await box.locator('.profiles').scrollIntoViewIfNeeded();
+    await box.getByText('Limites do computador').scrollIntoViewIfNeeded();
     await ana.screenshot({ path: join(shots, `settings-${w}.png`) });
     await box.getByText('Aceleração de hardware').scrollIntoViewIfNeeded();
     await ana.screenshot({ path: join(shots, `settings-${w}-bottom.png`) });

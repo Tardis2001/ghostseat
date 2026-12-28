@@ -15,7 +15,8 @@ const localElectron = existsSync(join(root, 'app/node_modules')) ? createRequire
 export const shots = join(root, 'tests/output');
 mkdirSync(shots, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'ghostseat-teste-'));
-const quiet = ['--mute-audio', ...(process.platform === 'linux' ? [`--ozone-platform=${process.env.OZONE ?? 'headless'}`, '--no-sandbox'] : [])];
+/** Never the camera of the person whose computer this is: a test opens a fake one, always. */
+const quiet = ['--use-fake-device-for-media-stream', '--mute-audio', ...(process.platform === 'linux' ? [`--ozone-platform=${process.env.OZONE ?? 'headless'}`, '--no-sandbox'] : [])];
 const closers = [];
 
 /** A signaling server only for the test. */

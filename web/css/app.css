@@ -285,8 +285,6 @@ select:disabled { color: var(--text-3); opacity: 1; }
 .title { display: flex; justify-content: space-between; align-items: center; }
 h3 { font-size: var(--size-2); color: var(--text-2); font-weight: 700; }
 .settings section, .dialog > div > section { display: grid; gap: var(--space-2); }
-.profiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
-.profiles .option { padding: var(--space-3); }
 .advanced summary { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; font-weight: 600; font-size: var(--size-2); list-style: none; padding: var(--space-2) 0; }
 .advanced summary::-webkit-details-marker { display: none; }
 .advanced summary .icon { transition: transform var(--fast); transform: rotate(-90deg); }
@@ -300,7 +298,7 @@ h3 { font-size: var(--size-2); color: var(--text-2); font-weight: 700; }
 /* This description changes by itself: the space of two lines is already reserved. */
 .row.reserved .sub { min-height: 2.9em; }
 .row-control { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-width: 0; }
-.row-control output { width: 84px; flex: none; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row-control output { width: 98px; flex: none; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .row-control input[type='range'] { flex: 1; min-width: 0; appearance: none; height: 20px; margin: 0; background: none; cursor: pointer; }
 .row-control input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--brand) var(--fill, 0%), var(--bg-4) var(--fill, 0%)); }
 .row-control input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.5); }
@@ -315,7 +313,6 @@ h3 { font-size: var(--size-2); color: var(--text-2); font-weight: 700; }
 @media (max-width: 520px) {
   .row { grid-template-columns: 1fr; padding: var(--space-3) 0; }
   .row-control { justify-content: flex-start; }
-  .profiles { grid-template-columns: 1fr; }
 }
 .tip { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--smooth), opacity var(--smooth); }
 .tip > * { overflow: hidden; min-height: 0; }

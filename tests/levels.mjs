@@ -28,7 +28,7 @@ await run(async () => {
   await ana.waitForTimeout(400); // The opening animation.
   const height = (await box.boundingBox()).height;
   await custom.check();
-  assert.deepEqual([await exact.isDisabled(), await general.isDisabled(), await shows(exact)], [false, true, '15 Mbps']);
+  assert.deepEqual([await exact.isDisabled(), await general.isDisabled(), await shows(exact), await shows(general)], [false, true, '15 Mbps', 'Personalizado']);
   await exact.fill('6');
   await box.getByText('Usa até 6 Mbps de upload por espectador.').waitFor();
   assert.equal((await box.boundingBox()).height, height, 'the dialog changed size');
@@ -38,6 +38,7 @@ await run(async () => {
   await box.locator('input[name=height][value="720"]').check({ force: true });
   assert.equal(await shows(exact), '6 Mbps');
   await custom.uncheck();
+  assert.equal(await shows(general), 'Alto', 'back to the level');
   await box.getByText('Usa até 15 Mbps de upload por espectador.').waitFor();
   step('the level, and a number only for one quality, in the share dialog');
   await box.getByRole('button', { name: 'Cancelar' }).click();

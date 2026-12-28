@@ -2,7 +2,7 @@
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 import { number, slider, toggle } from './controls.mjs';
-import { BITRATE, bitrates, capQuality, effort, handmade, HEIGHTS, label, LEVELS, MAX_BITRATE, MIN_BITRATE, setHandmade, uploadText } from '../settings.mjs';
+import { BITRATE, bitrates, capQuality, effort, handmade, HEIGHTS, hindrance, label, LEVELS, MAX_BITRATE, MIN_BITRATE, setHandmade, uploadText } from '../settings.mjs';
 
 const option = (group, value, checked, ...content) => h('label.option', {}, h('input', { type: 'radio', name: group, value, checked }), ...content);
 
@@ -92,12 +92,18 @@ function choose({ last, ownPicker, sources, limits, best, people, now, onLevel }
   const heights = radios('height', HEIGHTS, 'Resolução');
   const rates = radios('fps', [30, 60], 'Quadros por segundo');
   const cost = h('p.sub.held', { role: 'status' });
+  // Its place exists only if something in the settings can get in the way: the dialog never changes size.
+  const barred = h('p.sub.held.bad', { role: 'status', hidden: !hindrance(limits, [MAX_BITRATE]) });
   // The same general choice of the settings. A number of the person's own locks it, and is only for one quality.
   const names = Object.keys(LEVELS);
   let level = limits.level;
   const mine = {};
   const own = (q) => (q in mine ? mine[q] : handmade(q) ?? 0);
-  const general = slider('Taxa de bits', { min: 0, max: names.length - 1, step: 1, ends: false, text: (v) => LEVELS[names[v]], note: ' ', onInput: (v) => ((level = names[v]), explain()) });
+  const general = slider('Taxa de bits', { min: 0, max: names.length, step: 1, ends: false, text: (v) => LEVELS[names[v]] ?? 'Personalizado', note: ' ', onInput: (v) => {
+    if (names[v]) level = names[v];
+    else mine[quality()] = reference();
+    explain();
+  } });
   const exact = slider('Taxa personalizada', { min: MIN_BITRATE, max: MAX_BITRATE, step: 0.1, unit: ' Mbps', ends: false, note: ' ', onInput: (v) => ((mine[quality()] = v), explain()) });
   const customize = toggle({ 'aria-label': 'Personalizar taxa de bits', onchange: () => ((mine[quality()] = customize.checked ? reference() : 0), explain()) });
   /** Where a number of the person's own starts: the one of the level, or the middle one of the automatic. */
@@ -119,13 +125,14 @@ function choose({ last, ownPicker, sources, limits, best, people, now, onLevel }
     const heavy = !!strongest && effort(q) > effort(strongest);
     const steps = bitrates(q, level, own(q));
     const range = bitrates(q, level, 0).map(number);
-    general.set(names.indexOf(level));
+    general.set(own(q) ? names.length : names.indexOf(level));
     general.lock(!!own(q));
-    general.note(range.length > 1 ? `De ${range[0]} a ${range.at(-1)} Mbps, conforme a conexão.` : `${range[0]} Mbps para ${label(q)}.`);
+    general.note(own(q) ? `${number(own(q))} Mbps, só para ${label(q)}.` : range.length > 1 ? `De ${range[0]} a ${range.at(-1)} Mbps, conforme a conexão.` : `${range[0]} Mbps para ${label(q)}.`);
     customize.checked = !!own(q);
     exact.set(own(q) || reference());
     exact.lock(!own(q));
-    exact.note(`Valor fixo, só para ${label(q)}.`);
+    exact.note('Valor fixo, só para esta qualidade.');
+    barred.textContent = hindrance(limits, steps);
     cost.textContent = heavy ? 'Pode travar neste computador.' : uploadText(steps, people);
     cost.classList.toggle('bad', heavy);
   }
@@ -140,7 +147,7 @@ function choose({ last, ownPicker, sources, limits, best, people, now, onLevel }
     list?.el,
     h('div.quality-pick', {}, heights, rates),
     h('div.rates', {}, general.el, h('div.rate', {}, exact.el, customize)),
-    cost,
+    cost, barred,
     h('div.switch-row', {}, h('span.with-info', {}, h('label', { htmlFor: 'transmitir-som' }, 'Transmitir o som'), info), sound),
     h('div.actions', {}, h('button.btn', { type: 'button', onclick: () => finish(null) }, 'Cancelar'), go),
   );
