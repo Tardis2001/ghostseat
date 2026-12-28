@@ -66,6 +66,10 @@ export async function checkPassword(password, stored) {
   return timingSafeEqual(got, key);
 }
 
+/** The most there can ever be, whatever the owner chooses (room-limits.mjs). */
+export const MOST_ROOMS = 1000;
+export const MOST_MEMBERS = 30;
+
 export class Rooms {
   #rooms = new Map();
   /** From the short code to the room. It only exists while the room does. */
@@ -102,9 +106,11 @@ export class Rooms {
     this.#shorts.delete(room.short);
   }
 
-  create({ code = newRoomCode(), short = null, password = null, ownerId = null, createdAt = this.#now() } = {}) {
-    if (this.#rooms.size >= this.maxRooms) this.sweep();
-    if (this.#rooms.size >= this.maxRooms) throw new RoomError('too_many_rooms', 503);
+  create({ code = newRoomCode(), short = null, password = null, ownerId = null, createdAt = this.#now(), back = false } = {}) {
+    // A room that was open before a restart comes back even if the owner lowered the limit meanwhile.
+    const max = back ? Math.max(this.maxRooms, MOST_ROOMS) : this.maxRooms;
+    if (this.#rooms.size >= max) this.sweep();
+    if (this.#rooms.size >= max) throw new RoomError('too_many_rooms', 503);
     if (this.#rooms.has(code)) throw new RoomError('room_exists', 409);
     // A room that comes back after a restart keeps the same code, unless another one already has it.
     while (!short || this.#shorts.has(short)) short = newShortCode();
@@ -121,16 +127,16 @@ export class Rooms {
 
   /**
    * Puts someone in the room. `id` only comes from a seat token: it is the same person coming back. `holder` is who
-   * holds the pass of a group (groups.mjs), when the server asks for one.
+   * holds the pass of a group (groups.mjs), when the server asks for one. `returning`: they had a seat before a restart.
    */
-  enter(room, { id, name, client, order, holder = null }) {
+  enter(room, { id, name, client, order, holder = null, returning = false }) {
     if (id && room.removed.has(id)) throw new RoomError('removed', 403);
     const back = id && room.members.get(id);
     if (back) {
       this.touch(room, back);
       return back;
     }
-    if (room.members.size >= this.maxMembers) throw new RoomError('room_full', 409);
+    if (room.members.size >= (returning ? Math.max(this.maxMembers, MOST_MEMBERS) : this.maxMembers)) throw new RoomError('room_full', 409);
     const member = {
       id: id ?? randomBytes(9).toString('base64url'),
       base: name,

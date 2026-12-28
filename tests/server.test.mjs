@@ -429,6 +429,45 @@ test('who was in before the keyword finishes the call, without renewing it', asy
   assert.equal(rooms.count().people, 0);
 });
 
+test('the owner changes the limits of the rooms, without a restart and without taking anyone out', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ghostseat-limits-'));
+  const options = { data: folder, setupDigest: createHash('sha256').update('key').digest('hex'), maxRooms: 2, maxMembers: 3 };
+  const one = await start(options);
+  try {
+    assert.equal((await one.post('/api/admin/limits', { rooms: 5, members: 5 })).code, 'sign_in');
+    const cookie = (await one.post('/api/admin/setup', { key: 'key', password: 'a good password' })).headers.get('set-cookie').split(';')[0];
+    const owner = (path, body = {}) => one.post(`/api/admin/${path}`, body, { cookie });
+    assert.deepEqual((await owner('state')).limits, { rooms: 2, members: 3 }, 'without a choice, the variables count');
+    for (const [body, code] of [[{ rooms: 0, members: 5 }, 'bad_room_limit'], [{ rooms: 1001, members: 5 }, 'bad_room_limit'], [{ rooms: 5, members: 1 }, 'bad_member_limit'], [{ rooms: 5, members: 31 }, 'bad_member_limit'], [{ rooms: '5', members: 5 }, 'bad_room_limit'], [{}, 'bad_room_limit']]) assert.equal((await owner('limits', body)).code, code);
+    const room = await one.post('/api/rooms', { name: 'Ana', client: 'app' });
+    const seats = [room];
+    for (const name of ['Bia', 'Caio']) seats.push(await one.post('/api/join', { room: room.room, name, client: 'web' }));
+    assert.equal((await one.post('/api/join', { room: room.room, name: 'Davi', client: 'web' })).code, 'room_full');
+    const other = await one.post('/api/rooms', { name: 'Eva', client: 'app' });
+    assert.equal((await one.post('/api/rooms', { name: 'Fabi', client: 'app' })).code, 'too_many_rooms');
+
+    await owner('limits', { rooms: 3, members: 4 });
+    seats.push(await one.post('/api/join', { room: room.room, name: 'Davi', client: 'web' }));
+    assert.ok(seats[3].token);
+    assert.ok((await one.post('/api/rooms', { name: 'Fabi', client: 'app' })).token);
+
+    // Lower than what there is: everybody stays, and nobody new comes.
+    await owner('limits', { rooms: 1, members: 2 });
+    for (const s of seats) assert.ok((await one.post('/api/sync', { token: s.token })).boot);
+    assert.equal((await one.post('/api/join', { room: room.room, name: 'Gil', client: 'web' })).code, 'room_full');
+    assert.equal((await one.post('/api/rooms', { name: 'Gil', client: 'app' })).code, 'too_many_rooms');
+
+    // The choice is still there after a restart, and so are the rooms and the people in them.
+    await one.stop();
+    const two = await start(options);
+    for (const s of [...seats, other]) assert.ok((await two.post('/api/sync', { token: s.token })).boot);
+    assert.equal((await two.post('/api/join', { room: room.room, name: 'Gil', client: 'web' })).code, 'room_full');
+    assert.equal((await two.post('/api/rooms', { name: 'Gil', client: 'app' })).code, 'too_many_rooms');
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('a copy of the groups goes back to the same server or to a new one, and only for the owner', async () => {
   const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), 'ghostseat-copy-')));
   try {

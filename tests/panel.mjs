@@ -128,6 +128,21 @@ await run(async () => {
   assert.equal(await button(ana, 'Copiar link').count(), 1, 'the others stay in the room');
   step('taking someone out ends their room at once and changes the keyword');
 
+  await owner.waitForTimeout(400);
+  await owner.getByText('Até 40 salas abertas ao mesmo tempo, com até 10 pessoas em cada uma. 1 aberta agora.').waitFor();
+  await button(owner, 'Alterar limites').click();
+  await box.getByLabel('Pessoas por sala').fill('31');
+  await button(box, 'Salvar').click();
+  await box.getByText('entre 2 e 30 pessoas').waitFor();
+  await box.getByLabel('Pessoas por sala').fill('4');
+  await box.getByLabel('Salas abertas ao mesmo tempo').fill('1');
+  await shot(owner, 'panel-limits');
+  await button(box, 'Salvar').click();
+  await owner.getByText('Até 1 sala aberta ao mesmo tempo, com até 4 pessoas em cada uma. 1 aberta agora.').waitFor();
+  assert.equal(await button(ana, 'Copiar link').count(), 1, 'the open room goes on');
+  await owner.waitForTimeout(400);
+  step('the limits of the rooms change in the panel, and count at once');
+
   // The copy: only with the password, and nothing is replaced without a yes.
   await button(owner, 'Baixar cópia').click();
   await box.getByLabel('Senha do painel').fill('not this one');

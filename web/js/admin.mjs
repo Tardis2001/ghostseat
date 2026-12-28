@@ -19,6 +19,8 @@ const ERRORS = {
   name_missing: 'Digite o nome do grupo.',
   keyword_short: 'A palavra-chave precisa ter pelo menos 4 caracteres.',
   keyword_taken: 'Outro grupo já usa esta palavra-chave.',
+  bad_room_limit: 'O limite de salas precisa estar entre 1 e 1.000.',
+  bad_member_limit: 'O limite por sala precisa estar entre 2 e 30 pessoas.',
   bad_limit: 'O limite precisa estar entre 1 e 500 pessoas.',
   too_many_groups: 'O servidor atingiu o limite de grupos.',
   group_not_found: 'Este grupo não existe mais.',
@@ -243,6 +245,21 @@ function ask({ title, children, button, danger, run, errors = {} }) {
   body.querySelector('input:not([type=checkbox])')?.focus();
 }
 
+function editLimits() {
+  const number = (label, value, min, max) => field(label, { type: 'number', value: String(value), min, max, step: 1, inputMode: 'numeric' });
+  const rooms = number('Salas abertas ao mesmo tempo', latest.limits.rooms, 1, 1000);
+  const members = number('Pessoas por sala', latest.limits.members, 2, 30);
+  ask({
+    title: 'Limites das salas',
+    button: 'Salvar',
+    children: [rooms.el, members.el, h('p.sub', {}, 'O vídeo sai do computador de quem transmite, e cada espectador a mais pesa no upload dessa pessoa. Diminuir um limite não encerra salas nem tira ninguém.')],
+    async run() {
+      await post('limits', { rooms: Number(rooms.input.value), members: Number(members.input.value) });
+      return 'Limites atualizados';
+    },
+  });
+}
+
 function editGroup(g) {
   const name = field('Nome', { value: g?.name ?? '', maxLength: 24, autocomplete: 'off', placeholder: 'Ex.: Amigos do jogo' });
   const keyword = field('Palavra-chave', { value: g?.keyword ?? suggestion(), maxLength: 80, autocomplete: 'off', autocapitalize: 'none', spellcheck: false });
@@ -409,6 +426,7 @@ function panel() {
     if (ok) await act(() => post('required', { on }));
   } });
   const needed = row('Exigir palavra-chave', 'Só quem estiver em um grupo pode usar o servidor.', required);
+  const limits = row('Limites das salas', ' ', h('button.btn', { type: 'button', onclick: editLimits }, 'Alterar limites'));
   const groups = h('div.groups');
   const showGroups = keyed(groups, groupCard);
   const none = h('p.sub', {}, 'Nenhum grupo. Adicione um para criar a primeira palavra-chave.');
@@ -425,7 +443,7 @@ function panel() {
       h('div.actions', {}, password, host ? host.stopButton() : h('button.btn', { type: 'button', onclick: () => act(() => post('logout')) }, 'Sair'))),
     h('div.numbers.three', {}, rooms.el, now.el, all.el),
     host?.hostSection(ask),
-    h('div.rows.boxed', {}, needed.el),
+    h('div.rows.boxed', {}, needed.el, limits.el),
     h('header.list', {}, h('h2', {}, 'Grupos'), h('button.btn.primary', { type: 'button', onclick: () => editGroup() }, 'Adicionar grupo')),
     groups, none,
     h('div.rows.boxed', {}, copy.el, !host && copyKey.el),
@@ -440,6 +458,7 @@ function panel() {
     if (!document.querySelector('dialog[open]')) required.checked = s.required;
     required.disabled = !s.groups.length && !s.required;
     needed.note(required.disabled ? 'Adicione um grupo para poder ativar.' : 'Só quem estiver em um grupo pode usar o servidor.');
+    limits.note(`Até ${s.limits.rooms.toLocaleString('pt-BR')} ${s.limits.rooms === 1 ? 'sala aberta' : 'salas abertas'} ao mesmo tempo, com até ${s.limits.members} pessoas em cada uma. ${s.rooms === 1 ? '1 aberta' : `${s.rooms} abertas`} agora.`); // english-ok
     put(make, s.copyKey ? 'Trocar' : 'Criar chave');
     drop.hidden = !s.copyKey;
     const used = s.copyKey?.used ? `Última cópia ${ago(Date.now() - s.copyKey.used)}.` : 'Ainda não foi usada.';

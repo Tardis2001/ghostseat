@@ -9,6 +9,7 @@ import { ROOT } from './config.mjs';
 import { CopyKey } from './copy-key.mjs';
 import { emptyData, Groups } from './groups.mjs';
 import { RateLimiter } from './limits.mjs';
+import { RoomLimits } from './room-limits.mjs';
 import { checkPassword, cleanName, hashPassword, isRoomCode, readShortCode, RoomError, Rooms } from './rooms.mjs';
 import { loadStatic, sendStatic } from './static.mjs';
 import { Store } from './store.mjs';
@@ -36,11 +37,12 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   const startedAt = now();
   const tokens = new Tokens(config.secret);
   const limiter = new RateLimiter({ now });
-  const rooms = new Rooms({ now, maxRooms: config.maxRooms, maxMembers: config.maxMembers });
   const files = loadStatic(web);
   // Without a data folder (tests), everything stays in memory.
   const keep = (name) => (config.data ? new Store(join(config.data, name)) : { read: (d) => d, write() {} });
-  const [groupStore, adminStore, beforeStore, copyKeyStore] = ['groups.json', 'admin.json', 'groups-before-restore.json', 'copy-key.json'].map(keep);
+  const [groupStore, adminStore, beforeStore, copyKeyStore, limitStore] = ['groups.json', 'admin.json', 'groups-before-restore.json', 'copy-key.json', 'limits.json'].map(keep);
+  const limits = new RoomLimits({ saved: limitStore.read(null), save: (v) => limitStore.write(v), standard: { rooms: config.maxRooms, members: config.maxMembers } });
+  const rooms = new Rooms({ now, maxRooms: limits.now.rooms, maxMembers: limits.now.members });
   const data = groupStore.read(emptyData());
   const groups = new Groups({ data, save: () => groupStore.write(data), tokens: new Tokens(`${config.secret}:groups`), secret: config.secret, now });
   const saved = adminStore.read(null);
@@ -61,8 +63,8 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     // Taken out of the group while away, or while the server was restarting.
     if (t.u && !groups.staying(t.u)) throw new RoomError('no_access', 403);
     if (t.u && groups.required) rooms.claim(t.u, { id: t.m });
-    const room = rooms.get(t.r) ?? rooms.create({ code: t.r, short: t.s, createdAt: t.a, password: t.p, ownerId: t.o });
-    const member = rooms.enter(room, { id: t.m, name: t.b, client: t.k, order: { n: t.n, color: t.c }, holder: t.u ?? null });
+    const room = rooms.get(t.r) ?? rooms.create({ code: t.r, short: t.s, createdAt: t.a, password: t.p, ownerId: t.o, back: true });
+    const member = rooms.enter(room, { id: t.m, returning: true, name: t.b, client: t.k, order: { n: t.n, color: t.c }, holder: t.u ?? null });
     return { room, member };
   }
 
@@ -274,7 +276,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       const session = admin.session(cookie(req, SESSION));
       if (!session) return { signedIn: false, ready: admin.ready, setup: admin.opens(body.key) };
       if (session.renewed) giveSession(req, session.renewed);
-      return { signedIn: true, ready: admin.ready, folder: config.data ?? '', copyKey: copyKey.about(), ...rooms.count(), ...groups.overview(rooms.holders()) };
+      return { signedIn: true, ready: admin.ready, folder: config.data ?? '', copyKey: copyKey.about(), limits: limits.now, ...rooms.count(), ...groups.overview(rooms.holders()) };
     },
 
     async 'POST /api/admin/setup'(req, body) {
@@ -299,6 +301,14 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     async 'POST /api/admin/required'(req, body) {
       signedIn(req);
       groups.setRequired(body.on);
+      return {};
+    },
+
+    /** Counts from now on: rooms that are open and people who are in one stay, even above it. */
+    async 'POST /api/admin/limits'(req, body) {
+      signedIn(req);
+      limits.choose(body);
+      ({ rooms: rooms.maxRooms, members: rooms.maxMembers } = limits.now);
       return {};
     },
 

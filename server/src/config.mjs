@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RANGES } from './room-limits.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -55,8 +56,8 @@ export function loadConfig(env = process.env) {
     createCode: get('CREATE_CODE'),
     // The digest (SHA-256) of the setup key of the panel. It only opens the choice of the first password.
     setupDigest: get('ADMIN_KEY').trim().toLowerCase(),
-    maxRooms: number(get('MAX_ROOMS'), 40, 1, 1000),
-    maxMembers: number(get('MAX_MEMBERS'), 10, 2, 30),
+    maxRooms: number(get('MAX_ROOMS'), 40, ...RANGES.rooms),
+    maxMembers: number(get('MAX_MEMBERS'), 10, ...RANGES.members),
     // The host measuring page, only during tests.
     probe: get('PROBE'),
     iceServers,
