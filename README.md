@@ -2,6 +2,8 @@
 
 # Ghostseat
 
+[English](README.md) · [Português](README.pt-BR.md)
+
 Peer-to-peer screen sharing for a small group of friends. Open a room, send a 6-character code, and everyone
 can stream and watch at the same time. The video goes straight from one PC to the others: no media server, no
 account, nothing recorded.
