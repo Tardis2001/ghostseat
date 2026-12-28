@@ -20,7 +20,7 @@ export const CUSTOM = 'custom';
 /** Zero is "no limit", and for the bitrate it is "automatic". */
 export const MODES = {
   auto: { name: 'Automático', text: 'Até 1080p 60 FPS. Reduz a qualidade acima de 30% de CPU ou 1 GB de RAM.', limits: { memMB: 1000, cpuPct: 30, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, bitrateMbps: 0 } },
-  light: { name: 'Leve', text: 'Até 720p 30 FPS. Limites de 10% de CPU e 600 MB de RAM. Assiste em 480p.', limits: { memMB: 600, cpuPct: 10, cores: 0, gpu: true, maxSend: '720p30', maxWatch: 'light', uploadMbps: 0, bitrateMbps: 0 } },
+  light: { name: 'Leve', text: 'Até 720p 30 FPS. Limites de 10% de CPU e 600 MB de RAM. Assiste em 480p.', limits: { memMB: 600, cpuPct: 10, cores: 0, gpu: true, maxSend: '720p30', maxWatch: '480p30', uploadMbps: 0, bitrateMbps: 0 } },
   quality: { name: 'Qualidade', text: 'Até 1080p 60 FPS. Limites de 60% de CPU e 2 GB de RAM.', limits: { memMB: 2000, cpuPct: 60, cores: 0, gpu: true, maxSend: '1080p60', maxWatch: 'normal', uploadMbps: 0, bitrateMbps: 0 } },
 };
 
@@ -38,6 +38,8 @@ function clean(saved) {
   for (const [k, min] of Object.entries(MINIMUM)) if (limits[k] > 0 && limits[k] < min) limits[k] = min;
   limits.bitrateMbps = Math.min(limits.bitrateMbps, MAX_BITRATE);
   if (!QUALITIES.includes(limits.maxSend)) limits.maxSend = MODES.auto.limits.maxSend;
+  if (limits.maxWatch === 'light') limits.maxWatch = '480p30'; // Up to 0.6, the only choice besides the original.
+  if (!QUALITIES.includes(limits.maxWatch)) limits.maxWatch = 'normal';
   return limits;
 }
 
@@ -67,6 +69,11 @@ export const custom = () => (store.get(CUSTOM) ? clean(store.get(CUSTOM)) : null
 
 /** The ready-made profile that has exactly these limits, or null. */
 export const modeOf = (limits) => Object.keys(MODES).find((m) => same(limits, MODES[m].limits)) ?? null;
+
+/** The choices to watch: the one of the stream, or a lower one. On the page of the browser it is kept apart. */
+export const WATCH = [['normal', 'Original'], ...QUALITIES.toReversed().map((q) => [q, label(q)])]; // english-ok
+export const watchPick = () => (globalThis.ghostseat ? load().maxWatch : store.get('watch') ?? 'normal');
+export const setWatchPick = (v) => store.set('watch', v);
 
 /** The chosen one, or the highest allowed. */
 export const capQuality = (wanted, max) => (QUALITIES.indexOf(wanted) > QUALITIES.indexOf(max) ? max : wanted);

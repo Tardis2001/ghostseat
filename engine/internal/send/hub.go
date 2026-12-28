@@ -6,8 +6,11 @@
 package send
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -66,7 +69,16 @@ var opusSilence = []byte{0xf8, 0xff, 0xfe}
 // as a viewer or decide the weight of the video.
 const Preview = "me"
 
-var allTiers = [...]media.Tier{media.Main, media.Low}
+var allTiers = func() (out [media.Tiers]media.Tier) {
+	for i := range out {
+		out[i] = media.Tier(i)
+	}
+	return out
+}()
+
+// maxPicks is how many extra versions are made at once, besides the normal and the light ones. Each one is another
+// encoding on the computer of whoever streams. Without a graphics card there are none.
+const maxPicks = 2
 
 // Hub distributes a stream.
 type Hub struct {
@@ -202,11 +214,19 @@ func (h *Hub) balance(now time.Time) {
 	if full[media.Main].Kbps == 0 {
 		return // Changing quality.
 	}
-	want := [len(allTiers)]int{full[media.Main].Kbps, full[media.Low].Kbps}
+	want := [len(allTiers)]int{}
+	for t, l := range full {
+		want[t] = l.Kbps
+	}
 	used := [len(allTiers)]bool{}
 	people := [len(allTiers)]int{}
-	for _, p := range h.list() {
-		tier, kbps, on := p.step(now, full)
+	peers := h.list()
+	picks, denied := h.choosePicks(peers, full)
+	for _, p := range peers {
+		p.answerPick(denied)
+	}
+	for _, p := range peers {
+		tier, kbps, on := p.step(now, full, picks)
 		if !on {
 			continue
 		}
@@ -224,15 +244,22 @@ func (h *Hub) balance(now time.Time) {
 	h.mu.Lock()
 	limit := h.upload
 	h.mu.Unlock()
-	if n := people[media.Main]*want[media.Main] + people[media.Low]*want[media.Low]; limit > 0 && n > limit {
-		// The upload limit is the person's: it shrinks the main one first.
-		left := limit - people[media.Low]*want[media.Low]
-		if people[media.Main] > 0 {
-			want[media.Main] = max(full[media.Main].MinKbps/2, left/people[media.Main])
+	light, rest := people[media.Low]*want[media.Low], 0
+	for t := range want {
+		if media.Tier(t) != media.Low {
+			rest += people[t] * want[t]
+		}
+	}
+	if limit > 0 && light+rest > limit && rest > 0 {
+		// The upload limit is the person's: it shrinks the light one last.
+		for t := range want {
+			if media.Tier(t) != media.Low && people[t] > 0 {
+				want[t] = max(full[t].MinKbps/2, want[t]*max(limit-light, 0)/rest)
+			}
 		}
 	}
 	// With nobody, the main one stays ready: whoever joins sees the picture at once.
-	if !used[media.Low] {
+	if !slices.Contains(used[:], true) {
 		used[media.Main] = true
 	}
 	for _, t := range allTiers {
@@ -257,6 +284,55 @@ func (h *Hub) balance(now time.Time) {
 			}
 		}
 	}
+}
+
+// choosePicks says which version serves each quality viewers asked for by name. The ones already being made come
+// first, so a new request never takes the quality of someone who is watching; then the ones most people want. What
+// does not fit gets the closest that is already being made: never larger than asked, except for the normal one.
+func (h *Hub) choosePicks(peers []*Peer, full [len(allTiers)]media.Layer) (out map[string]media.Tier, denied map[string]bool) {
+	asked := map[string]int{}
+	for _, p := range peers {
+		if name := p.wants(); name != "" {
+			asked[name]++
+		}
+	}
+	h.mu.Lock()
+	active := h.active
+	h.mu.Unlock()
+	idle := func(name string) int {
+		if t, ok := media.PickTier(name); ok && active[t] {
+			return 0
+		}
+		return 1
+	}
+	names := slices.SortedFunc(maps.Keys(asked), func(a, b string) int {
+		return cmp.Or(cmp.Compare(idle(a), idle(b)), cmp.Compare(asked[b], asked[a]), cmp.Compare(a, b))
+	})
+	out, denied = map[string]media.Tier{}, map[string]bool{}
+	extra := 0
+	room := maxPicks
+	if !h.stream.Info().Hardware {
+		room = 0
+	}
+	for _, name := range names {
+		q := media.Qualities[name]
+		main, low := full[media.Main], full[media.Low]
+		t, _ := media.PickTier(name)
+		switch {
+		case q.Height >= main.Height && q.FPS >= main.FPS:
+			out[name] = media.Main
+		case full[t].Kbps > 0 && extra < room:
+			out[name] = t
+			extra++
+		case q.Height <= 480 || low.Height >= q.Height:
+			out[name] = media.Low
+			denied[name] = q.Height != low.Height && full[t].Kbps > 0
+		default:
+			out[name] = media.Main
+			denied[name] = true
+		}
+	}
+	return out, denied
 }
 
 // Reset starts the sums over after a change of quality.

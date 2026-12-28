@@ -73,7 +73,11 @@ export class Watcher extends EventTarget {
     // What the person is seeing goes through here (setView). The open channel also keeps the browser from putting the
     // page to sleep.
     this.channel = pc.createDataChannel('ghostseat', { ordered: true });
-    this.channel.onopen = () => this.#tellView();
+    this.channel.onopen = () => {
+      this.#tellPick();
+      this.#tellView();
+    };
+    this.channel.onmessage = ({ data }) => String(data).startsWith('no:') && this.dispatchEvent(new CustomEvent('denied', { detail: String(data).slice(3) }));
 
     const late = [];
     let sent = false;
@@ -139,6 +143,17 @@ export class Watcher extends EventTarget {
     if (this.view === view) return;
     this.view = view;
     this.#tellView();
+  }
+
+  /** The highest quality this person wants, or 'normal' for the one of the stream. */
+  setPick(pick) {
+    if (this.pick === pick) return;
+    this.pick = pick;
+    this.#tellPick();
+  }
+
+  #tellPick() {
+    if (this.pick && this.channel?.readyState === 'open') this.channel.send(`q:${this.pick === 'normal' ? '' : this.pick}`);
   }
 
   #tellView() {

@@ -3,6 +3,7 @@
 package send
 
 import (
+	"maps"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -270,5 +271,52 @@ func TestChangingVersionsNeverStopsThePicture(t *testing.T) {
 	}
 	if !push(media.Low, true) || push(media.Main, true) || !push(media.Low, false) {
 		t.Fatal("did not change at the first full frame of the light one")
+	}
+}
+
+type fakeStream struct {
+	media.Stream
+	hardware bool
+}
+
+func (f fakeStream) Info() media.Info { return media.Info{Hardware: f.hardware} }
+
+func TestViewersChooseTheirQuality(t *testing.T) {
+	full := [len(allTiers)]media.Layer{}
+	full[media.Main], full[media.Low] = media.Qualities["1080p60"], media.Qualities["480p30"]
+	for i, name := range media.PickNames {
+		if name != "480p30" {
+			full[int(media.Picks)+i] = media.Qualities[name]
+		}
+	}
+	tier := func(name string) media.Tier { t, _ := media.PickTier(name); return t }
+	peers := func(names ...string) (out []*Peer) {
+		for _, n := range names {
+			out = append(out, &Peer{connected: true, view: viewBig, pick: n})
+		}
+		return out
+	}
+	h := &Hub{stream: fakeStream{hardware: true}}
+	got, denied := h.choosePicks(peers("720p30", "720p30", "360p30", "480p30", "1080p60"), full)
+	want := map[string]media.Tier{"720p30": tier("720p30"), "360p30": tier("360p30"), "480p30": media.Low, "1080p60": media.Main}
+	if !maps.Equal(got, want) || denied["720p30"] || denied["480p30"] || denied["1080p60"] {
+		t.Errorf("%v %v, want %v", got, denied, want)
+	}
+	// A third extra version is too much for whoever streams: the most wanted ones win.
+	got, denied = h.choosePicks(peers("720p30", "720p30", "720p60", "720p60", "1080p30"), full)
+	if got["1080p30"] != media.Main || !denied["1080p30"] || got["720p30"] != tier("720p30") || got["720p60"] != tier("720p60") {
+		t.Errorf("%v %v", got, denied)
+	}
+	// Whoever already gets theirs keeps it.
+	h.active[tier("360p30")], h.active[tier("720p30")] = true, true
+	got, denied = h.choosePicks(peers("360p30", "720p30", "1080p30", "1080p30"), full)
+	if !denied["1080p30"] || got["360p30"] != tier("360p30") || got["720p30"] != tier("720p30") {
+		t.Errorf("%v %v", got, denied)
+	}
+	// Without a graphics card there is only what was already made.
+	h.stream = fakeStream{}
+	got, denied = h.choosePicks(peers("720p30", "360p30"), full)
+	if got["720p30"] != media.Main || got["360p30"] != media.Low || !denied["720p30"] || !denied["360p30"] {
+		t.Errorf("%v %v", got, denied)
 	}
 }

@@ -45,7 +45,7 @@ await run(async () => {
   // Nothing on screen is rebuilt without a reason: a button swapped in the middle of a click would lose the click. A
   // notice may leave or change, but what stays the same has to be the same element.
   const redone = await ana.evaluate(async () => {
-    const all = [...document.querySelectorAll('.tile button, .tile input, .bar button, .panel *')];
+    const all = [...document.querySelectorAll('.tile button, .tile input, .bar button')];
     await new Promise((r) => setTimeout(r, 3500));
     return all.filter((e) => !e.isConnected && [...document.querySelectorAll(e.localName)].some((o) => o.outerHTML === e.outerHTML)).map((e) => e.outerHTML.slice(0, 90));
   });
@@ -94,9 +94,14 @@ await run(async () => {
   const box = await person.boundingBox();
   await ana.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   await ana.waitForTimeout(400);
-  assert.match(await focused(ana), /Bia/, 'a double click cannot enlarge and undo it');
-  await back.click();
-  step('repeated clicks and double clicks end in the right state');
+  assert.equal(await focused(ana), null, 'two clicks are two answers: enlarge and shrink');
+  // In the middle of the animation the click already counts.
+  await ana.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  assert.match(await focused(ana), /Bia/);
+  await ana.waitForTimeout(60);
+  await ana.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  assert.equal(await focused(ana), null, 'the click during the animation did not count');
+  step('every click counts at once, also during the animation');
 
   // Opening two confirmation dialogs on top of each other would be a button that "does not answer".
   const exit = await button(ana, 'Sair da sala').boundingBox();

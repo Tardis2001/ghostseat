@@ -157,6 +157,8 @@ button, input { font: inherit; color: inherit; }
 /* Some slack around it: a near miss still hits. */
 .round::before { content: ''; position: absolute; inset: -5px; }
 .round:hover { background: var(--bg-4); }
+.round.danger { background: var(--danger-strong); }
+.round.danger:hover { background: var(--danger); }
 
 .volume { position: absolute; right: var(--space-2); bottom: var(--space-2); display: flex; align-items: center; padding: 2px; border-radius: 99px; background: var(--veil); opacity: 0; transition: opacity var(--fast); }
 .tile:hover .volume, .tile.focus .volume, .volume:focus-within, .volume.silent { opacity: 1; }
@@ -174,6 +176,14 @@ button, input { font: inherit; color: inherit; }
 .room.quiet .bar button { pointer-events: none; }
 .bar .side { flex: 1 1 0; display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--size-2); color: var(--text-2); }
 .bar .side.end { justify-content: flex-end; }
+/* The left side never shrinks its pieces by itself: room.mjs (fitBar) sees that it does not fit and picks how it shows. */
+.side.left > * { flex: none; }
+.status { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); white-space: nowrap; }
+.status .short { display: none; align-items: center; gap: 4px; }
+[data-bar] .status .long { display: none; }
+[data-bar] .status .short { display: flex; }
+[data-bar] .side.left { gap: 2px; }
+[data-bar='above'] .side.left { position: absolute; left: var(--space-2); bottom: calc(100% - 20px); max-width: calc(100% - 2 * var(--space-2)); }
 .bar .side span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .control { display: inline-grid; place-items: center; min-width: 48px; height: 48px; padding: 0 14px; border: 0; border-radius: var(--radius-2); background: transparent; color: var(--text); cursor: pointer; transition: background var(--fast), transform var(--fast); position: relative; }
 .control:hover { background: var(--bg-4); }
@@ -218,11 +228,6 @@ button, input { font: inherit; color: inherit; }
 .update .btn { min-height: 32px; padding: 0 var(--space-3); }
 .update { padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); }
 .btn.fixed { min-width: 148px; }
-.panel { position: absolute; left: var(--space-4); bottom: 84px; z-index: 6; width: min(340px, calc(100vw - 32px)); display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--bg-2); border-radius: var(--radius-2); box-shadow: var(--shadow); font-size: var(--size-2); animation: rise var(--smooth) both; }
-.panel .line { display: flex; gap: var(--space-2); align-items: flex-start; color: var(--text-2); }
-.panel .line .icon { margin-top: 2px; }
-.panel .line.warn { color: var(--warn); }
-.panel .line b { color: var(--text); font-weight: 600; }
 
 .dialog { position: fixed; inset: 0; margin: auto; z-index: 50; border: 0; border-radius: var(--radius-3); background: var(--bg-1); color: var(--text); padding: var(--space-5); width: min(420px, calc(100vw - 32px)); box-shadow: var(--shadow); opacity: 0; transform: scale(0.97) translateY(6px); transition: opacity 160ms ease-in, transform 160ms ease-in, overlay 160ms allow-discrete, display 160ms allow-discrete; }
 /* The entrance is also a transition, not an animation: an animation that holds the final value keeps the exit from starting. */
@@ -324,21 +329,21 @@ h3 { font-size: var(--size-2); color: var(--text-2); font-weight: 700; }
 
 /* The floating window: the same room, with everything smaller. The top strip drags it. */
 .handle, .grip { display: none; }
-.floating .handle { display: flex; align-items: center; justify-content: flex-end; position: absolute; inset: 0 0 auto; height: 26px; z-index: 9; padding: 0 4px; background: var(--veil); cursor: grab; -webkit-app-region: drag; }
+.floating .handle { touch-action: none; display: flex; align-items: center; justify-content: flex-end; position: absolute; inset: 0 0 auto; height: 26px; z-index: 9; padding: 0 4px; background: var(--veil); cursor: grab; -webkit-app-region: drag; }
 .handle i { position: absolute; left: 50%; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: var(--text-3); }
 .handle button { display: grid; place-items: center; width: 26px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-1); background: none; cursor: pointer; -webkit-app-region: no-drag; }
 .handle button:hover { background: var(--bg-4); }
 .floating .grip { display: block; position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; z-index: 9; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 55%, var(--text-3) 55% 62%, transparent 62% 72%, var(--text-3) 72% 79%, transparent 79%); }
 .floating .clock { left: 6px; top: 3px; z-index: 10; padding: 0 6px; background: none; font-size: var(--size-1); }
 .floating.quiet .clock { opacity: 1; }
-.floating .panel, .floating .bar .btn.plain { display: none; }
+.floating .status { display: none; }
 .floating .empty { bottom: 48px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 var(--space-2); }
 .floating .invite { right: 6px; top: 32px; padding: 4px var(--space-2); font-size: 11px; gap: 0; border-radius: var(--radius-2); }
 .floating .invite strong { font-size: 1.125rem; }
 .floating .invite .sub { font-size: 11px; }
 .floating .bar { gap: 6px; padding: 12px 20px 6px 6px; }
 .floating .middle .btn.large { min-height: 34px; width: auto; font-size: var(--size-2); }
-.floating .bar .side, .floating .bar .side:first-child { position: static; flex: 1 1 0; gap: 2px; }
+.floating .bar .side { position: static; flex: 1 1 0; gap: 2px; }
 .floating .control[data-floating] { display: none; }
 .floating .group { padding: 2px; gap: 0; border-radius: var(--radius-2); }
 .floating .control { min-width: 32px; height: 30px; padding: 0 6px; border-radius: var(--radius-1); }
@@ -358,7 +363,7 @@ h3 { font-size: var(--size-2); color: var(--text-2); font-weight: 700; }
 .floating .round { width: 28px; height: 28px; }
 /* From the least used to the most used: what does not fit goes first. */
 @media (max-width: 430px) { .floating .code { display: none; } }
-@media (max-width: 380px) { .floating .control.arrow, .floating .bar .side:first-child .control { display: none; } }
+@media (max-width: 380px) { .floating .control.arrow, .floating .bar .side.left .control { display: none; } }
 @media (max-width: 330px) { .floating .bar .side.end .control:not([aria-label='Ver em grade']) { display: none; } }
 /* In a short window, the questions take all the space and scroll inside. */
 @media (max-height: 420px) {
@@ -375,7 +380,7 @@ h3 { font-size: var(--size-2); color: var(--text-2); font-weight: 700; }
   .control.small { min-width: 36px; padding: 0 6px; }
   .bar { gap: var(--space-2); padding-inline: var(--space-2); }
   .bar .side { flex: 0 0 auto; }
-  .bar .side:first-child { position: absolute; left: var(--space-2); bottom: 100%; }
+  .bar .side.left { flex-shrink: 1; }
   .control { min-width: 42px; height: 42px; padding: 0 9px; }
   .bar > .danger { min-width: 48px; height: 50px; }
   .group { gap: 0; }

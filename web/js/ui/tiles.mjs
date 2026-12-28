@@ -2,7 +2,8 @@
 import { log } from '../log.mjs';
 import { Watcher } from '../watcher.mjs';
 import { copyLogButton } from './copylog.mjs';
-import { fill, h, store } from './dom.mjs';
+import { label as qualityName } from '../settings.mjs';
+import { fill, h, store, toast } from './dom.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { received, sent, statsBox } from './stats.mjs';
 import { audience } from './text.mjs';
@@ -22,7 +23,7 @@ function labelled(name) {
   return el;
 }
 
-const removeButton = (onclick) => h('button.round', { type: 'button', onclick }, icon('user-x', 16));
+const removeButton = (onclick) => h('button.round.danger', { type: 'button', onclick }, icon('user-x', 16));
 function nameRemove(button, member) {
   button.title = `Remover ${member.name} da sala`;
   button.setAttribute('aria-label', button.title);
@@ -57,8 +58,8 @@ class Tile {
       tabIndex: 0,
       role: 'button',
       // The path of the click, not the target: the clicked button may already have changed when it gets here.
-      // The second click of a double one does not undo the first. Full screen only opens with its button.
-      onclick: (e) => e.detail < 2 && !onControl(e, this.el) && onPick(this),
+      // Every click counts, also in the middle of the animation of the one before.
+      onclick: (e) => !onControl(e, this.el) && onPick(this),
       onkeydown: (e) => {
         if (e.target !== this.el || (e.key !== 'Enter' && e.key !== ' ')) return;
         e.preventDefault();
@@ -167,7 +168,7 @@ export class MineTile extends Tile {
       fill(this.middle, ['starting', p.picking], () => [h('div.spinner'), h('strong', {}, p.picking ? 'Escolha o que transmitir na janela do sistema' : 'Iniciando…')]);
       return;
     }
-    const show = this.wanted && p.previewSafe && !document.hidden && p.status === 'live';
+    const show = this.wanted && !document.hidden && p.status === 'live';
     if (show && !p.preview) {
       const w = p.openPreview();
       this.video.srcObject = w.stream;
@@ -181,13 +182,12 @@ export class MineTile extends Tile {
     this.el.classList.toggle('live', seen);
     setIcon(this.eye, this.wanted ? 'eye' : 'eye-off', this.wanted ? 'Ocultar prévia' : 'Mostrar prévia', 18);
     this.eye.title = this.eye.getAttribute('aria-label');
-    fill(this.marks, [p.previewSafe, quality(p.info)], () => [this.audience.el, p.previewSafe && this.eye, h('span.quality', {}, quality(p.info)), h('span.badge', {}, 'Transmitindo')]);
+    fill(this.marks, quality(p.info), () => [this.audience.el, this.eye, h('span.quality', {}, quality(p.info)), h('span.badge', {}, 'Transmitindo')]);
     const n = p.viewers.size;
-    fill(this.middle, seen ? null : [p.label, p.source, p.hidden, n, p.previewSafe], () => (seen ? [] : [
+    fill(this.middle, seen ? null : [p.label, p.source, p.hidden, n], () => (seen ? [] : [
       icon('monitor-up', 40),
       h('strong', {}, p.label || (p.source === 'window' ? 'Janela' : 'Tela inteira')),
       h('span', {}, p.hidden ? 'Janela minimizada. Os espectadores veem uma tela preta.' : audience(n)),
-      !p.previewSafe && h('span', {}, 'A prévia fica oculta para não repetir a imagem da sua tela.'),
     ]));
   }
 
@@ -215,7 +215,7 @@ export class StreamTile extends Tile {
     this.volume = h('div.volume', {}, this.slider, this.mute);
     /** Does the person want to see this stream? It starts as yes, and only counts for this one and for who stopped it. */
     this.wanted = true;
-    this.eye = h('button.round', { type: 'button', title: 'Parar de assistir', 'aria-label': 'Parar de assistir', onclick: () => this.halt() }, icon('eye', 18));
+    this.quit = h('button.round', { type: 'button', title: 'Parar de assistir', 'aria-label': 'Parar de assistir', onclick: () => this.halt() }, icon('monitor-off', 18));
     this.still = h('canvas.still', { width: 480, height: 270, hidden: true });
     this.stats = statsBox();
     this.el.append(this.video, this.still, this.middle, this.stats.el, this.label, this.marks, this.volume);
@@ -237,7 +237,7 @@ export class StreamTile extends Tile {
 
   show() {
     const { member, owner } = this;
-    fill(this.marks, [quality(member.screen), !!owner, this.wanted], () => [this.audience.el, this.wanted && this.eye, h('span.quality', {}, quality(member.screen)), h('span.badge', {}, 'Transmitindo'), owner && this.remove]);
+    fill(this.marks, [quality(member.screen), !!owner, this.wanted], () => [this.audience.el, h('span.quality', {}, quality(member.screen)), h('span.badge', {}, 'Transmitindo'), this.wanted && this.quit, owner && this.remove]);
     this.volume.hidden = !member.screen?.audio || !this.wanted;
     this.gone();
   }
@@ -290,6 +290,7 @@ export class StreamTile extends Tile {
   open() {
     this.watcher = new Watcher(this.session, this.member.id);
     this.video.srcObject = this.watcher.stream;
+    this.watcher.addEventListener('denied', ({ detail }) => toast(`${this.member.name} não consegue enviar ${qualityName(detail)} agora. Você recebe a qualidade mais próxima.`, null, 8000));
     this.watcher.addEventListener('status', () => {
       this.render();
       this.el.dispatchEvent(new CustomEvent('seeing'));

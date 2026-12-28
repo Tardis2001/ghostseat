@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,6 +84,11 @@ type Peer struct {
 	tier, sending media.Tier
 	// view is what the person is seeing: large, a thumbnail or nothing.
 	view string
+	// pick is the quality this person asked for by name, or empty for the one of the stream.
+	pick string
+	// channel is where the viewer talks, and told the last answer about pick.
+	channel *webrtc.DataChannel
+	told    string
 	// needKey: the next frame sent has to be a full one.
 	needKey   bool
 	dropped   int
@@ -115,6 +121,9 @@ func newPeer(h *Hub, id, call string) (*Peer, error) {
 		return nil, err
 	}
 	p.pc.OnDataChannel(func(d *webrtc.DataChannel) {
+		p.mu.Lock()
+		p.channel = d
+		p.mu.Unlock()
 		d.OnMessage(func(m webrtc.DataChannelMessage) {
 			if m.IsString && len(m.Data) < 16 {
 				p.onView(string(m.Data))
@@ -153,10 +162,22 @@ const (
 	viewNone = "none"
 )
 
+// pickPrefix comes before the name of a quality, as in "q:720p30". Nothing after it: the one of the stream.
+const pickPrefix = "q:"
+
 // oldViews are the words viewers up to 0.6 send.
 var oldViews = map[string]string{"grande": viewBig, "mini": viewMini, "nada": viewNone} // english-ok
 
 func (p *Peer) onView(v string) {
+	if name, ok := strings.CutPrefix(v, pickPrefix); ok {
+		if _, known := media.Qualities[name]; !known {
+			name = ""
+		}
+		p.mu.Lock()
+		p.pick = name
+		p.mu.Unlock()
+		return
+	}
 	if now, ok := oldViews[v]; ok {
 		v = now
 	}
@@ -177,7 +198,7 @@ func (p *Peer) onView(v string) {
 }
 
 // step chooses the version of this person and how much it may weigh. on false: gets no video now.
-func (p *Peer) step(now time.Time, full [len(allTiers)]media.Layer) (tier media.Tier, kbps int, on bool) {
+func (p *Peer) step(now time.Time, full [len(allTiers)]media.Layer, picks map[string]media.Tier) (tier media.Tier, kbps int, on bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.connected || p.view == viewNone {
@@ -195,19 +216,53 @@ func (p *Peer) step(now time.Time, full [len(allTiers)]media.Layer) (tier media.
 		kbps = p.rate.Step(now, estimate, loss).Kbps
 		kbps = p.recovery.step(now, estimate, loss, int(p.sentKbps), kbps, p.hub.stream.Info().Kbps)
 	}
+	// What this person gets with a good connection.
+	best, picked := picks[p.pick]
+	if !picked || full[best].Kbps == 0 {
+		best = media.Main
+	}
 	switch {
 	case !hasLow || p.id == Preview:
 		tier = media.Main
 	case p.view == viewMini:
 		tier = media.Low
 	case p.estimator != nil:
-		tier = p.choice.step(now, kbps, full[media.Main].MinKbps, full[media.Low].Kbps, loss)
+		if tier = p.choice.step(now, kbps, full[best].MinKbps, full[media.Low].Kbps, loss); tier == media.Main || full[media.Low].Kbps >= full[best].Kbps {
+			tier = best // Also when it is already lighter than the light one.
+		}
 	}
 	if tier != p.tier {
 		p.tier = tier
 		p.hub.keyframes[tier].Request()
 	}
 	return tier, kbps, true
+}
+
+// wants is the quality asked for, while this person is really watching.
+func (p *Peer) wants() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.connected || p.view == viewNone || p.view == viewMini || p.id == Preview {
+		return ""
+	}
+	return p.pick
+}
+
+// answerPick tells the viewer when their choice cannot be served now, and when it can again.
+func (p *Peer) answerPick(denied map[string]bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	answer := ""
+	if denied[p.pick] {
+		answer = "no:" + p.pick
+	}
+	if p.told == answer || p.channel == nil {
+		return
+	}
+	p.told = answer
+	if answer != "" {
+		_ = p.channel.SendText(answer)
+	}
 }
 
 // current is the version still going out to this person.

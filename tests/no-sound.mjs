@@ -13,7 +13,6 @@ await run(async () => {
   await joinRoom(bia, 'Bia', link);
   await share(ana);
   await playing(bia);
-  await button(ana, 'Detalhes da transmissão').click();
   await ana.getByText('Som desativado: não foi possível separar o som do Discord.').waitFor({ timeout: 5000 });
   assert.deepEqual(errors, []);
   step('without sound the video goes on and the notice shows');

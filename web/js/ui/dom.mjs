@@ -41,11 +41,11 @@ export function keep(el, rows) {
 }
 
 /** A short notice that goes away by itself. */
-export function toast(text, action) {
+export function toast(text, action, ms = action ? 12_000 : 3500) {
   document.querySelector('.banner.loose')?.remove();
   const el = h('div.banner.loose', { role: action ? 'alert' : 'status' }, h('span', {}, text), action);
   (document.fullscreenElement ?? document.body).append(el);
-  setTimeout(() => el.remove(), action ? 12_000 : 3500);
+  setTimeout(() => el.remove(), ms);
 }
 
 /** How long a dialog takes to leave (app.css, .dialog). */

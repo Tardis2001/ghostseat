@@ -120,7 +120,7 @@ type gstScreen struct {
 	mu       sync.Mutex
 	unfollow chan struct{}
 	chain    *chain
-	active   [tiers]bool
+	active   [Tiers]bool
 	info     Info
 	hidden   bool
 
@@ -133,14 +133,14 @@ type gstScreen struct {
 type chain struct {
 	s        *gstScreen
 	how      attempt
-	layers   [tiers]Layer
+	layers   [Tiers]Layer
 	pipeline gst.Pipeline
 	mixerPad gst.Pad
 	bridge   gst.Element
-	encoders [tiers]gst.Element
-	valves   [tiers]gst.Element
-	sinks    [tiers]gstapp.AppSink
-	gates    [tiers]*bitrateGate
+	encoders [Tiers]gst.Element
+	valves   [Tiers]gst.Element
+	sinks    [Tiers]gstapp.AppSink
+	gates    [Tiers]*bitrateGate
 	detach   []func()
 	done     chan struct{}
 	broken   chan error
@@ -305,13 +305,16 @@ func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 			layer.FPS = hz
 		}
 		layer = layer.Fit(w, h)
-		c, err := s.build(a, [tiers]Layer{Main: layer, Low: lowOf(layer)})
+		c, err := s.build(a, versions(layer))
 		if err == nil {
 			if err = c.run(ctx); err == nil {
 				s.mu.Lock()
 				s.chain = c
 				s.info = Info{Width: layer.Width, Height: layer.Height, FPS: layer.FPS, Kbps: layer.Kbps, Audio: o.Audio, Encoder: string(a.enc), Hardware: a.enc.Hardware()}
-				for t := range tiers {
+				for t := range Tiers {
+					if c.valves[t] == nil {
+						continue
+					}
 					c.valves[t].SetObjectProperty("drop", !s.active[t])
 				}
 				c.applyHidden(s.hidden)
@@ -330,7 +333,7 @@ func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 	return last
 }
 
-func (s *gstScreen) build(a attempt, layers [tiers]Layer) (*chain, error) {
+func (s *gstScreen) build(a attempt, layers [Tiers]Layer) (*chain, error) {
 	desc, err := encodePipeline(a, layers)
 	if err != nil {
 		return nil, err
@@ -346,7 +349,11 @@ func (s *gstScreen) build(a attempt, layers [tiers]Layer) (*chain, error) {
 	if c.bridge == nil || c.mixerPad == nil {
 		return nil, errors.New("incomplete pipeline")
 	}
-	for t := range tiers {
+	for i, l := range layers {
+		t := Tier(i)
+		if l.Kbps == 0 {
+			continue
+		}
 		var ok bool
 		if c.sinks[t], ok = p.GetByName(t.sink()).(gstapp.AppSink); !ok {
 			return nil, errors.New("pipeline without a video output")
@@ -845,7 +852,7 @@ func (s *gstScreen) SetActive(t Tier, on bool) {
 		return
 	}
 	s.active[t] = on
-	if s.chain != nil {
+	if s.chain != nil && s.chain.valves[t] != nil {
 		s.chain.valves[t].SetObjectProperty("drop", !on)
 	}
 }
@@ -857,7 +864,7 @@ func (s *gstScreen) SetBitrate(t Tier, kbps int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch c := s.chain; {
-	case c == nil:
+	case c == nil || c.encoders[t] == nil:
 		return nil
 	case c.gates[t] != nil:
 		c.gates[t].set(kbps)
@@ -878,7 +885,7 @@ func (c *chain) applyBitrate(t Tier, kbps int) {
 func (s *gstScreen) RequestKeyframe(t Tier) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.chain == nil {
+	if s.chain == nil || s.chain.sinks[t] == nil {
 		return nil // Changing quality: the first frame already comes out full.
 	}
 	if !s.chain.sinks[t].SendEvent(gstvideo.VideoEventNewUpstreamForceKeyUnit(gst.ClockTimeNone, true, 0)) {
@@ -927,6 +934,9 @@ func (c *chain) close() {
 func (c *chain) drain() {
 	var wg sync.WaitGroup
 	for _, e := range c.encoders {
+		if e == nil {
+			continue
+		}
 		if pad := e.GetStaticPad("sink"); pad != nil {
 			wg.Add(1)
 			go func() {

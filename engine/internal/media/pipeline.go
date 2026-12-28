@@ -7,6 +7,7 @@ package media
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -84,13 +85,51 @@ type Tier int
 const (
 	Main Tier = iota
 	Low
-	tiers
+	// Picks are the ones a viewer asks for by name, in the order of PickNames. They are only made while someone wants them.
+	Picks
 )
 
-func (t Tier) String() string  { return [...]string{"main", "light"}[t] }
-func (t Tier) valve() string   { return [...]string{"valve0", "valve1"}[t] }
-func (t Tier) encoder() string { return [...]string{"enc0", "enc1"}[t] }
-func (t Tier) sink() string    { return [...]string{"video0", "video1"}[t] }
+// PickNames are the qualities a viewer may ask for, below the one of the stream.
+var PickNames = [...]string{"360p30", "360p60", "480p30", "480p60", "720p30", "720p60", "1080p30"}
+
+// Tiers is how many versions there can be.
+const Tiers = int(Picks) + len(PickNames)
+
+func (t Tier) String() string {
+	switch {
+	case t == Main:
+		return "main"
+	case t == Low:
+		return "light"
+	}
+	return PickNames[t-Picks]
+}
+func (t Tier) valve() string   { return fmt.Sprintf("valve%d", int(t)) }
+func (t Tier) encoder() string { return fmt.Sprintf("enc%d", int(t)) }
+func (t Tier) sink() string    { return fmt.Sprintf("video%d", int(t)) }
+
+// PickTier is the version with this name.
+func PickTier(name string) (Tier, bool) {
+	i := slices.Index(PickNames[:], name)
+	return Picks + Tier(i), i >= 0
+}
+
+// versions are all the layers of a stream. The ones that would be larger than it, or the same as another, stay empty.
+func versions(main Layer) (out [Tiers]Layer) {
+	out[Main], out[Low] = main, lowOf(main)
+	for i, name := range PickNames {
+		q := Qualities[name]
+		if q.FPS > main.FPS+1 { // A monitor of 59.94 Hz is one of 60.
+			continue
+		}
+		q.FPS, q.Kbps = min(q.FPS, main.FPS), min(q.Kbps, main.Kbps)
+		smaller := q.Height < main.Height || (q.Height == main.Height && q.FPS < main.FPS)
+		if q.MinKbps = min(q.MinKbps, q.Kbps); smaller && (q.Height != Qualities["480p30"].Height || q.FPS != out[Low].FPS || out[Low].Height < q.Height-mbAlign) {
+			out[int(Picks)+i] = q.Fit(main.Width, main.Height)
+		}
+	}
+	return out
+}
 
 // lowOf is the light version of a quality: 480 lines at 30 frames, in the same proportion, or 360 when the chosen one
 // is already that small.
@@ -112,7 +151,7 @@ func lowOf(l Layer) Layer {
 // On AMD with Linux, the card already delivers the picture in NV12, the format of the encoder. Two reasons: it is
 // less than half the data, and vapostproc swaps the colours of an RGBA picture (measured with Mesa 26.3 and
 // GStreamer 1.28; docs/testing.md).
-func encodePipeline(a attempt, layers [tiers]Layer) (string, error) {
+func encodePipeline(a attempt, layers [Tiers]Layer) (string, error) {
 	top := layers[Main]
 	bridge := fmt.Sprintf("proxysrc name=%s ! queue name=capq max-size-buffers=1 max-size-bytes=0 max-size-time=100000000 leaky=downstream", nameSource)
 	mixer := fmt.Sprintf("name=%s background=black latency=%d start-time-selection=first sink_0::width=%d sink_0::height=%d sink_0::zorder=0",
@@ -135,8 +174,11 @@ func encodePipeline(a attempt, layers [tiers]Layer) (string, error) {
 			"videotestsrc is-live=true pattern=black ! video/x-raw,%s "+
 			"%s ! videoconvert ! %s.sink_1 ", mixer, size, black, bridge, nameMixer)
 	}
-	for t := range tiers {
-		l := layers[t]
+	for i, l := range layers {
+		t := Tier(i)
+		if l.Kbps == 0 {
+			continue
+		}
 		enc, err := encoderElement(a.enc, l, t.encoder())
 		if err != nil {
 			return "", err

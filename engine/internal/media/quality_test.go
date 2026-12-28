@@ -60,7 +60,7 @@ func TestWaysOfEncoding(t *testing.T) {
 	}
 	for _, p := range []path{pathGL, pathD3D, pathCPU} {
 		for e := range elements {
-			d, err := encodePipeline(attempt{e, p}, [tiers]Layer{Main: main, Low: low})
+			d, err := encodePipeline(attempt{e, p}, [Tiers]Layer{Main: main, Low: low})
 			if err != nil || strings.Count(d, elements[e]+" ") != 2 || strings.Contains(d, "%!") {
 				t.Errorf("%s %s: %v %s", p, e, err, d)
 			}
@@ -106,5 +106,37 @@ func TestChosenBitrate(t *testing.T) {
 	}
 	if low := lowOf(q.WithBitrate(1000, false)); low.Kbps != 1000 {
 		t.Errorf("the light version went over the choice: %d", low.Kbps)
+	}
+}
+
+func TestVersions(t *testing.T) {
+	names := func(main Layer) (out []string) {
+		for i, l := range versions(main) {
+			if Tier(i) >= Picks && l.Kbps > 0 {
+				out = append(out, Tier(i).String())
+				if l.Height > main.Height || l.FPS > main.FPS || l.Kbps > main.Kbps {
+					t.Errorf("%v is larger than the stream %+v: %+v", Tier(i), main, l)
+				}
+			}
+		}
+		return out
+	}
+	for _, c := range []struct {
+		main string
+		want []string
+	}{
+		{"1080p60", []string{"360p30", "360p60", "480p60", "720p30", "720p60", "1080p30"}}, // 480p30 is the light one.
+		{"720p30", []string{"360p30"}},
+		{"360p30", nil},
+	} {
+		if got := names(Qualities[c.main]); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.main, got, c.want)
+		}
+	}
+	// A monitor of 59 Hz does not turn the same quality into another one.
+	odd := Qualities["720p60"]
+	odd.FPS = 59
+	if got := names(odd); slices.Contains(got, "720p60") {
+		t.Errorf("59 Hz: %v", got)
 	}
 }

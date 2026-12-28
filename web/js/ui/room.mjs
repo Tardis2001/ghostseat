@@ -6,11 +6,12 @@ import { hide } from '../log.mjs';
 import { networkReport } from '../report.mjs';
 import { Resources } from '../resources.mjs';
 import { copyLogButton, copyText, setSummary } from './copylog.mjs';
-import { confirm, dialog, fill, h, keep, store, toast } from './dom.mjs';
+import { confirm, dialog, fill, h, store, toast } from './dom.mjs';
 import { installButton, installer } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { Floating } from './floating.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
+import { watchPick } from '../settings.mjs';
 import { openSettings } from './settings.mjs';
 import { askShare } from './share.mjs';
 import { changes, play } from './sounds.mjs';
@@ -23,8 +24,9 @@ const IDLE_MS = 2600;
 const SMALL = 300;
 /** What the tiles leave free: the strip of the timer, the bottom bar, the sides and the notice above the bar. */
 const ROOM = { top: 46, bar: 96, side: 16, note: 28 };
+/** How much the left side of the bar takes when it goes above the buttons. */
+const LIFT = 44;
 const SMALL_ROOM = { top: 30, bar: 48, side: 6, note: 18 };
-const list = (apps) => apps.map((a) => a.name).join(', ');
 
 export function roomView(api, session, leave) {
   const publisher = ScreenPublisher.available ? new ScreenPublisher(session) : null;
@@ -71,6 +73,11 @@ export function roomView(api, session, leave) {
   copy.dataset.link = session.link;
   const codeText = h('span');
   const code = h('button.control.small.code', { type: 'button', 'aria-label': 'Copiar código', onclick: copyCode }, codeText);
+  // While the code is covered, this shows it to whoever asks.
+  const reveal = control('eye', 'Mostrar código', () => {
+    revealed = !revealed;
+    showCode();
+  }, '.small');
   const peopleButton = control('users', 'Ocultar participantes', () => {
     people = !people;
     store.set('participants', people);
@@ -78,7 +85,7 @@ export function roomView(api, session, leave) {
   }, '.small');
   const back = control('layout-grid', 'Ver em grade', () => pick(null), '.small');
   const full = control('maximize', 'Tela cheia', toggleFull, '.small');
-  const mini = publisher && Floating.available ? new Floating((want) => publisher.float(want), onMini) : null;
+  const mini = publisher && Floating.available ? new Floating((want) => publisher.float(want), onMini, { drag: (on) => publisher.drag(on), hold: (on) => publisher.hold(on) }) : null;
   const small = control('picture-in-picture-2', 'Janela flutuante', () => mini.toggle(true), '.small');
   small.hidden = !mini;
   // In the floating window, the top strip is the handle to drag it.
@@ -86,10 +93,13 @@ export function roomView(api, session, leave) {
   const handle = h('header.handle', {}, h('i'), grow);
   const grip = h('div.grip', { 'aria-hidden': 'true' });
   mini?.grip(grip);
-  const status = h('button.btn.plain', { type: 'button', hidden: true, 'aria-label': 'Detalhes da transmissão', onclick: () => showPanel(panel.hidden) });
-  const bar = h('footer.bar', {}, h('div.side', {}, code, copy, status), cams, h('div.group', {}, share, swap, gear), exit, h('div.side.end', {}, peopleButton, back, small, full));
-  const panel = h('aside.panel', { hidden: true });
-  const el = h('div.room', {}, stage, clock, invite, empty, panel, bar, offline, handle, grip);
+  mini?.strip(handle);
+  const status = h('div.status', { hidden: true, role: 'status' });
+  const left = h('div.side.left', {}, code, reveal, copy, status);
+  const bar = h('footer.bar', {}, left, cams, h('div.group', {}, share, swap, gear), exit, h('div.side.end', {}, peopleButton, back, small, full));
+  // The floating window is only for watching.
+  for (const b of [code, reveal, copy, share, swap, gear, peopleButton, full]) b.dataset.floating = '';
+  const el = h('div.room', {}, stage, clock, invite, empty, bar, offline, handle, grip);
 
   function copyLink() {
     copyText(session.link, 'Link copiado');
@@ -100,11 +110,15 @@ export function roomView(api, session, leave) {
 
   // --- tiles ---
 
-  /** Sharing a whole screen where this window shows, viewers would read the code: it hides until the stream stops. */
+  /** Sharing a whole screen where this window shows, viewers would read the code: it is covered until the stream stops. */
+  let revealed = false;
   function showCode() {
     const seen = publisher?.status === 'live' && publisher.source === 'screen' && !publisher.previewSafe;
-    const text = seen ? '••• •••' : spell(session.short);
+    if (!seen) revealed = false;
+    const text = seen && !revealed ? '••• •••' : spell(session.short);
     code.hidden = !session.short;
+    reveal.hidden = !seen || !session.short;
+    setIcon(reveal, revealed ? 'eye-off' : 'eye', revealed ? 'Ocultar código' : 'Mostrar código');
     if (codeText.textContent !== text) codeText.textContent = inviteCode.textContent = text;
   }
 
@@ -201,15 +215,33 @@ export function roomView(api, session, leave) {
     arrange();
   }
 
+  /**
+   * The left side answers to its own content, not to fixed widths: it shrinks first, and goes above the buttons when
+   * even that does not fit. Says if it went up.
+   */
+  function fitBar() {
+    if (mini?.on) return void delete el.dataset.bar;
+    const fits = () => left.scrollWidth <= left.clientWidth + 1;
+    for (const how of ['', 'tight', 'above']) {
+      if (how) el.dataset.bar = how;
+      else delete el.dataset.bar;
+      if (how !== 'above' && fits()) return false;
+    }
+    return true;
+  }
+
   function arrange({ animate = true } = {}) {
     if (paused) return;
     const { clientWidth: W, clientHeight: H } = el;
     if (!W || !H) return;
     const all = [...tiles.values()];
-    const { top: TOP, bar: BAR, side: SIDE, note: NOTE } = mini?.on ? SMALL_ROOM : ROOM;
+    const { top: TOP, bar: LOW, side: SIDE, note: NOTE } = mini?.on ? SMALL_ROOM : ROOM;
     const big = tiles.get(focus);
     const video = !!big && !(big instanceof PersonTile);
     // The invite floats on top. The notice sits between the tiles and the bar: the tiles stop before it.
+    // When the left side does not fit next to the buttons, it goes above them, and the tiles end before it.
+    const lifted = fitBar() ? LIFT : 0;
+    const BAR = LOW + lifted;
     invite.hidden = session.members.length > 1 || !session.short;
     el.classList.toggle('alone', !invite.hidden);
     empty.hidden = all.some((t) => !(t instanceof PersonTile));
@@ -224,7 +256,7 @@ export function roomView(api, session, leave) {
       const side = !mini?.on && W > 620 ? 96 : SIDE;
       const thumbs = strip({ x: side, y: from, w: W - 2 * side }, rest.length, thumb);
       const top = showStrip ? from + thumbs[0].h + (mini?.on ? 4 : 10) : 0;
-      const area = { x: 0, y: top, w: W, h: H - top };
+      const area = { x: 0, y: top, w: W, h: H - top - (lifted && !document.fullscreenElement ? BAR : 0) };
       // A video uses the whole area, in its own proportion. A person sits in a 16:9 tile.
       const place = video ? area : fit({ x: SIDE, y: top + (showStrip ? SIDE : TOP), w: W - 2 * SIDE, h: area.h - (showStrip ? SIDE : TOP) - below });
       places = new Map([[big, place], ...rest.map((t, i) => [t, thumbs[i]])]);
@@ -238,6 +270,7 @@ export function roomView(api, session, leave) {
       tile.el.classList.toggle('thumb', thumb || box.w < 170);
       const hide = thumb && !showStrip;
       tile.el.style.visibility = hide ? 'hidden' : '';
+      if (tile instanceof StreamTile) tile.watcher?.setPick(watchPick());
       if (tile instanceof StreamTile) tile.watcher?.setView(hide || document.hidden ? 'none' : box.h < SMALL || resources?.light ? 'small' : 'large');
       tile.el.style.zIndex = tile === big ? 1 : 2;
       moveTo(tile.el, box, { animate });
@@ -256,7 +289,6 @@ export function roomView(api, session, leave) {
     // In a small size, what matters is someone's stream: it opens on it.
     const other = [...tiles.values()].find((t) => t instanceof StreamTile);
     if (on && other && !(tiles.get(focus) instanceof StreamTile)) focus = other.key;
-    showPanel(false);
     awake();
     arrange({ animate: false });
   }
@@ -307,7 +339,10 @@ export function roomView(api, session, leave) {
     if (document.querySelector('dialog[open]')) return;
     openSettings({
       inRoom: true,
-      onChange: (limits) => resources.setLimits(limits),
+      onChange: (limits) => {
+        resources?.setLimits(limits);
+        arrange({ animate: false });
+      },
       onUsage: (fn) => {
         const tell = () => fn(resources.usage);
         resources.addEventListener('usage', tell);
@@ -390,59 +425,50 @@ export function roomView(api, session, leave) {
 
   // --- my stream ---
 
-  let panelTimer = 0;
-  let warned = '';
-  /** The details open by themselves when there is a new warning, and get out of the way after. */
-  function showPanel(on, forMs = 0) {
-    clearTimeout(panelTimer);
-    panel.hidden = !on || mini?.on || panel.childElementCount === 0;
-    if (on && forMs) panelTimer = setTimeout(() => (panel.matches(':hover, :focus-within') ? showPanel(true, 3000) : showPanel(false)), forMs);
+  /** When each warning was last shown: one that comes and goes does not nag. */
+  const warned = new Map();
+  const WARN_AGAIN_MS = 5 * 60_000;
+  function warn(text) {
+    const now = performance.now();
+    if (now - (warned.get(text) ?? -Infinity) < WARN_AGAIN_MS) return;
+    warned.set(text, now);
+    toast(text, null, 8000);
   }
 
+  let fitted = '';
   function onPublisher() {
     const { status: s, viewers, info, sound, kbps } = publisher;
-    // The same rule as the camera: lit is on. Red is only for leaving.
-    share.classList.toggle('on', s === 'live');
+    // Red, like leaving the room: it ends something.
+    share.classList.toggle('danger', s === 'live');
     share.classList.toggle('primary', s !== 'live');
-    setIcon(share, s === 'starting' ? 'x' : 'monitor-up', s === 'live' ? 'Parar transmissão' : s === 'starting' ? 'Cancelar' : 'Transmitir');
+    setIcon(share, s === 'starting' ? 'x' : s === 'live' ? 'screen-share-off' : 'monitor-up', s === 'live' ? 'Parar transmissão' : s === 'starting' ? 'Cancelar' : 'Transmitir');
     showCode();
     status.hidden = s !== 'live';
     swap.hidden = s !== 'live';
     swap.disabled = !!publisher.changing;
-    fill(status, viewers.size, () => [h('span.badge', {}, 'Transmitindo'), audience(viewers.size)]);
+    fill(status, viewers.size, () => [h('span.badge', {}, 'Transmitindo'), h('span.long', {}, audience(viewers.size)), h('span.short', { 'aria-hidden': 'true' }, icon('users', 14), String(viewers.size))]);
 
-    const lines = [];
-    const line = (name, warn, ...text) => lines.push(h(`div.line${warn ? '.warn' : ''}`, {}, icon(name, 16), h('span', {}, ...text)));
     if (s === 'live') {
-      if (publisher.changing) line('replace', false, publisher.picking ? 'Escolha a nova fonte na janela do sistema.' : 'Trocando a fonte…');
-      if (!info.hardware) line('gauge', true, 'GPU indisponível. O vídeo está sendo codificado pela CPU e pode reduzir o FPS dos jogos.');
+      if (publisher.changing && publisher.picking) warn('Escolha a nova fonte na janela do sistema.');
+      if (!info.hardware) warn('GPU indisponível. O vídeo está sendo codificado pela CPU e pode reduzir o FPS dos jogos.');
       const tight = kbps > 0 && kbps < info.kbps * 0.7;
       // If the connection gets tight, the camera gives way before the screen.
       camera.reduce(tight || !resources.plan.camera);
       const why = { cpu: 'CPU', gpu: 'GPU', memory: 'RAM' }[resources.cause];
-      if (why && quality(info) !== quality(publisher.first)) line('gauge', true, `Limite de ${why} atingido. Qualidade reduzida para ${quality(info)}.`);
-      if (tight) line('wifi-off', true, 'Upload insuficiente. Qualidade reduzida.');
-      if (info.audio && publisher.source !== 'test' && sound) {
-        const voice = sound.out.some((a) => a.reason === 'discord');
-        if (!sound.ok) line('volume-x', true, 'Som desativado: não foi possível separar o som do Discord.');
-        else {
-          line('volume-2', false, ...(sound.in.length ? ['Som: ', h('b', {}, list(sound.in))] : ['Nenhum som no momento']), voice ? '. Discord não incluído.' : '');
-        }
-      }
-    }
-    keep(panel, lines);
-    const warnings = lines.filter((l) => l.classList.contains('warn')).map((l) => l.textContent).join();
-    if (s !== 'live') showPanel(false);
-    else if (s !== onPublisher.last || (warnings && warnings !== warned)) showPanel(true, 10_000);
-    else if (!lines.length) showPanel(false);
-    warned = warnings;
+      // Only when the picture really got smaller or slower.
+      if (why && info.h * info.fps < publisher.first.h * publisher.first.fps) warn(`Limite de ${why} atingido. Qualidade reduzida para ${quality(info)}.`);
+      if (tight) warn('Upload insuficiente. Qualidade reduzida.');
+      if (info.audio && publisher.source !== 'test' && sound && !sound.ok) warn('Som desativado: não foi possível separar o som do Discord.');
+    } else warned.clear();
     if (s === 'error') toast(errorText(publisher.error), publisher.error === 'window_closed' ? null : copyLogButton());
     api.setLive?.(s === 'live');
     if (s === 'live' && onPublisher.last !== 'live') resources.starting();
     if (s === 'live' && onPublisher.last !== 'live') play('shared');
     if (s !== 'live' && onPublisher.last === 'live') play('stopped');
     if (s !== onPublisher.last) sync();
-    else tiles.get('mine')?.update(publisher);
+    else if (fitted !== status.textContent) arrange();
+    fitted = status.textContent;
+    if (s === onPublisher.last) tiles.get('mine')?.update(publisher);
     showViewers();
     onPublisher.last = s;
   }

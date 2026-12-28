@@ -100,7 +100,7 @@ func TestRealEncoders(t *testing.T) {
 }
 
 // count receives frames for a while and splits them by version.
-func count(t *testing.T, s Screen, d time.Duration) (n [tiers]int, keys [tiers]int) {
+func count(t *testing.T, s Screen, d time.Duration) (n [Tiers]int, keys [Tiers]int) {
 	t.Helper()
 	for end := time.After(d); ; {
 		select {

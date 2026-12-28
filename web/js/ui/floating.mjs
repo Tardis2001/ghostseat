@@ -11,6 +11,8 @@ const SAVED = 'floating';
 export class Floating {
   #float;
   #onChange;
+  #drag;
+  #hold;
   #busy = false;
   #back = null;
   #placed = null;
@@ -19,8 +21,11 @@ export class Floating {
 
   static available = !!bridge?.mini;
 
-  constructor(float, onChange) {
+  /** `drag(on)` and `hold(on)` are the ones of the publisher (engine.mjs). */
+  constructor(float, onChange, { drag, hold }) {
     this.#float = float;
+    this.#drag = drag;
+    this.#hold = hold;
     this.#onChange = onChange;
     this.on = false;
   }
@@ -46,6 +51,7 @@ export class Floating {
     await bridge.mini({ on: true, w: at.w, h: at.h });
     const r = await this.#float({ on: true, w: at.w, h: at.h, dx: at.dx, dy: at.dy });
     this.#placed = r.done;
+    if (r.done) this.#hold(true);
     if (!r.done) {
       await bridge.mini({ on: true, place: true, ...at, anchor: r.anchor });
       // Outside KDE, Wayland does not let a program put itself on top.
@@ -60,6 +66,7 @@ export class Floating {
       const { was, anchor } = await this.#float({ on: false });
       if (was && anchor) last = { w: was.w, h: was.h, dx: anchor.x + anchor.w - was.x - was.w, dy: was.y - anchor.y };
     }
+    this.#hold(false);
     const moved = await bridge.mini({ on: false });
     store.set(SAVED, last ?? moved ?? store.get(SAVED));
     this.on = false;
@@ -83,6 +90,17 @@ export class Floating {
       if (!good) await bridge.mini({ on: false });
       await new Promise((r) => setTimeout(r, 250));
     }
+  }
+
+  /** Holding the strip moves the window. On KDE it has no border of its own, and KWin does the moving. */
+  strip(el) {
+    el.addEventListener('pointerdown', (e) => {
+      if (!this.#placed || bridge.platform !== 'linux' || e.button !== 0 || e.target.closest('button')) return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      this.#drag(true);
+      el.addEventListener('lostpointercapture', () => this.#drag(false), { once: true });
+    });
   }
 
   /** Dragging the bottom corner changes the size. The top one does not move. */

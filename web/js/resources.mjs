@@ -33,7 +33,7 @@ export class Resources extends EventTarget {
 
   /** Whoever watches asks for the light version: by choice in the settings or for lack of resources. */
   get light() {
-    return this.limits.maxWatch === 'light' || !this.plan.watching;
+    return !this.plan.watching;
   }
 
   setLimits(limits) {

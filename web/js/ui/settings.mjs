@@ -1,6 +1,6 @@
 // The settings screen. Nobody needs to open it to use the app.
 import { BRAND } from '../brand.mjs';
-import { current, CUSTOM, custom, effect, label, MAX_BITRATE, MINIMUM, MODES, QUALITIES, save } from '../settings.mjs';
+import { current, CUSTOM, custom, effect, label, MAX_BITRATE, MINIMUM, MODES, QUALITIES, save, setWatchPick, WATCH, watchPick } from '../settings.mjs';
 import { copyLogButton } from './copylog.mjs';
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
@@ -41,6 +41,8 @@ function slider(name, { min, max, step, unit, off, offFirst = false, note = '', 
   };
 }
 
+const WATCH_NOTE = 'Resolução e FPS máximos ao assistir. Nunca acima do que está sendo transmitido.';
+
 function choice(name, options, note, onChange) {
   const select = h('select', { 'aria-label': name, onchange: () => onChange(select.value) }, options.map(([value, text]) => h('option', { value }, text)));
   return { ...row(name, note, select), set: (v) => (select.value = v) };
@@ -57,16 +59,18 @@ function common(close) {
   };
 }
 
-function openWebSettings() {
+function openWebSettings({ onChange } = {}) {
   const { title, sounds, help } = common(() => box.close());
-  const box = dialog(title, sounds, help);
+  const watch = choice('Resolução ao assistir', WATCH, WATCH_NOTE, (v) => (setWatchPick(v), onChange?.()));
+  watch.set(watchPick());
+  const box = dialog(title, h('section', {}, h('h3', {}, 'Vídeo'), watch.el), sounds, help);
   box.classList.add('wide');
   return box;
 }
 
 /** `onUsage` and `now` tell what only the room knows: the usage and the upload now. */
 export function openSettings({ onChange, onUsage, now, inRoom = false }) {
-  if (!bridge) return openWebSettings();
+  if (!bridge) return openWebSettings({ onChange });
   let { mode, limits } = current();
   const modes = h('div.profiles', { role: 'radiogroup', 'aria-label': 'Perfil' });
   // The lines are already there, closed: showing one opens smoothly, and nothing arrives by surprise.
@@ -88,7 +92,7 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   const gpu = toggle({ onchange: () => change('gpu')(gpu.checked) });
   const fields = {
     maxSend: choice('Resolução da transmissão', QUALITIES.toReversed().map((q) => [q, label(q)]), 'Resolução e FPS máximos ao transmitir.', change('maxSend')),
-    maxWatch: choice('Resolução ao assistir', [['normal', 'Original'], ['light', '480p 30 FPS']], '480p reduz o uso de download e GPU.', change('maxWatch')),
+    maxWatch: choice('Resolução ao assistir', WATCH, WATCH_NOTE, change('maxWatch')),
     bitrateMbps: slider('Taxa de bits', { min: MINIMUM.bitrateMbps, max: MAX_BITRATE, step: 0.5, unit: ' Mbps', off: 'Automática', offFirst: true, note: 'Máximo por espectador. Diminui em conexões lentas.', onChange: change('bitrateMbps') }),
     uploadMbps: slider('Limite de upload', { min: MINIMUM.uploadMbps, max: 200, step: 0.5, unit: ' Mbps', off: 'Sem limite', onChange: change('uploadMbps') }),
     cpuPct: slider('Limite de CPU', { min: MINIMUM.cpuPct, max: 99, step: 1, unit: '%', off: 'Sem limite', onChange: change('cpuPct') }),

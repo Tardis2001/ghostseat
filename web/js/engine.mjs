@@ -18,6 +18,7 @@ export class ScreenPublisher extends EventTarget {
   /** What the person chose, and when the stream last came back by itself. */
   #chosen = null;
   #rescued = -Infinity;
+  #held = false;
   #session;
   #off = null;
   #candidates = new Map();
@@ -68,7 +69,7 @@ export class ScreenPublisher extends EventTarget {
       });
     } finally {
       this.#asking--;
-      if (!this.#asking && (this.status === 'idle' || this.status === 'error')) bridge.engine.stop();
+      this.#rest();
     }
   }
 
@@ -89,6 +90,19 @@ export class ScreenPublisher extends EventTarget {
   /** On KDE, KWin moves the floating window while the person holds its strip. */
   drag(on) {
     bridge.engine.send({ op: 'drag', on });
+  }
+
+  /** While the window floats, the engine stays open: starting it at each drag would be late. */
+  async hold(on) {
+    if (on === this.#held) return;
+    this.#held = on;
+    this.#asking += on ? 1 : -1;
+    if (on) await bridge.engine.start().catch(() => {});
+    else this.#rest();
+  }
+
+  #rest() {
+    if (!this.#asking && (this.status === 'idle' || this.status === 'error')) bridge.engine.stop();
   }
 
   async float(want) {
@@ -171,7 +185,7 @@ export class ScreenPublisher extends EventTarget {
 
   /** Shows the person's own stream, without sound. It is the same video the others get, without leaving the PC. */
   openPreview() {
-    if (this.status !== 'live' || !this.previewSafe) return null;
+    if (this.status !== 'live') return null;
     this.closePreview();
     const local = {
       ice: [],
@@ -302,7 +316,8 @@ export class ScreenPublisher extends EventTarget {
     this.fps = -1;
     this.usage = null;
     clearTimeout(this.settleTimer);
-    bridge.engine.stop();
+    if (this.#held) bridge.engine.send({ op: 'stop' });
+    else bridge.engine.stop();
     this.#session.setState({ screen: null });
     this.#set(error ? 'error' : 'idle', error);
   }

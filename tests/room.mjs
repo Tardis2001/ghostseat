@@ -170,7 +170,7 @@ await run(async () => {
   await ana.waitForTimeout(700);
   assert.equal(await ana.evaluate(() => document.querySelectorAll('.bar *').length), before0, 'something opened without a click');
   assert.equal(await ana.locator('dialog[open], [role=menu]').count(), 0);
-  assert.match(await button(ana, 'Parar transmissão').getAttribute("class"), /\bon\b/);
+  assert.match(await button(ana, 'Parar transmissão').getAttribute("class"), /\bdanger\b/);
   const trade = button(ana, 'Trocar janela ou tela');
   await trade.click();
   await ana.getByRole('dialog').getByText('Janela', { exact: true }).click();
@@ -226,6 +226,35 @@ await run(async () => {
   await ana.screenshot({ path: join(shots, 'room-stats-mine.png') });
   await bia.waitForTimeout(300);
   step('statistics of what arrives and of what goes out to each person, only for who turns them on');
+
+  // At any width, streaming and with the code covered: nothing on the left leaves its place or sits on something else.
+  const clear = async (page, when) => {
+    for (const w of [1280, 1000, 860, 760, 700, 620, 560, 480]) {
+      await page.resize(w, 700);
+      await page.waitForTimeout(450);
+      await page.mouse.move(w / 2, 300 + Math.random() * 40);
+      const bad = await page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const cross = (a, b) => a.width && b.width && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const out = [];
+        const left = [...document.querySelectorAll('.side.left > *')].filter((e) => box(e).width);
+        const others = [...document.querySelectorAll('.group, .bar > .danger, .side.end > *')].filter((e) => box(e).width);
+        for (const e of left) {
+          if (box(e).left < 0 || box(e).right > innerWidth) out.push(`${e.className} off the window`);
+          for (const c of e.children) if (box(c).width && (box(c).left < box(e).left - 1 || box(c).right > box(e).right + 1)) out.push(`${e.className} spills`);
+          for (const o of others) if (cross(box(e), box(o))) out.push(`${e.className} on ${o.className}`);
+          if (document.querySelector('.room').dataset.bar === 'above') for (const t of document.querySelectorAll('.tile')) if (getComputedStyle(t).visibility !== 'hidden' && cross(box(e), box(t))) out.push(`${e.className} on a tile`);
+        }
+        for (const [i, a] of left.entries()) for (const b of left.slice(i + 1)) if (cross(box(a), box(b))) out.push(`${a.className} on ${b.className}`);
+        return out;
+      });
+      assert.deepEqual(bad, [], `${when}, ${w} wide`);
+    }
+    await page.resize(1280, 800);
+    await page.waitForTimeout(400);
+  };
+  await clear(ana, 'streaming');
+  step('the left side of the bar fits at any width, without covering anything');
 
   // Two clicks never open full screen. In full screen, the controls hide even with the mouse still over a button.
   const tileBox = await bia.locator('.tile.stream').first().boundingBox();
