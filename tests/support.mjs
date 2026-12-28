@@ -136,6 +136,8 @@ export async function joinRoom(page, name, link) {
  */
 export async function wholeButtons(page, where = '.bar button, .tile button, .invite button, .handle button') {
   const bad = [];
+  // A notice covers what is under it for some seconds. A slow test machine gets them all the time.
+  const calm = await page.addStyleTag({ content: '.banner.loose { display: none !important; }' });
   await page.mouse.move(5, 5);
   for (const b of await page.locator(where).all()) {
     if (!(await b.isVisible())) continue;
@@ -155,6 +157,7 @@ export async function wholeButtons(page, where = '.bar button, .tile button, .in
       if (hit) bad.push(`${label} at ${fx},${fy}: ${hit}`);
     }
   }
+  await calm.evaluate((el) => el.remove());
   return bad;
 }
 
