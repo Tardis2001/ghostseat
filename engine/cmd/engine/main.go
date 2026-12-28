@@ -45,8 +45,10 @@ type in struct {
 	Upload int `json:"upload"`
 	// Bitrate is the bitrate ceiling, in kbps. Zero: the one of the quality. Reduced: the quality asked for is
 	// already lower than the chosen one, for lack of resources.
-	Bitrate int  `json:"bitrate"`
-	Reduced bool `json:"reduced"`
+	Bitrate int `json:"bitrate"`
+	// Levels are the steps of the automatic bitrate, in kbps, from the lowest to the highest. Bitrate is the highest.
+	Levels  []int `json:"levels"`
+	Reduced bool  `json:"reduced"`
 	// Cores ties the engine to some CPU cores.
 	Cores int `json:"cores"`
 	// What was picked in the app's own list (Windows).
@@ -265,13 +267,13 @@ func (e *engine) tune(m in) error {
 	if err != nil {
 		return err
 	}
-	q = q.WithBitrate(m.Bitrate, m.Reduced)
+	q = q.WithBitrate(m.Bitrate)
 	go func() {
 		if err := screen.SetQuality(q); err != nil {
 			e.log.Warn("change the quality", "err", err)
 			return
 		}
-		hub.Reset()
+		hub.Reset(m.Levels)
 		info := screen.Info()
 		e.emit(out{Ev: "changed", Info: &info})
 	}()
@@ -302,7 +304,7 @@ func (e *engine) change(m in) {
 			e.emit(out{Ev: "source", Error: code(err)})
 			return
 		}
-		hub.Reset()
+		hub.Reset(nil)
 		info := screen.Info()
 		e.emit(out{Ev: "source", Info: &info, Label: screen.Label(), Preview: screen.SafePreview()})
 	}()
@@ -319,7 +321,7 @@ func (e *engine) source(ctx context.Context, m in) (media.Stream, string, error)
 			return nil, "", err
 		}
 		s, err := media.StartScreen(ctx, media.ScreenOptions{
-			Kind: media.SourceKind(m.Source), Quality: q.WithBitrate(m.Bitrate, m.Reduced), Audio: m.Audio, Self: parent.PID(), Software: m.Software,
+			Kind: media.SourceKind(m.Source), Quality: q.WithBitrate(m.Bitrate), Audio: m.Audio, Self: parent.PID(), Software: m.Software,
 			Window: m.Window, Monitor: m.Monitor, Title: m.Title,
 			Pattern: os.Getenv("GHOSTSEAT_TEST_IMAGE"), Tone: os.Getenv("GHOSTSEAT_TEST_SOUND") != "", Log: e.log,
 			OnSound:  func(s audio.Sound) { e.emit(out{Ev: "sound", Sound: &s}) },
@@ -347,7 +349,7 @@ func code(err error) string {
 }
 
 func (e *engine) live(ctx context.Context, cancel context.CancelFunc, m in, stream media.Stream, label string) {
-	hub := send.NewHub(send.Config{ICEServers: m.ICE, Log: e.log, UploadKbps: m.Upload, OnEvent: func(ev send.Event) {
+	hub := send.NewHub(send.Config{ICEServers: m.ICE, Log: e.log, UploadKbps: m.Upload, Levels: m.Levels, OnEvent: func(ev send.Event) {
 		e.emit(out{Ev: ev.Kind, Peer: ev.Peer, Call: ev.Call, SDP: ev.SDP, Candidate: ev.Candidate, State: ev.State, AfterMs: ev.After.Milliseconds(), Path: ev.Path})
 	}}, stream)
 	e.mu.Lock()

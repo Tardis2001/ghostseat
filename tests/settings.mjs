@@ -41,16 +41,19 @@ await run(async () => {
   assert.equal(await ram.getAttribute('aria-valuetext'), '450 MB', 'the safe minimum');
   assert.equal(await mode(), 'custom');
   await box.getByText(/^Em uso: [\d.,]+ MB$/).waitFor({ timeout: 8000 });
+  // The level of the bitrate is general: each profile comes with one, and changing it does not leave the profile.
   const rate = box.getByLabel('Taxa de bits', { exact: true });
-  assert.equal(await rate.getAttribute('aria-valuetext'), 'Automática');
-  await rate.focus();
-  for (let i = 0; i < 5; i++) await ana.keyboard.press('ArrowRight');
-  assert.equal(await rate.getAttribute('aria-valuetext'), '3 Mbps');
-  await box.getByText('Automático', { exact: true }).click();
+  const shows = () => rate.getAttribute('aria-valuetext');
+  await box.getByText('Automático', { exact: true }).first().click();
   assert.equal(await ram.getAttribute('aria-valuetext'), '1.000 MB');
-  assert.equal(await rate.getAttribute('aria-valuetext'), 'Automática');
+  assert.equal(await shows(), 'Automático');
+  await box.getByText('Qualidade', { exact: true }).click();
+  assert.equal(await shows(), 'Alto');
+  await rate.focus();
+  await ana.keyboard.press('ArrowLeft');
+  assert.deepEqual([await shows(), await mode()], ['Médio', 'quality']);
   await box.getByText('Personalizado', { exact: true }).click();
-  assert.deepEqual([await ram.getAttribute('aria-valuetext'), await rate.getAttribute('aria-valuetext')], ['450 MB', '3 Mbps'], "the person's values are kept");
+  assert.equal(await ram.getAttribute('aria-valuetext'), '450 MB', "the person's values are kept");
   assert.equal(await box.locator('.medidor, input[type=number]').count(), 0);
   step('profiles, safe minimum, current use, and touching anything becomes Custom');
 
@@ -110,7 +113,8 @@ await run(async () => {
   step('every dialog closes smoothly, except for who asked for no motion');
 
   // Over the CPU the person set: it says so, and changes nothing until they ask.
-  await ana.evaluate(() => localStorage.setItem('ghostseat.performance', JSON.stringify({ cpuPct: 4, memMB: 450, bitrateMbps: 3 })));
+  await ana.evaluate(() => localStorage.setItem('ghostseat.performance', JSON.stringify({ cpuPct: 4, memMB: 450 })));
+  await ana.evaluate(() => localStorage.setItem('ghostseat.bitrate', JSON.stringify({ '1080p60': 3 })));
   const link = await createRoom(ana, 'Ana');
   const bia = await openBrowser('bia');
   await joinRoom(bia, 'Bia', link);

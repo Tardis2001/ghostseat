@@ -9,53 +9,156 @@ import (
 )
 
 const (
-	// weakFor is how long someone's connection has to stay below the minimum of the main version before they go
-	// to the light one.
+	// weakFor is how long a connection has to stay short before the person moves to a lighter version.
 	weakFor = 2 * time.Second
-	// retryFirst and retryMax are the wait before trying the main one again. Each try that fails doubles the wait, so the
-	// picture does not keep switching.
-	retryFirst = 20 * time.Second
-	retryMax   = 5 * time.Minute
-	// settled is how long the main one has to last for the wait to go back to the start.
+	// strongFor is how long it has to keep up before they go back.
+	strongFor = 2 * time.Second
+	// retryFirst and retryMax are the wait before leaving the light version. Each try that fails doubles it, so the picture
+	// does not keep switching.
+	retryFirst = 5 * time.Second
+	retryMax   = 30 * time.Second
+	// holdMax is the longest someone who keeps falling behind waits to join the others again.
+	holdMax = 2 * time.Minute
+	// settled is how long a version has to last for the waits to go back to the start.
 	settled = time.Minute
+	// Below behind of what the best connection takes, a person gets a version apart, and above caughtUp they come back.
+	behind   = 0.7
+	caughtUp = 0.85
 )
 
-// chooser decides which version a person gets. It is a pure machine: the caller passes the time.
+// chooser decides which version a person gets. Whoever has the worst connection never lowers the others: they move to
+// Thin, the same picture with less weight, and only to Low, the small one, when they cannot take even that. It is a pure
+// machine: the caller passes the time.
 type chooser struct {
-	tier      media.Tier
-	weakSince time.Time
-	movedAt   time.Time
-	retry     time.Duration
+	tier    media.Tier
+	shortAt time.Time // since when the connection does not take even the minimum
+	since   time.Time // since when there is a reason to go apart, or back
+	movedAt time.Time
+	retry   time.Duration
+	hold    time.Duration
 }
 
-// step gets how much the person's connection can take and its loss. floor is the minimum of the main one.
-func (c *chooser) step(now time.Time, wantKbps, floor, lowKbps int, loss float64) media.Tier {
+// room says what a person can move to now.
+type room struct {
+	top   int  // what the best connection takes, in kbps
+	floor int  // the least the size of the stream is worth, in kbps
+	low   int  // the weight of the light version. Zero: there is none
+	thin  bool // there is a graphics card for one more version
+}
+
+// step gets how much the connection of the person can take and its loss.
+func (c *chooser) step(now time.Time, kbps int, loss float64, r room) media.Tier {
 	if c.movedAt.IsZero() {
-		c.movedAt, c.retry = now, retryFirst
+		c.movedAt, c.retry, c.hold = now, retryFirst, strongFor
 	}
-	if c.tier == media.Main {
-		if c.retry > retryFirst && now.Sub(c.movedAt) > settled {
-			c.retry = retryFirst
+	if c.tier == media.Main && now.Sub(c.movedAt) > settled {
+		c.retry, c.hold = retryFirst, strongFor
+	}
+	// lasts says if the reason to change has been there for long enough.
+	lasts := func(at *time.Time, yes bool, d time.Duration) bool {
+		if !yes {
+			*at = time.Time{}
+			return false
 		}
-		if wantKbps > floor {
-			c.weakSince = time.Time{}
-			return c.tier
+		if at.IsZero() {
+			*at = now
 		}
-		if c.weakSince.IsZero() {
-			c.weakSince = now
-		}
-		if now.Sub(c.weakSince) >= weakFor {
-			if now.Sub(c.movedAt) < settled {
-				c.retry = min(c.retry*2, retryMax)
+		return now.Sub(*at) >= d
+	}
+	move := func(t media.Tier) media.Tier {
+		c.tier, c.movedAt, c.since, c.shortAt = t, now, time.Time{}, time.Time{}
+		return t
+	}
+	short := r.low > 0 && kbps <= r.floor
+	switch c.tier {
+	case media.Low:
+		// Here the estimate does not climb beyond what is sent. The only way to know is to try, with the light one
+		// arriving clean.
+		if r.low == 0 || (now.Sub(c.movedAt) >= c.retry && loss < 0.01 && kbps >= r.low) {
+			if r.thin {
+				return move(media.Thin)
 			}
-			c.tier, c.movedAt, c.weakSince = media.Low, now, time.Time{}
+			return move(media.Main)
 		}
-		return c.tier
-	}
-	// On the light one, the bandwidth estimate does not climb beyond what is sent. The only way to know if the main one
-	// fits is to try, and only with the light one arriving clean.
-	if now.Sub(c.movedAt) >= c.retry && loss < 0.01 && wantKbps >= lowKbps {
-		c.tier, c.movedAt = media.Main, now
+	case media.Thin:
+		if lasts(&c.shortAt, short, weakFor) {
+			c.retry = min(c.retry*2, retryMax)
+			return move(media.Low)
+		}
+		if !short && (!r.thin || lasts(&c.since, float64(kbps) >= float64(r.top)*caughtUp, c.hold)) {
+			return move(media.Main)
+		}
+	default:
+		if lasts(&c.shortAt, short, weakFor) {
+			c.retry = min(c.retry*2, retryMax)
+			return move(media.Low)
+		}
+		if !short && r.thin && lasts(&c.since, float64(kbps) < float64(r.top)*behind, weakFor/2) {
+			if now.Sub(c.movedAt) < settled {
+				c.hold = min(c.hold*2, holdMax)
+			}
+			return move(media.Thin)
+		}
 	}
 	return c.tier
+}
+
+const (
+	// climbAfter is how long the best connection has to sit at the current level for the automatic one to go up.
+	climbAfter = 10 * time.Second
+	climbMax   = 5 * time.Minute
+	// dropAfter is how long it has to be missing for it to go down.
+	dropAfter = 3 * time.Second
+)
+
+// ladder is the level of the bitrate: a single value when the person fixed it, and several, from the lowest to the
+// highest, in the automatic one, which starts in the middle.
+type ladder struct {
+	steps    []int
+	at       int
+	fullAt   time.Time
+	shortAt  time.Time
+	climbed  time.Time
+	patience time.Duration
+}
+
+func newLadder(steps []int) *ladder {
+	return &ladder{steps: steps, at: len(steps) / 2, patience: climbAfter}
+}
+
+func (l *ladder) ceiling() int { return l.steps[l.at] }
+
+// step gets what the best connection takes and the most each person may get of the upload limit (zero: no limit).
+func (l *ladder) step(now time.Time, top, share int) int {
+	cur := l.ceiling()
+	since := func(at *time.Time, yes bool) time.Duration {
+		if !yes {
+			*at = time.Time{}
+			return 0
+		}
+		if at.IsZero() {
+			*at = now
+		}
+		return now.Sub(*at)
+	}
+	full := since(&l.fullAt, top >= cur*97/100)
+	short := since(&l.shortAt, top < cur*60/100)
+	switch {
+	case l.at+1 < len(l.steps) && full >= l.patience && (share == 0 || l.steps[l.at+1] <= share):
+		l.at++
+		l.climbed, l.fullAt = now, time.Time{}
+	case l.at > 0 && short >= dropAfter:
+		if !l.climbed.IsZero() && now.Sub(l.climbed) < settled {
+			l.patience = min(l.patience*2, climbMax)
+		}
+		l.at--
+		l.shortAt = time.Time{}
+	}
+	return l.ceiling()
+}
+
+// startKbps is where a connection begins: high enough to look good at once, low enough not to choke a home network
+// before anything is known about it.
+func startKbps(ceiling int) int {
+	return min(ceiling, min(max(ceiling/2, 4000), 10_000))
 }

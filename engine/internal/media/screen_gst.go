@@ -299,7 +299,7 @@ func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 		layer := q
 		if !a.enc.Hardware() {
 			// Through the CPU, 720p30 is what fits next to a game.
-			layer = layer.Limit(Qualities["720p30"].WithBitrate(layer.Kbps, true))
+			layer = layer.Limit(Qualities["720p30"].WithBitrate(min(layer.Kbps, Qualities["720p30"].Kbps)))
 		}
 		if hz := int(from.refresh() + 0.5); hz > 0 && layer.FPS > hz {
 			layer.FPS = hz

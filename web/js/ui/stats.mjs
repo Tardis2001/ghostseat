@@ -53,7 +53,7 @@ export function sent({ info, fps, kbps, usage, viewers }, nameOf) {
     ...(usage ? [['Uso da captura', `${number(usage.cpu ?? 0, 0)}% de CPU`]] : []),
     ...all.flatMap(([id, v]) => [
       [nameOf(id)],
-      ['Enviando', v.light ? `${mbps(v.sentKbps)} (versão leve)` : mbps(v.sentKbps)],
+      ['Enviando', v.light ? `${mbps(v.sentKbps)} (versão leve)` : v.thin ? `${mbps(v.sentKbps)} (taxa menor)` : mbps(v.sentKbps)],
       ['Velocidade estimada', mbps(v.estimateKbps)],
       ['Latência e perda', `${v.rttMs ?? '–'} ms, ${percent(v.loss)}`],
       ['Conexão', route(v.path)],

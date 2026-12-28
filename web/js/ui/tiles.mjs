@@ -290,6 +290,11 @@ export class StreamTile extends Tile {
   open() {
     this.watcher = new Watcher(this.session, this.member.id);
     this.video.srcObject = this.watcher.stream;
+    this.watcher.addEventListener('weak', () => {
+      if (performance.now() - (this.weakAt ?? -Infinity) < 5 * 60_000) return;
+      this.weakAt = performance.now();
+      toast(`Sua internet não acompanha a transmissão de ${this.member.name}. Você recebe uma versão leve até ela melhorar.`, null, 8000);
+    });
     this.watcher.addEventListener('denied', ({ detail }) => toast(`${this.member.name} não consegue enviar ${qualityName(detail)} agora. Você recebe a qualidade mais próxima.`, null, 8000));
     this.watcher.addEventListener('status', () => {
       this.render();

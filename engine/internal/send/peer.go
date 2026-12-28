@@ -52,8 +52,9 @@ type PeerStats struct {
 	Loss         float64 `json:"loss"`
 	RTTms        int     `json:"rttMs"`
 	Dropped      int     `json:"dropped"`
-	// Light: gets the light version, for a slow connection or for watching small.
+	// Light: gets the light version, for a slow connection or for watching small. Thin: the same size, with less weight.
 	Light bool  `json:"light"`
+	Thin  bool  `json:"thin,omitempty"`
 	Path  *Path `json:"path,omitempty"`
 }
 
@@ -89,6 +90,9 @@ type Peer struct {
 	// channel is where the viewer talks, and told the last answer about pick.
 	channel *webrtc.DataChannel
 	told    string
+	// kbps is what the connection takes now, and weak what the viewer was last told about it.
+	kbps int
+	weak bool
 	// needKey: the next frame sent has to be a full one.
 	needKey   bool
 	dropped   int
@@ -108,8 +112,9 @@ func newPeer(h *Hub, id, call string) (*Peer, error) {
 		audioIn: make(chan media.EncodedFrame, audioQueue),
 		done:    make(chan struct{}),
 	}
-	p.rate = newRate(h.stream.Info().Kbps)
-	api, err := p.newAPI()
+	start := startKbps(h.ceiling())
+	p.rate = newRate(h.stream.Info().Kbps, start)
+	api, err := p.newAPI(start)
 	if err != nil {
 		return nil, err
 	}
@@ -138,14 +143,15 @@ func newPeer(h *Hub, id, call string) (*Peer, error) {
 // minRate is the floor of the bandwidth estimate: below it not even the light version helps.
 const minRate = 200
 
-func newRate(kbps int) *RateController {
-	return NewRateController(RateConfig{MinKbps: minRate, MaxKbps: kbps}, kbps)
+func newRate(kbps, start int) *RateController {
+	return NewRateController(RateConfig{MinKbps: minRate, MaxKbps: kbps}, start)
 }
 
 // restart starts the estimate over after a change of quality.
 func (p *Peer) restart() {
 	p.mu.Lock()
-	p.rate = newRate(p.hub.stream.Info().Kbps)
+	// What the network already showed still counts.
+	p.rate = newRate(p.hub.stream.Info().Kbps, max(startKbps(p.hub.ceiling()), int(p.sentKbps)))
 	p.recovery = recovery{}
 	p.needKey = true
 	tier := p.sending
@@ -197,45 +203,70 @@ func (p *Peer) onView(v string) {
 	}
 }
 
-// step chooses the version of this person and how much it may weigh. on false: gets no video now.
-func (p *Peer) step(now time.Time, full [len(allTiers)]media.Layer, picks map[string]media.Tier) (tier media.Tier, kbps int, on bool) {
+// measure updates how much this connection can take, in kbps. on false: gets no video now.
+func (p *Peer) measure(now time.Time, ceiling int) (kbps int, on bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.connected || p.view == viewNone {
-		return p.tier, 0, false
+		return 0, false
 	}
-	hasLow := full[media.Low].Kbps > 0
-	loss := p.loss
-	if p.estimator != nil {
-		if dt := now.Sub(p.stepAt); !p.stepAt.IsZero() && dt > 0 {
-			rate := float64(p.bytes-p.stepBytes) * 8 / float64(dt.Milliseconds()+1)
-			p.sentKbps += (rate - p.sentKbps) * min(dt.Seconds(), 1)
-		}
-		p.stepAt, p.stepBytes = now, p.bytes
-		estimate := p.estimator.GetTargetBitrate()
-		kbps = p.rate.Step(now, estimate, loss).Kbps
-		kbps = p.recovery.step(now, estimate, loss, int(p.sentKbps), kbps, p.hub.stream.Info().Kbps)
+	if p.estimator == nil {
+		return 0, true
 	}
+	if dt := now.Sub(p.stepAt); !p.stepAt.IsZero() && dt > 0 {
+		rate := float64(p.bytes-p.stepBytes) * 8 / float64(dt.Milliseconds()+1)
+		p.sentKbps += (rate - p.sentKbps) * min(dt.Seconds(), 1)
+	}
+	p.stepAt, p.stepBytes = now, p.bytes
+	estimate := p.estimator.GetTargetBitrate()
+	target := min(p.rate.Step(now, estimate, p.loss).Kbps, ceiling)
+	p.kbps = p.recovery.step(now, estimate, p.loss, int(p.sentKbps), target, ceiling)
+	return p.kbps, true
+}
+
+// choose picks the version of this person. top is what the best connection takes.
+func (p *Peer) choose(now time.Time, full [len(allTiers)]media.Layer, picks map[string]media.Tier, top int, thin bool) (tier media.Tier) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	low := full[media.Low]
 	// What this person gets with a good connection.
 	best, picked := picks[p.pick]
 	if !picked || full[best].Kbps == 0 {
 		best = media.Main
 	}
 	switch {
-	case !hasLow || p.id == Preview:
+	case low.Kbps == 0 || p.id == Preview:
 		tier = media.Main
 	case p.view == viewMini:
 		tier = media.Low
-	case p.estimator != nil:
-		if tier = p.choice.step(now, kbps, full[best].MinKbps, full[media.Low].Kbps, loss); tier == media.Main || full[media.Low].Kbps >= full[best].Kbps {
+	case p.kbps > 0:
+		r := room{top: top, floor: full[best].MinKbps, low: low.Kbps, thin: thin && best == media.Main && full[media.Thin].Kbps > 0}
+		if best != media.Main {
+			r.top = min(top, full[best].Kbps)
+		}
+		if tier = p.choice.step(now, p.kbps, p.loss, r); tier == media.Main || low.Kbps >= full[best].Kbps {
 			tier = best // Also when it is already lighter than the light one.
 		}
+		p.tellWeak(p.choice.tier == media.Low && tier == media.Low)
 	}
 	if tier != p.tier {
 		p.tier = tier
 		p.hub.keyframes[tier].Request()
 	}
-	return tier, kbps, true
+	return tier
+}
+
+// tellWeak lets the viewer know that their connection only takes the light version, and when it takes more again.
+func (p *Peer) tellWeak(weak bool) {
+	if p.weak == weak || p.channel == nil {
+		return
+	}
+	p.weak = weak
+	word := "net:ok"
+	if weak {
+		word = "net:weak"
+	}
+	_ = p.channel.SendText(word)
 }
 
 // wants is the quality asked for, while this person is really watching.
@@ -246,6 +277,14 @@ func (p *Peer) wants() string {
 		return ""
 	}
 	return p.pick
+}
+
+// wantsMain says if this person gets the quality of the stream when the connection allows.
+func (p *Peer) wantsMain(picks map[string]media.Tier) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	t, picked := picks[p.pick]
+	return p.view != viewMini && (!picked || t == media.Main)
 }
 
 // answerPick tells the viewer when their choice cannot be served now, and when it can again.
@@ -272,7 +311,7 @@ func (p *Peer) current() media.Tier {
 	return p.sending
 }
 
-func (p *Peer) newAPI() (*webrtc.API, error) {
+func (p *Peer) newAPI(start int) (*webrtc.API, error) {
 	m := &webrtc.MediaEngine{}
 	if err := m.RegisterDefaultCodecs(); err != nil {
 		return nil, err
@@ -281,12 +320,11 @@ func (p *Peer) newAPI() (*webrtc.API, error) {
 	target := p.hub.stream.Info().Kbps * 1000
 	controller, err := cc.NewInterceptor(func() (cc.BandwidthEstimator, error) {
 		return gcc.NewSendSideBWE(
-			// It starts where there is already room for the full weight, so it does not drop and climb right at the start.
-			gcc.SendSideBWEInitialBitrate(target*100/85),
+			gcc.SendSideBWEInitialBitrate(start*1000*100/85),
 			gcc.SendSideBWEMinBitrate(200_000),
 			// With room for the bitrate to go up during the stream, up to the highest value in the settings.
 			gcc.SendSideBWEMaxBitrate(max(target*2, 110_000_000)),
-			gcc.SendSideBWEPacer(newPacer(target/1000)),
+			gcc.SendSideBWEPacer(newPacer(start)),
 		)
 	})
 	if err != nil {
@@ -567,7 +605,7 @@ func (p *Peer) stats() PeerStats {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
-	out := PeerStats{Peer: p.id, Connected: p.connected, Loss: p.loss, RTTms: rtt, Dropped: p.dropped, Light: p.sending == media.Low, Path: path}
+	out := PeerStats{Peer: p.id, Connected: p.connected, Loss: p.loss, RTTms: rtt, Dropped: p.dropped, Light: p.sending == media.Low, Thin: p.sending == media.Thin, Path: path}
 	if ms := now.Sub(p.lastStats).Milliseconds(); ms > 0 {
 		out.SentKbps = int(int64(p.bytes-p.lastBytes) * 8 / ms)
 	}

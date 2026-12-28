@@ -49,7 +49,7 @@ func drive(t *testing.T, seconds int, demand, capacity func(s float64) float64, 
 	const top = 4000
 	l = newLink(top)
 	var rec recovery
-	rate := newRate(top)
+	rate := newRate(top, top)
 	now := time.Now()
 	kbps, sent := top, 0.0
 	for i := range seconds * 10 {

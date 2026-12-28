@@ -46,22 +46,18 @@ func FindQuality(name string) (Layer, error) {
 
 // The limits of the bitrate chosen by hand, in kbps.
 const (
-	minBitrate = 1000
+	minBitrate = 500
 	// What H.264 allows for 1080p60 (level 4.2).
 	maxBitrate = 50000
 )
 
 // WithBitrate replaces the bitrate of the quality with the one the person chose. Zero: the one of the quality
-// stays. ceiling says the picture is already reduced for lack of resources: the choice only counts if it is lower.
-// In both cases it is a ceiling, and the bandwidth control can still go below it.
-func (l Layer) WithBitrate(kbps int, ceiling bool) Layer {
+// stays. It is a ceiling: the bandwidth control can still go below it.
+func (l Layer) WithBitrate(kbps int) Layer {
 	if kbps <= 0 {
 		return l
 	}
 	kbps = min(max(kbps, minBitrate), maxBitrate)
-	if ceiling {
-		kbps = min(kbps, l.Kbps)
-	}
 	l.Kbps, l.MinKbps = kbps, min(l.MinKbps, kbps/2)
 	return l
 }

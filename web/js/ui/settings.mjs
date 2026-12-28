@@ -1,45 +1,16 @@
 // The settings screen. Nobody needs to open it to use the app.
 import { BRAND } from '../brand.mjs';
-import { current, CUSTOM, custom, effect, label, MAX_BITRATE, MINIMUM, MODES, QUALITIES, save, setWatchPick, WATCH, watchPick } from '../settings.mjs';
+import { current, CUSTOM, custom, effect, label, LEVELS, MINIMUM, MODES, QUALITIES, save, setWatchPick, WATCH, watchPick } from '../settings.mjs';
 import { copyLogButton } from './copylog.mjs';
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
-import { row, toggle } from './controls.mjs';
+import { number, row, slider, toggle } from './controls.mjs';
 import { serverRow } from './server.mjs';
 import { play, setSounds, soundsOn } from './sounds.mjs';
 import { setStats, statsOn } from './stats.mjs';
 import { spoken, updateControl } from './updates.mjs';
 
 const bridge = globalThis.ghostseat;
-const number = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-
-/**
- * A limit on a slider. `off` is the name of the end where there is no limit: the right one, or the left one
- * with `offFirst`.
- */
-function slider(name, { min, max, step, unit, off, offFirst = false, note = '', onChange }) {
-  const input = h('input', { type: 'range', min: offFirst ? min - step : min, max: offFirst ? max : max + step, step, 'aria-label': name });
-  const value = h('output');
-  const isOff = (v) => (offFirst ? v < min : v > max);
-  const read = () => (isOff(Number(input.value)) ? 0 : Number(input.value));
-  const text = (v) => (v > 0 ? `${number(v)}${unit}` : off);
-  const paint = () => {
-    value.textContent = text(read());
-    input.setAttribute('aria-valuetext', value.textContent);
-    input.style.setProperty('--fill', `${((input.value - input.min) / (input.max - input.min)) * 100}%`);
-  };
-  // While dragging, only the number follows. The limit changes when the person lets go.
-  input.addEventListener('input', paint);
-  input.addEventListener('change', () => onChange(read()));
-  return {
-    ...row(name, note, [input, value]),
-    set(v) {
-      if (document.activeElement === input && input.matches(':active')) return;
-      input.value = v > 0 ? v : offFirst ? min - step : max + step;
-      paint();
-    },
-  };
-}
 
 const WATCH_NOTE = 'Resolução e FPS máximos ao assistir. Nunca acima do que está sendo transmitido.';
 
@@ -93,13 +64,20 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   const fields = {
     maxSend: choice('Resolução da transmissão', QUALITIES.toReversed().map((q) => [q, label(q)]), 'Resolução e FPS máximos ao transmitir.', change('maxSend')),
     maxWatch: choice('Resolução ao assistir', WATCH, WATCH_NOTE, change('maxWatch')),
-    bitrateMbps: slider('Taxa de bits', { min: MINIMUM.bitrateMbps, max: MAX_BITRATE, step: 0.5, unit: ' Mbps', off: 'Automática', offFirst: true, note: 'Máximo por espectador. Diminui em conexões lentas.', onChange: change('bitrateMbps') }),
     uploadMbps: slider('Limite de upload', { min: MINIMUM.uploadMbps, max: 200, step: 0.5, unit: ' Mbps', off: 'Sem limite', onChange: change('uploadMbps') }),
     cpuPct: slider('Aviso de uso da CPU', { min: MINIMUM.cpuPct, max: 99, step: 1, unit: '%', off: 'Não avisar', onChange: change('cpuPct') }),
     memMB: slider('Aviso de uso da RAM', { min: MINIMUM.memMB, max: ram, step: 50, unit: ' MB', off: 'Não avisar', onChange: change('memMB') }),
     cores: slider('Núcleos de CPU', { min: MINIMUM.cores, max: Math.max(1, cpus - 1), step: 1, unit: '', off: 'Todos', note: 'Usados na captura e na codificação. Aplicado na próxima transmissão.', onChange: change('cores') }),
     gpu: { ...row('Aceleração de hardware', 'Usa a GPU para codificar o vídeo. Aplicado na próxima transmissão.', gpu), set: (v) => (gpu.checked = v) },
   };
+
+  // The general bitrate, in any profile. The number of each quality is adjusted when streaming.
+  const names = Object.keys(LEVELS);
+  const level = slider('Taxa de bits', {
+    min: 0, max: names.length - 1, step: 1, text: (v) => LEVELS[names[v]], ends: false,
+    note: 'Vale para todas as qualidades. O ajuste fino fica na hora de transmitir.', onChange: (v) => use(mode, { ...limits, level: names[v] }),
+  });
+  level.el.classList.add('level');
 
   const advanced = h('details.advanced', { open: store.get('advanced') === true, ontoggle: () => store.set('advanced', advanced.open) },
     h('summary', {}, icon('chevron-down', 16), 'Avançado'),
@@ -113,6 +91,7 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
       h('input', { type: 'radio', name: 'profile', value: id, checked: id === mode, onchange: () => pick(id) }),
       h('strong', {}, m.name), h('span.sub', {}, m.text))));
     for (const [key, f] of Object.entries(fields)) f.set(limits[key]);
+    level.set(names.indexOf(limits.level));
     effect(limits).forEach(([on, text], i) => {
       if (on) tips[i].textContent = text;
       tips[i].parentElement.classList.toggle('shown', on);
@@ -142,7 +121,7 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   version.el.classList.add('reserved');
   const box = dialog(
     title,
-    h('section', {}, h('h3', {}, 'Perfil'), modes, advanced),
+    h('section', {}, h('h3', {}, 'Perfil'), modes, h('div.rows', {}, level.el), advanced),
     sounds,
     !inRoom && h('section', {}, h('h3', {}, 'Conexão'), serverRow()),
     h('section', {}, h('h3', {}, 'Atualizações'), version.el),

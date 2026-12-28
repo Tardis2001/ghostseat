@@ -33,6 +33,8 @@ type Config struct {
 	GiveUp time.Duration
 	// UploadKbps is the upload limit chosen by the person, everyone added up. Zero: no limit.
 	UploadKbps int
+	// Levels are the steps of the automatic bitrate, from the lowest to the highest. Empty: the one of the stream, fixed.
+	Levels []int
 }
 
 // Event is a notice about a person who is watching.
@@ -92,6 +94,8 @@ type Hub struct {
 	peers   map[string]*Peer
 	closed  bool
 	upload  int
+	ladder  *ladder
+	levels  []int
 	kbps    [len(allTiers)]int
 	active  [len(allTiers)]bool
 	frames  int
@@ -114,6 +118,7 @@ func NewHub(cfg Config, stream media.Stream) *Hub {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Hub{cfg: cfg, stream: stream, peers: map[string]*Peer{}, upload: cfg.UploadKbps, cancel: cancel}
+	h.ladder = h.climb(cfg.Levels)
 	h.active[media.Main] = true
 	for _, t := range allTiers {
 		h.kbps[t] = stream.Layer(t).Kbps
@@ -227,25 +232,48 @@ func (h *Hub) balance(now time.Time) {
 	for _, p := range peers {
 		p.answerPick(denied)
 	}
-	for _, p := range peers {
-		tier, kbps, on := p.step(now, full, picks)
-		if !on {
+	h.mu.Lock()
+	limit, ceiling := h.upload, h.ladder.ceiling()
+	h.mu.Unlock()
+	full[media.Main].Kbps = min(full[media.Main].Kbps, ceiling)
+	full[media.Thin].Kbps = min(full[media.Thin].Kbps, ceiling)
+	takes := make([]int, len(peers))
+	watching, top := 0, 0
+	for i, p := range peers {
+		kbps, on := p.measure(now, full[media.Main].Kbps)
+		if takes[i] = kbps; !on {
+			takes[i] = -1
+		} else if kbps > 0 && p.id != Preview && p.wantsMain(picks) {
+			watching++
+			top = max(top, kbps)
+		}
+	}
+	if watching > 0 {
+		h.mu.Lock()
+		h.ladder.step(now, top, limit/watching)
+		h.mu.Unlock()
+	}
+	thin := watching > 1 && h.stream.Info().Hardware
+	for i, p := range peers {
+		if takes[i] < 0 {
 			continue
 		}
+		tier := p.choose(now, full, picks, top, thin)
 		used[tier] = true
 		used[p.current()] = true // Until the change is done.
 		if p.id == Preview {
 			continue
 		}
 		people[tier]++
-		if kbps > 0 {
-			// One video per version: the person with the least room among those who get that version decides.
+		if kbps := takes[i]; kbps > 0 {
+			// Among those who share a version, the one with the least room decides. That is why whoever is far behind the others
+			// gets a version apart (tier.go).
 			want[tier] = min(want[tier], max(kbps, full[tier].MinKbps))
 		}
 	}
-	h.mu.Lock()
-	limit := h.upload
-	h.mu.Unlock()
+	for _, t := range []media.Tier{media.Main, media.Thin} {
+		want[t] = min(want[t], full[t].Kbps)
+	}
 	light, rest := people[media.Low]*want[media.Low], 0
 	for t := range want {
 		if media.Tier(t) != media.Low {
@@ -337,9 +365,35 @@ func (h *Hub) choosePicks(peers []*Peer, full [len(allTiers)]media.Layer) (out m
 	return out, denied
 }
 
-// Reset starts the sums over after a change of quality.
-func (h *Hub) Reset() {
+// climb makes the ladder of a stream, which never goes above its bitrate.
+func (h *Hub) climb(levels []int) *ladder {
+	top := h.stream.Info().Kbps
+	var steps []int
+	for _, l := range levels {
+		if l = min(l, top); len(steps) == 0 || l > steps[len(steps)-1] {
+			steps = append(steps, l)
+		}
+	}
+	if len(steps) == 0 {
+		steps = []int{top}
+	}
+	h.levels = levels
+	return newLadder(steps)
+}
+
+func (h *Hub) ceiling() int {
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.ladder.ceiling()
+}
+
+// Reset starts the sums over after a change of quality. levels are the ones of the new quality, or nil if they stay.
+func (h *Hub) Reset(levels []int) {
+	h.mu.Lock()
+	if levels == nil {
+		levels = h.levels
+	}
+	h.ladder = h.climb(levels)
 	for _, t := range allTiers {
 		h.kbps[t] = h.stream.Layer(t).Kbps
 	}

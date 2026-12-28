@@ -77,7 +77,10 @@ export class Watcher extends EventTarget {
       this.#tellPick();
       this.#tellView();
     };
-    this.channel.onmessage = ({ data }) => String(data).startsWith('no:') && this.dispatchEvent(new CustomEvent('denied', { detail: String(data).slice(3) }));
+    this.channel.onmessage = ({ data }) => {
+      if (String(data).startsWith('no:')) this.dispatchEvent(new CustomEvent('denied', { detail: String(data).slice(3) }));
+      else if (data === 'net:weak') this.dispatchEvent(new CustomEvent('weak'));
+    };
 
     const late = [];
     let sent = false;

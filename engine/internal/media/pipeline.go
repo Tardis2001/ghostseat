@@ -6,6 +6,7 @@ package media
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -85,6 +86,8 @@ type Tier int
 const (
 	Main Tier = iota
 	Low
+	// Thin has the size and pace of Main with less weight, for whoever's connection does not keep up with the others.
+	Thin
 	// Picks are the ones a viewer asks for by name, in the order of PickNames. They are only made while someone wants them.
 	Picks
 )
@@ -101,6 +104,8 @@ func (t Tier) String() string {
 		return "main"
 	case t == Low:
 		return "light"
+	case t == Thin:
+		return "thin"
 	}
 	return PickNames[t-Picks]
 }
@@ -116,13 +121,21 @@ func PickTier(name string) (Tier, bool) {
 
 // versions are all the layers of a stream. The ones that would be larger than it, or the same as another, stay empty.
 func versions(main Layer) (out [Tiers]Layer) {
-	out[Main], out[Low] = main, lowOf(main)
+	out[Main], out[Low], out[Thin] = main, lowOf(main), main
+	// The qualities viewers pick follow the level of the bitrate of the stream.
+	level, near := 1.0, math.MaxInt
+	for _, q := range Qualities {
+		// A window has any size: the closest quality counts.
+		if far := max(q.Height-main.Height, main.Height-q.Height)*2 + max(q.FPS-main.FPS, main.FPS-q.FPS); far < near {
+			level, near = max(1, float64(main.Kbps)/float64(q.Kbps)), far
+		}
+	}
 	for i, name := range PickNames {
 		q := Qualities[name]
 		if q.FPS > main.FPS+1 { // A monitor of 59.94 Hz is one of 60.
 			continue
 		}
-		q.FPS, q.Kbps = min(q.FPS, main.FPS), min(q.Kbps, main.Kbps)
+		q.FPS, q.Kbps = min(q.FPS, main.FPS), min(int(float64(q.Kbps)*level), main.Kbps)
 		smaller := q.Height < main.Height || (q.Height == main.Height && q.FPS < main.FPS)
 		if q.MinKbps = min(q.MinKbps, q.Kbps); smaller && (q.Height != Qualities["480p30"].Height || q.FPS != out[Low].FPS || out[Low].Height < q.Height-mbAlign) {
 			out[int(Picks)+i] = q.Fit(main.Width, main.Height)

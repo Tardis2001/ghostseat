@@ -2,7 +2,7 @@
 // In the browser there is no engine, and `available` is false.
 
 import { log } from './log.mjs';
-import { capQuality, load } from './settings.mjs';
+import { load, sending } from './settings.mjs';
 import { store } from './ui/dom.mjs';
 import { Watcher } from './watcher.mjs';
 
@@ -16,6 +16,8 @@ const RESCUE_MS = 60_000;
 /** Eventos: `status` (idle, starting, live, error) e `stats`. */
 export class ScreenPublisher extends EventTarget {
   /** What the person chose, and when the stream last came back by itself. */
+  /** The last quality and bitrate the engine was asked for. */
+  #sent = '';
   #chosen = null;
   #rescued = -Infinity;
   #held = false;
@@ -114,6 +116,8 @@ export class ScreenPublisher extends EventTarget {
     this.#chosen = { source, quality, audio, window, monitor, title };
     this.source = source;
     const limits = load();
+    const sent = source === 'test' ? null : sending(quality, limits);
+    this.#sent = JSON.stringify(sent);
     this.quality = quality ?? '';
     this.#set('starting');
     this.#off = bridge.engine.listen((m) => this.#onEngine(m));
@@ -122,9 +126,7 @@ export class ScreenPublisher extends EventTarget {
       if (this.status === 'starting') {
         bridge.engine.send({
           op: 'start', source, audio, window, monitor, title, ice: this.#session.ice,
-          quality: source === 'test' ? undefined : capQuality(quality, limits.maxSend),
-          software: !limits.gpu, cores: limits.cores, upload: Math.round(limits.uploadMbps * 1000),
-          bitrate: Math.round(limits.bitrateMbps * 1000), reduced: capQuality(quality, limits.maxSend) !== quality,
+          software: !limits.gpu, cores: limits.cores, ...(source !== 'test' && sent),
         });
       }
     } catch {
@@ -161,19 +163,18 @@ export class ScreenPublisher extends EventTarget {
     log('share', `changed to ${this.source}, ${m.info.w}x${m.info.h}@${m.info.fps}`);
     this.#tell();
     this.dispatchEvent(new CustomEvent('stats'));
-    if (next.quality && next.quality !== this.quality) {
+    if (next.quality) {
       this.quality = next.quality;
-      const limits = load();
-      const capped = capQuality(next.quality, limits.maxSend);
-      this.tune({ quality: capped, upload: Math.round(limits.uploadMbps * 1000), bitrate: Math.round(limits.bitrateMbps * 1000), reduced: capped !== next.quality });
+      this.tune(sending(next.quality, load()));
     }
   }
 
   /** Changes the quality, the bitrate or the upload limit without reconnecting anyone. */
-  tune({ quality, upload, bitrate, reduced }) {
-    if (this.status !== 'live' || this.source === 'test') return;
+  tune(next) {
+    if (this.status !== 'live' || this.source === 'test' || JSON.stringify(next) === this.#sent) return;
+    this.#sent = JSON.stringify(next);
     this.#settle();
-    bridge.engine.send({ op: 'tune', quality, upload, bitrate, reduced });
+    bridge.engine.send({ op: 'tune', ...next });
   }
 
   /** Right after starting or swapping, the frames per second do not say anything yet. */

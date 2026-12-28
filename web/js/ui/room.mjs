@@ -11,7 +11,7 @@ import { installButton, installer } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { Floating } from './floating.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
-import { label as qualityName, watchPick } from '../settings.mjs';
+import { BITRATE, label as qualityName, watchPick } from '../settings.mjs';
 import { lighter } from '../strain.mjs';
 import { openSettings } from './settings.mjs';
 import { askShare } from './share.mjs';
@@ -383,7 +383,7 @@ export function roomView(api, session, leave) {
   async function askSource(now) {
     if (document.querySelector('dialog[open]')) return null;
     const bridge = globalThis.ghostseat;
-    return askShare({ ownPicker: bridge.ownPicker, sources: bridge.sources, limits: resources.limits, best: publisher.best(), now });
+    return askShare({ ownPicker: bridge.ownPicker, sources: bridge.sources, limits: resources.limits, best: publisher.best(), people: session.members.length - 1, now });
   }
 
   async function onChangeSource() {
@@ -469,15 +469,15 @@ export function roomView(api, session, leave) {
     if (s === 'live') {
       if (publisher.changing && publisher.picking) warn('Escolha a nova fonte na janela do sistema.');
       if (!info.hardware) warn('GPU indisponível. O vídeo está sendo codificado pela CPU e pode reduzir o FPS dos jogos.');
-      const tight = kbps > 0 && kbps < info.kbps * 0.7;
+      // Well below the lowest level. A stream that just started is still climbing.
+      const tight = kbps > 0 && !publisher.settling && kbps < BITRATE[resources.quality]?.[0] * 700;
       // If the connection gets tight, the camera gives way before the screen.
       camera.reduce(tight);
-      if (tight) warn('Upload insuficiente. Qualidade reduzida.');
+      if (tight) warn('A conexão está apertada. A taxa de bits baixou, e a resolução continua a mesma.');
       if (info.audio && publisher.source !== 'test' && sound && !sound.ok) warn('Som desativado: não foi possível separar o som do Discord.');
     } else warned.clear();
     if (s === 'error') toast(errorText(publisher.error), publisher.error === 'window_closed' ? null : copyLogButton());
     api.setLive?.(s === 'live');
-    if (s === 'live' && onPublisher.last !== 'live') resources.starting();
     if (s === 'live' && onPublisher.last !== 'live') play('shared');
     if (s !== 'live' && onPublisher.last === 'live') play('stopped');
     if (s !== onPublisher.last) sync();

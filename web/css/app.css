@@ -260,6 +260,10 @@ select:disabled { color: var(--text-3); opacity: 1; }
 .options.three .option { padding: var(--space-3); }
 .options.three .option .sub { min-height: calc(2 * 1.45em); }
 .quality-pick { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-4); }
+.rate { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+.rate .row { min-height: 0; padding: 0; }
+.rate .btn { padding-inline: var(--space-2); font-size: var(--size-1); }
+.level { min-height: 64px; }
 .options.short { grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; gap: var(--space-2); }
 .options.short .option { justify-items: center; padding: var(--space-3) var(--space-1); }
 .options.short .option strong { font-size: var(--size-2); }
@@ -386,7 +390,7 @@ h3 { font-size: var(--size-2); color: var(--text-2); font-weight: 700; }
   .group { gap: 0; }
   .options, .options.three { grid-template-columns: 1fr; }
   .options.short { grid-template-columns: none; }
-  .quality-pick { grid-template-columns: 1fr; }
+  .quality-pick, .rate { grid-template-columns: 1fr; }
 }
 
 @keyframes float { 50% { transform: translateY(-6px); } }

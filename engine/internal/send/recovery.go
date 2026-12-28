@@ -32,6 +32,8 @@ type recovery struct {
 	badAt    time.Time
 	raisedAt time.Time
 	wait     time.Duration
+	// hurt: the network already complained once. Before that, a new connection climbs faster to where it was meant to be.
+	hurt bool
 }
 
 // step gets the GCC estimate, the loss, what was really sent in the last second and the target the normal control
@@ -44,6 +46,7 @@ func (r *recovery) step(now time.Time, estimateBps int, loss float64, sentKbps, 
 	jumped := r.estimate > 0 && (estimateBps < r.estimate*97/100 || estimateBps > r.estimate*104/100)
 	r.estimate = estimateBps
 	if (jumped && sentKbps >= r.out*2/5) || loss >= badLoss {
+		r.hurt = true
 		if r.floor > 0 && now.Sub(r.raisedAt) < trial {
 			r.wait = min(r.wait*2, lastWait)
 			r.good = r.good * 7 / 10
@@ -64,8 +67,12 @@ func (r *recovery) step(now time.Time, estimateBps int, loss float64, sentKbps, 
 	if calm > between {
 		r.good = max(r.good, min(sentKbps, r.out))
 	}
-	if r.out < maxKbps && calm >= r.wait && now.Sub(r.raisedAt) >= between {
-		r.floor = min(max(r.out*5/4, r.good*85/100), maxKbps)
+	up, gap := r.out*5/4, between
+	if !r.hurt {
+		up, gap = r.out*3/2, between/2
+	}
+	if r.out < maxKbps && calm >= r.wait && now.Sub(r.raisedAt) >= gap {
+		r.floor = min(max(up, r.good*85/100), maxKbps)
 		r.raisedAt = now
 		r.out = r.floor
 	}

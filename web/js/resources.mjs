@@ -1,7 +1,7 @@
 // Gathers the measurements of the whole app and says when the computer runs short (strain.mjs). It never reduces
 // anything by itself. Only in the app: a browser page has no way to measure.
 import { log } from './log.mjs';
-import { capQuality, load } from './settings.mjs';
+import { capQuality, load, sending } from './settings.mjs';
 import { Strain } from './strain.mjs';
 
 const bridge = globalThis.ghostseat;
@@ -11,7 +11,6 @@ export class Resources extends EventTarget {
   #strain = new Strain();
   #publisher;
   #off;
-  #applied = '';
 
   constructor({ publisher }) {
     super();
@@ -38,11 +37,6 @@ export class Resources extends EventTarget {
     this.#apply();
   }
 
-  /** A new stream: it already has the choices of now. */
-  starting() {
-    this.#applied = '';
-  }
-
   #measure({ app, system }) {
     const { status, fps, info, settling } = this.#publisher;
     const engine = this.#publisher.usage ?? { cpu: 0, memMB: 0 };
@@ -56,12 +50,7 @@ export class Resources extends EventTarget {
   }
 
   #apply() {
-    if (this.#publisher.status !== 'live') return;
-    const { quality, limits } = this;
-    const next = { quality, upload: Math.round(limits.uploadMbps * 1000), bitrate: Math.round(limits.bitrateMbps * 1000), reduced: quality !== this.#publisher.quality };
-    if (JSON.stringify(next) === this.#applied) return;
-    this.#applied = JSON.stringify(next);
-    this.#publisher.tune(next);
+    this.#publisher.tune(sending(this.#publisher.quality, this.limits));
   }
 
   close() {

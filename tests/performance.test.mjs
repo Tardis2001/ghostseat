@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { capQuality, current, CUSTOM, custom, load, MINIMUM, MODES, modeOf, save, uploadText } from '../web/js/settings.mjs';
+import { BITRATE, bitrates, capQuality, current, CUSTOM, custom, handmade, load, MINIMUM, MODES, modeOf, QUALITIES, save, sending, setHandmade, uploadText } from '../web/js/settings.mjs';
 import { lighter, short, Strain } from '../web/js/strain.mjs';
 
 const limits = MODES.auto.limits;
@@ -34,9 +34,15 @@ test('the button of the warning goes one step down', () => {
   assert.deepEqual(['1080p60', '720p60', '1080p30', '720p30', '360p30'].map(lighter), ['1080p30', '720p30', '720p30', '480p30', null]);
 });
 
-test('the dialog says the bitrate that will really be used', () => {
-  assert.match(uploadText('720p60', limits), /cerca de 4 Mbps/);
-  assert.match(uploadText('720p60', { ...limits, bitrateMbps: 7.5 }), /até 7,5 Mbps.*configurações/);
+test('the bitrate comes from the level, with a number for each quality', () => {
+  assert.deepEqual(Object.keys(BITRATE).sort(), [...QUALITIES].sort());
+  for (const [q, [low, medium, high]] of Object.entries(BITRATE)) assert.ok(low >= 0.5 && low < medium && medium < high && high <= 50, q);
+  assert.deepEqual(['low', 'medium', 'high', 'auto'].map((l) => bitrates('720p60', l, undefined)), [[4], [8], [15], [4, 8, 15]]);
+  assert.deepEqual(bitrates('720p60', 'auto', 12), [12], 'set by hand, it is fixed');
+  assert.deepEqual(sending('1080p60', MODES.light.limits), { quality: '720p30', levels: [2500], bitrate: 2500, upload: 0 }, 'the level is the one of the quality really used');
+  assert.deepEqual(sending('720p60', MODES.auto.limits).levels, [4000, 8000, 15000]);
+  assert.match(uploadText([4, 8, 15]), /^Usa até 15 Mbps de upload por espectador\.$/);
+  assert.match(uploadText([7.5], 3), /até 7,5 Mbps.*22,5 Mbps com as 3 pessoas/);
 });
 
 test('the ready-made profiles are only values of the same limits', () => {
@@ -57,8 +63,8 @@ test('touching a profile becomes Custom, which is kept, and the choices of 0.4.0
   globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, String(v)) };
   const old = (limits) => box.set('ghostseat.performance', JSON.stringify(limits));
   try {
-    const { bitrateMbps, ...light } = MODES.light.limits;
-    assert.equal(bitrateMbps, 0);
+    const { level, ...light } = MODES.light.limits;
+    assert.equal(level, 'low');
     old(light);
     assert.equal(current().mode, 'light', '0.4.0 only kept the limits');
     old({ memMB: 800, cpuPct: 20, cores: 0, gpu: true, maxSend: '720p60', maxWatch: 'normal', uploadMbps: 0 });
@@ -66,12 +72,24 @@ test('touching a profile becomes Custom, which is kept, and the choices of 0.4.0
     old({ ...light, cpuPct: 25 });
     assert.deepEqual([current().mode, load().cpuPct, load().memMB], [CUSTOM, 25, 600]);
 
-    save(CUSTOM, { ...MODES.light.limits, memMB: 700, bitrateMbps: 6 });
+    save(CUSTOM, { ...MODES.light.limits, memMB: 700, level: 'high' });
     save('quality', MODES.quality.limits);
     assert.deepEqual(current(), { mode: 'quality', limits: MODES.quality.limits });
-    assert.deepEqual([custom().memMB, custom().bitrateMbps], [700, 6], 'the values of Custom are kept');
-    save(CUSTOM, { ...limits, bitrateMbps: 900, memMB: 10 });
-    assert.deepEqual([load().bitrateMbps, load().memMB], [50, 450], 'never outside what is safe');
+    assert.deepEqual([custom().memMB, custom().level], [700, 'high'], 'the values of Custom are kept');
+    save(CUSTOM, { ...limits, level: 'enormous', memMB: 10 });
+    assert.deepEqual([load().level, load().memMB], ['auto', 450], 'never outside what is safe');
+    // The level changes in any profile without leaving it.
+    save('light', { ...MODES.light.limits, level: 'high' });
+    assert.deepEqual(current(), { mode: 'light', limits: { ...MODES.light.limits, level: 'high' } });
+    // Up to 0.7 there was a single number.
+    box.set('ghostseat.custom', JSON.stringify({ ...light, bitrateMbps: 14 }));
+    box.set('ghostseat.performance', JSON.stringify({ mode: CUSTOM }));
+    assert.equal(load().level, 'high');
+    // The number of a quality is only for it.
+    setHandmade('720p60', 12);
+    assert.deepEqual([handmade('720p60'), handmade('1080p60')], [12, undefined]);
+    setHandmade('720p60', 0);
+    assert.equal(handmade('720p60'), undefined);
   } finally {
     delete globalThis.localStorage;
   }
