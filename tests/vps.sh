@@ -1,6 +1,6 @@
 #!/bin/bash
 # The VPS package on a machine with Docker: up with one command, https by Caddy, only Caddy reaches the server, and
-# the data survives. Uses ports 80 and 443. Usage: tests/vps.sh <Ghostseat-Server.tar.gz>
+# the data survives. On port 8443, since the machine may be using 443. Usage: tests/vps.sh <Ghostseat-Server.tar.gz>
 set -euo pipefail
 tmp=$(mktemp -d)
 tar -xzf "$1" -C "$tmp"
@@ -9,12 +9,13 @@ end() { r=$?; [ $r = 0 ] || docker compose logs --tail 40; docker compose down -
 trap end EXIT
 fail() { echo "Failed: $1"; exit 1; }
 export GHOSTSEAT_AUTO_UPDATE=0
+printf 'services:\n  caddy:\n    ports: !override ["8443:443"]\n' > compose.override.yaml
 
 docker compose up -d 2> /dev/null && fail 'it started without a domain'
 echo 'GHOSTSEAT_DOMAIN=localhost' > .env # For this name, Caddy signs its own certificate.
 docker compose up -d
-post() { curl -sk --max-time 5 -H 'content-type: application/json' "https://localhost$1" -d "$2" "${@:3}"; }
-health() { curl -sk --max-time 5 https://localhost/api/health; }
+post() { curl -sk --max-time 5 -H 'content-type: application/json' "https://localhost:8443$1" -d "$2" "${@:3}"; }
+health() { curl -sk --max-time 5 https://localhost:8443/api/health; }
 for _ in $(seq 60); do health | grep -q '"ok":true' && break; sleep 1; done
 health | grep -q '"ok":true' || fail 'no answer over https'
 echo '✓ up with one command, over https'
