@@ -4,7 +4,7 @@ import './tmp.mjs';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { button, createRoom, openApp, openBrowser, openHost, run, shots, step } from './support.mjs';
 
@@ -41,6 +41,11 @@ await run(async () => {
   await button(box, 'Adicionar').click();
   await host.getByRole('heading', { name: 'Vizinhos' }).waitFor();
   step('changes the port, and the panel works on the new one');
+
+  // "Only this computer" is only this one: from the network, the port does not answer.
+  const lan = Object.values(networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address;
+  const answers = () => fetch(`http://${lan}:7851/api/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false);
+  if (lan) assert.equal(await answers(), false, 'another computer reached the server');
 
   const ana = await openApp('ana', { server: 'http://localhost:7851' });
   await createRoom(ana, 'Ana');
@@ -93,7 +98,14 @@ await run(async () => {
   await box.getByLabel('Endereço').fill('http://example.com');
   await button(box, 'Salvar').click();
   await box.getByText('Endereço inválido').waitFor();
-  await button(box, 'Cancelar').click();
+  await box.getByLabel('Endereço').fill('https://ghostseat.invalid');
+  await button(box, 'Salvar').click();
+  await host.getByText('https://ghostseat.invalid').waitFor();
+  if (lan) assert.equal(await answers(), true, 'a proxy on another computer does not reach the server');
+  await host.getByText('Desativado').click();
+  await host.getByText('http://localhost:7851').waitFor();
+  if (lan) assert.equal(await answers(), false);
+  step('other computers only reach the port with an address of the owner');
 
   assert.equal(await host.hide(), false, 'closing the window only hides it');
   assert.equal((await fetch('http://localhost:7851/api/health')).status, 200);

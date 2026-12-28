@@ -1,5 +1,6 @@
 // The signaling server running inside this program, on a port of this computer.
 const NEXT_PORTS = 10;
+const here = (address) => /^(?:::1|(?:::ffff:)?127\..*)$/.test(address ?? '');
 
 export class Local {
   #create;
@@ -9,11 +10,18 @@ export class Local {
   port = 0;
   /** The port the person chose was in use by something else. */
   moved = false;
+  #outside = false;
 
   /** `create` is createApp (server/src/app.mjs), and `config(port)` what it needs. */
   constructor({ create, config }) {
     this.#create = create;
     this.#config = config;
+  }
+
+  /** Do other computers reach the port? Only for a proxy on another machine: the tunnel comes from this one. */
+  set outside(on) {
+    this.#outside = on;
+    if (!on) for (const s of this.#sockets) if (!here(s.remoteAddress)) s.destroy();
   }
 
   get boot() {
@@ -42,6 +50,7 @@ export class Local {
         continue;
       }
       app.server.on('connection', (s) => {
+        if (!this.#outside && !here(s.remoteAddress)) return s.destroy();
         this.#sockets.add(s);
         s.once('close', () => this.#sockets.delete(s));
       });

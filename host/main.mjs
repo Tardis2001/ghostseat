@@ -129,6 +129,7 @@ const inTurn = (run) => (queue = queue.then(run, run));
 
 async function access() {
   tested = '';
+  local.outside = settings.access === 'domain';
   if (settings.access === 'temporary') tunnel.start(local.port);
   else tunnel.stop();
   tell();

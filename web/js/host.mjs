@@ -69,7 +69,7 @@ export function hostSection(ask) {
     change.hidden = s.access !== 'domain';
     note.textContent = s.access === 'here' ? 'Outras pessoas ainda não conseguem entrar.'
       : TESTED[s.tested] ?? (s.access === 'domain' ? 'Clique em Testar para conferir o endereço.'
-        : { downloading: `Baixando o programa da Cloudflare… ${percent ?? 0}%`, starting: 'Criando o endereço…', on: 'Envie este endereço para quem vai usar o servidor.', failed: 'Não foi possível criar o endereço. Tentando novamente…', off: '' }[status]);
+        : { downloading: `Baixando o programa da Cloudflare… ${percent ?? 0}%`, starting: 'Criando o endereço…', on: 'Envie este endereço para quem vai usar o servidor. Para limitar quem entra, ative Exigir palavra-chave.', failed: 'Não foi possível criar o endereço. Tentando novamente…', off: '' }[status]);
     note.classList.toggle('bad', !!s.tested && s.tested !== 'ok');
     portRow.note(s.moved ? `A porta ${s.wanted} está em uso por outro programa. Usando a ${s.port}.` : `${s.port}. Só é preciso abri-la no roteador para usar um domínio próprio.`);
     auto.checked = s.autostart;
