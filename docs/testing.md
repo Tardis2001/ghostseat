@@ -46,6 +46,20 @@ now simulate a home connection on what it sends (`GHOSTSEAT_TEST_NET`), and a re
 - **A second cause:** after a change of quality, by hand or by the automatic reduction, the viewers were told to wait for a full frame that had already passed. The picture stood still for the 3 seconds a browser waits before asking for another. On two slow cores without a card it happened every time, and no longer does.
 - Not confirmed yet on the connection where it was seen.
 
+## Bitrate, versions and the queue of the card, 2026-12-28
+
+- **30 frames that came out at 60.** The part that leaves frames out came after the valve of each version. Opened ten minutes into a stream, it let every frame through for ten minutes to catch up, so the light version and every quality of 30 frames had half the weight per frame. It now comes before the valve (`TestEachVersionHasItsPace`).
+- **The table of bitrates** went up in every quality. Similarity of the picture (SSIM) with the encoder of the owner's card, on a synthetic picture that moves all the time:
+
+| | Old low | Low | Medium | High |
+| --- | --- | --- | --- | --- |
+| 480p60 | 0.60 | 0.70 | 0.74 | 0.77 |
+| 1080p60 | 0.63 | 0.70 | 0.74 | 0.76 |
+
+- **The chosen bitrate goes out:** 100% of it, with a picture that fills it (`weight.mjs`).
+- **A slow connection** only gets a notice (`levels.mjs`), asks for few full frames, and does not touch what the others get (`TestNobodyChangesByThemselves`).
+- **A game at 100% of the card, with frame generation:** the owner streamed without a change in the picture, on Linux with an AMD card.
+
 ## A card that opens and then refuses, 2026-12-27
 
 On a friend's Windows with an AMD card, 0.5.0 started with `amf` and stopped a second later with `not-negotiated`, every

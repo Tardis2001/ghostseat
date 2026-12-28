@@ -1,9 +1,28 @@
-**Security only: nothing changes in how you use it.**
+**Every viewer gets the full quality, and nothing changes by itself.**
 
-- The libraries of the streaming engine and the tools that make the installers were updated to versions without known flaws.
-- Every change to the code is now checked against the public lists of known flaws.
+### Watching
 
-What came in 0.7.0: [release notes](https://github.com/wycktor-dev/ghostseat/releases/tag/v0.7.0-beta).
+- A gear on each video picks its size and frame rate, only for you and only for that stream. The settings have the standard for all of them.
+- On a slow connection the app tells you to pick a lower quality, instead of changing it by itself.
+- A phone held upright gets the full quality.
+- Fixed: qualities of 30 FPS could arrive at 60, with a worse picture.
+
+### Streaming
+
+- The bitrate has levels: automatic, low, medium and high, with a higher number for every quality. In the share dialog you can also set your own.
+- The bitrate you choose is the one that goes out, and a viewer with a bad connection no longer lowers it for the others.
+- On Linux with an AMD or Intel card, the picture is prepared in the video part of the card. A game at 100% of the card no longer stutters the stream.
+- The app only warns when the computer runs short of graphics card, CPU or memory, with a button to lower the quality.
+
+### Settings
+
+- Three groups: when streaming, when watching, and general.
+- Two sliders take the place of the profiles: the bitrate, and how much of the computer the app may use. Moving any detail makes it your own.
+- The debug log says if a freeze came from the computer or from the network.
+
+### Hosting your own server
+
+- The panel can create a key that only downloads the copy of the groups, for automatic copies.
 
 ### Install
 
