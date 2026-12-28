@@ -4,6 +4,8 @@
 
 [English](README.md) · [Português](README.pt-BR.md)
 
+[![Support with Pix](https://img.shields.io/badge/Support-Pix%20via%20LivePix-6a57ee)](https://livepix.gg/wycktor)
+
 Peer-to-peer screen sharing for a small group of friends. Open a room, send a 6-character code, and everyone
 can stream and watch at the same time. The video goes straight from one PC to the others: no media server, no
 account, nothing recorded.
@@ -246,6 +248,11 @@ than 1% of a core and 90 MB. The limits that matter are the host's own.
 - Outside KDE, Wayland does not let an app place itself on top. The floating window needs to be pinned by hand.
 - With no relay, some networks cannot connect. A VPN on either side is the most common reason.
 - Streaming needs the app. The browser only watches and shares a camera.
+
+## Support the project
+
+Ghostseat is free, with no ads and nothing held back. If it is useful to you, you can
+[send a tip with Pix](https://livepix.gg/wycktor), the Brazilian instant payment.
 
 ## License
 

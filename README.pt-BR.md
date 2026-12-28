@@ -4,6 +4,8 @@
 
 [English](README.md) · [Português](README.pt-BR.md)
 
+[![Apoie com Pix](https://img.shields.io/badge/Apoie-Pix%20pelo%20LivePix-6a57ee)](https://livepix.gg/wycktor)
+
 Compartilhamento de tela ponto a ponto para um pequeno grupo de amigos. Abra uma sala, envie um código de 6 caracteres e todos
 podem transmitir e assistir ao mesmo tempo. O vídeo vai direto de um PC para os outros: sem servidor de mídia, sem conta,
 sem gravação.
@@ -246,6 +248,11 @@ usaram menos de 1% de um núcleo e 90 MB. Os limites que importam são os da pr�
 - Fora do KDE, o Wayland não deixa um app se colocar por cima. A janela flutuante precisa ser fixada manualmente.
 - Sem relé, algumas redes não conseguem conectar. Uma VPN de qualquer lado é o motivo mais comum.
 - Transmitir exige o app. O navegador só assiste e compartilha câmera.
+
+## Apoie o projeto
+
+O Ghostseat é gratuito, sem anúncios e sem nada bloqueado. Se ele for útil para você, dá para
+[mandar uma gorjeta por Pix](https://livepix.gg/wycktor).
 
 ## Licença
 
