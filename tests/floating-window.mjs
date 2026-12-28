@@ -19,7 +19,7 @@ if (linux && !process.env.GHOSTSEAT_TEST_KDE) {
   }
   const run = mkdtempSync(join(tmpdir(), 'ghostseat-kde-'));
   for (const d of ['config', 'cache']) mkdirSync(join(run, d));
-  const env = { ...process.env, GHOSTSEAT_TEST_KDE: '1', XDG_RUNTIME_DIR: run, XDG_CONFIG_HOME: join(run, 'config'), XDG_CACHE_HOME: join(run, 'cache'), WAYLAND_DISPLAY: 'ghostseat-0', XDG_CURRENT_DESKTOP: 'KDE', XDG_SESSION_TYPE: 'wayland', OZONE: 'wayland' };
+  const env = { ...process.env, GHOSTSEAT_TEST_KDE: '1', XDG_RUNTIME_DIR: run, XDG_CONFIG_HOME: join(run, 'config'), XDG_CACHE_HOME: join(run, 'cache'), WAYLAND_DISPLAY: 'ghostseat-0', XDG_CURRENT_DESKTOP: 'KDE', XDG_SESSION_TYPE: 'wayland', OZONE: 'wayland', KWIN_WAYLAND_NO_PERMISSION_CHECKS: '1' };
   delete env.DISPLAY;
   const script = `env -u WAYLAND_DISPLAY kwin_wayland --virtual --width 1920 --height 1080 --socket ghostseat-0 --no-lockscreen --no-global-shortcuts > "$XDG_RUNTIME_DIR/kwin.log" 2>&1 & k=$!
 for i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/ghostseat-0" ] && break; sleep 0.25; done
@@ -31,6 +31,7 @@ for i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/ghostseat-0" ] && break; sleep 0.2
 }
 
 const { button, createRoom, joinRoom, openApp, openBrowser, playing, root, run, Server, share, step, wholeButtons } = await import('./support.mjs');
+const { fakeMouse } = await import('./fake-mouse.mjs');
 
 /** The windows as the system sees them. */
 function windows() {
@@ -109,7 +110,10 @@ try {
     // It is the whole room, small: already on someone's stream, with the same tiles and the same bar.
     assert.equal(await ana.locator('.tile.focus').getAttribute('aria-label'), 'Transmissão de Caio');
     const t0 = await ana.evaluate(() => document.querySelector('.tile.stream video').currentTime);
-    for (const name of ['Ligar câmera', 'Transmitir', 'Configurações', 'Sair da sala', 'Ver em grade', 'Silenciar']) assert.equal(await button(ana, name).isVisible(), true, `missing ${name}`);
+    for (const name of ['Ligar câmera', 'Sair da sala', 'Ver em grade', 'Restaurar janela', 'Silenciar']) assert.equal(await button(ana, name).isVisible(), true, `missing ${name}`);
+    // It is for watching: the rest waits in the large window.
+    const extra = () => ana.evaluate(() => [...document.querySelectorAll('.bar [data-floating]')].filter((e) => e.offsetWidth).map((e) => e.getAttribute('aria-label') ?? e.textContent));
+    assert.deepEqual(await extra(), []);
     const fits = () => ana.evaluate(() => {
       const out = [];
       const list = [...document.querySelectorAll('.bar button, .handle button, .clock, .tile')].filter((e) => e.offsetWidth && getComputedStyle(e).visibility !== 'hidden');
@@ -134,10 +138,16 @@ try {
     assert.equal(await ana.locator('.tile.focus').count(), 0);
     assert.deepEqual(await fits(), []);
     await shot('grid');
+    await button(ana, 'Restaurar janela').click();
+    await ana.locator('.room:not(.floating)').waitFor();
+    await ana.waitForTimeout(1500);
     await share(ana);
     await ana.locator('.tile.mine.live').waitFor();
-    await ana.waitForTimeout(700);
-    assert.equal(await button(ana, 'Trocar janela ou tela').isVisible(), true);
+    await ana.mouse.move(310, 300);
+    await button(ana, 'Janela flutuante').click();
+    await ana.locator('.room.floating').waitFor();
+    await ana.waitForTimeout(1500);
+    assert.deepEqual(await extra(), []);
     assert.deepEqual(await fits(), []);
     assert.deepEqual(await wholeButtons(ana), []);
     await shot('sharing');
@@ -150,6 +160,31 @@ try {
     await ana.waitForTimeout(300);
     assert.equal(await ana.locator('.room.floating').count(), 1, 'closing the question cannot close the floating window');
     step('the whole room fits in the floating window, with the same tiles and buttons');
+
+    // Holding the strip at the top, the window goes with the mouse, and stops when it is let go.
+    if (linux) {
+      const mouse = await fakeMouse();
+      const from = await mine();
+      const strip = await ana.locator('.handle').boundingBox();
+      const [x, y] = [from.x + strip.x + strip.width / 2, from.y + strip.y + strip.height / 2];
+      mouse.move(x, y);
+      await ana.waitForTimeout(300);
+      mouse.down();
+      await ana.waitForTimeout(500);
+      for (let i = 1; i <= 20; i++) mouse.move(x - i * 15, y + i * 10), await ana.waitForTimeout(16);
+      await ana.waitForTimeout(300);
+      const moved = await mine();
+      near(moved.x, from.x - 300, 3, 'x while dragging');
+      near(moved.y, from.y + 200, 3, 'y while dragging');
+      near(moved.w, from.w, 1, 'dragging does not change the size');
+      mouse.up();
+      await ana.waitForTimeout(400);
+      mouse.move(x, y);
+      await ana.waitForTimeout(400);
+      near((await mine()).x, moved.x, 1, 'let go, it stays');
+      mouse.close();
+      step('it goes where the mouse takes it, and stays when let go');
+    }
 
     // Growing and shrinking by the corner: at any size, nothing sticks out or overlaps.
     const drag = async (dw, dh) => {
