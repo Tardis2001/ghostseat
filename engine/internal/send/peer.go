@@ -139,7 +139,11 @@ func (p *Peer) restart() {
 	p.rate = newRate(p.hub.stream.Info().Kbps)
 	p.recovery = recovery{}
 	p.needKey = true
+	tier := p.sending
 	p.mu.Unlock()
+	// The first full frame of the new encoder may have passed already. Without another one, the picture stood still until
+	// the viewer gave up waiting, three seconds later.
+	p.hub.keyframes[tier].Request()
 }
 
 // What the viewer tells about their tile, over the data channel.
