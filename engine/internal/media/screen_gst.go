@@ -536,6 +536,9 @@ func (c *chain) addCapture() error {
 		b.detach()
 		return fail(err)
 	}
+	if c.how.path != pathCPU {
+		raisePriority(c.s.log, c.pipeline)
+	}
 	go watchBus(p, b.done, func(err error) {
 		if sourceEnded(err.Error()) {
 			c.s.fail(ErrEnded)

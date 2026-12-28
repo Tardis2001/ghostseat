@@ -1,10 +1,9 @@
-**In English and Portuguese.**
+**Smoother streams on Windows while a game fills the graphics card.**
 
-- The app, Ghostseat Server, its panel and the page in the browser are now in both languages. They start in Portuguese on a system in Portuguese, and in English on any other.
-- The button with the globe, on the first screen, changes the language with one click, and the choice stays.
-- The [guides](https://github.com/wycktor-dev/ghostseat#start-here) use the names of the buttons in each language.
+- With hardware acceleration, the stream now asks Windows to go ahead of the game in the queue of the card, and the picture takes one step less. Please report how it goes: it could not be tested here on a Windows computer with a graphics card.
+- The debug log says if frames were missing in the capture or in the encoder. Copy it before closing the app.
 
-What came in 0.8.2: [release notes](https://github.com/wycktor-dev/ghostseat/releases/tag/v0.8.2-beta).
+What came in 0.9.0: [release notes](https://github.com/wycktor-dev/ghostseat/releases/tag/v0.9.0-beta).
 
 ### Install
 

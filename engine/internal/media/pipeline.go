@@ -36,6 +36,9 @@ const (
 	// pathGL and pathD3D keep the picture on the card, on Linux and Windows.
 	pathGL  path = "opengl"
 	pathD3D path = "d3d11"
+	// pathD3DShort is pathD3D with the picture already mixed in the colours of the encoder: one step in the queue of the
+	// card where the other has two. The other stays as its reserve.
+	pathD3DShort path = "d3d11-short"
 	// pathCPU is the reserve: it works anywhere, but cannot sustain 1080p60.
 	pathCPU path = "cpu"
 )
@@ -54,7 +57,7 @@ func (p path) needs(e Encoder) []string {
 			return append(n, "vapostproc")
 		}
 		return n
-	case pathD3D:
+	case pathD3D, pathD3DShort:
 		return []string{"d3d11compositor", "d3d11convert", "d3d11testsrc", "d3d11download"}
 	}
 	return []string{"compositor", "videoscale", "videoconvert"}
@@ -214,6 +217,10 @@ func encodePipeline(a attempt, layers [Tiers]Layer) (string, error) {
 		fmt.Fprintf(&b, "glvideomixer %s ! video/x-raw(memory:GLMemory),format=RGBA,%s ! tee name=t "+
 			"gltestsrc is-live=true pattern=black ! video/x-raw(memory:GLMemory),format=RGBA,%s "+
 			"%s ! glupload ! glcolorconvert ! video/x-raw(memory:GLMemory),format=RGBA ! %s.sink_1 ", mixer, size, black, bridge, nameMixer)
+	case pathD3DShort:
+		fmt.Fprintf(&b, "d3d11compositor %s ! video/x-raw(memory:D3D11Memory),format=NV12,%s ! tee name=t "+
+			"d3d11testsrc is-live=true pattern=black ! video/x-raw(memory:D3D11Memory),format=BGRA,%s "+
+			"%s ! d3d11upload ! %s.sink_1 ", mixer, size, black, bridge, nameMixer)
 	case pathD3D:
 		fmt.Fprintf(&b, "d3d11compositor %s ! video/x-raw(memory:D3D11Memory),format=BGRA,%s ! tee name=t "+
 			"d3d11testsrc is-live=true pattern=black ! video/x-raw(memory:D3D11Memory),format=BGRA,%s "+
@@ -251,7 +258,7 @@ func pace(a attempt, l Layer, fps int) string {
 	if l.FPS == fps {
 		return ""
 	}
-	mem := map[path]string{pathVA: "(memory:VAMemory)", pathGL: "(memory:GLMemory)", pathD3D: "(memory:D3D11Memory)"}[a.path]
+	mem := map[path]string{pathVA: "(memory:VAMemory)", pathGL: "(memory:GLMemory)", pathD3D: "(memory:D3D11Memory)", pathD3DShort: "(memory:D3D11Memory)"}[a.path]
 	return fmt.Sprintf("videorate drop-only=true ! video/x-raw%s,framerate=%d/1 ! ", mem, l.FPS)
 }
 
@@ -273,7 +280,7 @@ func prepare(a attempt, l Layer) string {
 			return scale + "glcolorconvert ! video/x-raw" + gl + ",format=NV12 ! gldownload ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12"
 		}
 		return scale + "glcolorconvert ! video/x-raw" + gl + ",format=I420 ! gldownload"
-	case pathD3D:
+	case pathD3D, pathD3DShort:
 		const d3d = "(memory:D3D11Memory)"
 		out := "d3d11convert ! video/x-raw" + d3d + ",format=NV12," + size
 		if !a.enc.Hardware() {

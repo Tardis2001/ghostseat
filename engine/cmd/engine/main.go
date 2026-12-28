@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"sync"
 	"time"
@@ -357,8 +358,9 @@ func (e *engine) live(ctx context.Context, cancel context.CancelFunc, m in, stre
 	e.mu.Unlock()
 	info := stream.Info()
 	preview := true
-	if s, ok := stream.(media.Screen); ok {
-		preview = s.SafePreview()
+	screen, _ := stream.(media.Screen)
+	if screen != nil {
+		preview = screen.SafePreview()
 	}
 	e.emit(out{Ev: "started", Info: &info, Label: label, Preview: preview})
 	tick := time.NewTicker(time.Second)
@@ -366,11 +368,20 @@ func (e *engine) live(ctx context.Context, cancel context.CancelFunc, m in, stre
 	var meter usage.Meter
 	meter.Read()
 	hub.FPS()
+	var missing shortfall
 	for {
 		select {
 		case <-tick.C:
 			used := meter.Read()
-			e.emit(out{Ev: "stats", Peers: hub.Stats(), Kbps: hub.Kbps(), FPS: hub.FPS(), Usage: &used})
+			fps := hub.FPS()
+			e.emit(out{Ev: "stats", Peers: hub.Stats(), Kbps: hub.Kbps(), FPS: fps, Usage: &used})
+			if screen == nil {
+				continue
+			}
+			want := screen.Info().FPS
+			if in, out, ok := missing.add(time.Now(), screen.Captured(), fps, want); ok {
+				e.log.Info("stutter: few frames per second", "captured", math.Round(in), "encoded", math.Round(out), "wanted", want)
+			}
 		case err, ok := <-stream.Err():
 			if ok && err != nil {
 				e.log.Error("the capture ended", "err", err)
