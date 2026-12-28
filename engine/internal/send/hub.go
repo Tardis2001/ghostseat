@@ -235,44 +235,52 @@ func (h *Hub) balance(now time.Time) {
 	h.mu.Lock()
 	limit, ceiling := h.upload, h.ladder.ceiling()
 	h.mu.Unlock()
-	full[media.Main].Kbps = min(full[media.Main].Kbps, ceiling)
-	full[media.Thin].Kbps = min(full[media.Thin].Kbps, ceiling)
 	takes := make([]int, len(peers))
-	watching, top := 0, 0
+	watching, top, thin, anyone := 0, 0, 0, false
 	for i, p := range peers {
-		kbps, on := p.measure(now, full[media.Main].Kbps)
+		kbps, on := p.measure(now, ceiling)
 		if takes[i] = kbps; !on {
 			takes[i] = -1
 		} else if kbps > 0 && p.id != Preview && p.wantsMain(picks) {
 			watching++
 			top = max(top, kbps)
+			takes, tier := p.takes()
+			if tier == media.Thin || tier == media.Slim {
+				thin = max(thin, takes)
+			}
+			anyone = anyone || tier == media.Main
 		}
 	}
 	if watching > 0 {
 		h.mu.Lock()
-		h.ladder.step(now, top, limit/watching)
+		h.ladder.step(now, top, anyone, limit/watching)
 		h.mu.Unlock()
 	}
-	thin := watching > 1 && h.stream.Info().Hardware
+	// The full weight is the one that was chosen, whoever watches. Only the upload limit of the person goes below it.
+	if limit > 0 && watching > 0 {
+		ceiling = min(ceiling, max(limit/watching, full[media.Main].MinKbps))
+	}
+	for _, t := range []media.Tier{media.Main, media.Thin, media.Slim} {
+		full[t].Kbps = min(full[t].Kbps, ceiling)
+		want[t] = full[t].Kbps
+	}
+	card := h.stream.Info().Hardware
 	for i, p := range peers {
 		if takes[i] < 0 {
 			continue
 		}
-		tier := p.choose(now, full, picks, top, thin)
+		tier := p.choose(now, full, picks, room{full: ceiling, thin: thin, card: card})
 		used[tier] = true
 		used[p.current()] = true // Until the change is done.
 		if p.id == Preview {
 			continue
 		}
 		people[tier]++
-		if kbps := takes[i]; kbps > 0 {
-			// Among those who share a version, the one with the least room decides. That is why whoever is far behind the others
-			// gets a version apart (tier.go).
+		if kbps := takes[i]; kbps > 0 && (tier != media.Main || !card) {
+			// Among those who share a lighter version, the one with the least room decides. Without a card there are no versions
+			// apart, and the main one has to give way.
 			want[tier] = min(want[tier], max(kbps, full[tier].MinKbps))
 		}
-	}
-	for _, t := range []media.Tier{media.Main, media.Thin} {
-		want[t] = min(want[t], full[t].Kbps)
 	}
 	light, rest := people[media.Low]*want[media.Low], 0
 	for t := range want {

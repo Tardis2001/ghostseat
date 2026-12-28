@@ -66,12 +66,21 @@ type attempt struct {
 	path path
 }
 
+// avoided are paths left out by hand, separated by commas, to compare one with the other.
+var avoided = func() map[path]bool {
+	out := map[path]bool{}
+	for _, p := range strings.Split(os.Getenv("GHOSTSEAT_AVOID"), ",") {
+		out[path(p)] = true
+	}
+	return out
+}()
+
 // attempts lists the ways possible here, from the best to the last reserve: first every encoder with the picture
 // on the card, then through the CPU.
 func attempts(encoders []Encoder, gpu []path, has func(string) bool) []attempt {
 	var out []attempt
 	add := func(e Encoder, p path) {
-		if (p == pathVA) && !e.va() {
+		if p == pathVA && !e.va() || avoided[p] {
 			return
 		}
 		for _, n := range p.needs(e) {
@@ -99,8 +108,10 @@ type Tier int
 const (
 	Main Tier = iota
 	Low
-	// Thin has the size and pace of Main with less weight, for whoever's connection does not keep up with the others.
+	// Thin and Slim have the size and pace of Main with less weight, for whoever's connection does not take it: Main always
+	// goes out with the weight that was chosen. Two, so that a bad connection does not pull down a fair one.
 	Thin
+	Slim
 	// Picks are the ones a viewer asks for by name, in the order of PickNames. They are only made while someone wants them.
 	Picks
 )
@@ -119,6 +130,8 @@ func (t Tier) String() string {
 		return "light"
 	case t == Thin:
 		return "thin"
+	case t == Slim:
+		return "slim"
 	}
 	return PickNames[t-Picks]
 }
@@ -134,7 +147,7 @@ func PickTier(name string) (Tier, bool) {
 
 // versions are all the layers of a stream. The ones that would be larger than it, or the same as another, stay empty.
 func versions(main Layer) (out [Tiers]Layer) {
-	out[Main], out[Low], out[Thin] = main, lowOf(main), main
+	out[Main], out[Low], out[Thin], out[Slim] = main, lowOf(main), main, main
 	// The qualities viewers pick follow the level of the bitrate of the stream.
 	level, near := 1.0, math.MaxInt
 	for _, q := range Qualities {

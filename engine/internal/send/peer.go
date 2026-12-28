@@ -53,9 +53,12 @@ type PeerStats struct {
 	RTTms        int     `json:"rttMs"`
 	Dropped      int     `json:"dropped"`
 	// Light: gets the light version, for a slow connection or for watching small. Thin: the same size, with less weight.
-	Light bool  `json:"light"`
-	Thin  bool  `json:"thin,omitempty"`
-	Path  *Path `json:"path,omitempty"`
+	Light bool `json:"light"`
+	Thin  bool `json:"thin,omitempty"`
+	// Why: the last reason this connection took less, "loss" or "delay", for a while after it. Small: they watch in a small tile.
+	Why   string `json:"why,omitempty"`
+	Small bool   `json:"small,omitempty"`
+	Path  *Path  `json:"path,omitempty"`
 }
 
 // Peer is the connection with a person who is watching.
@@ -112,7 +115,7 @@ func newPeer(h *Hub, id, call string) (*Peer, error) {
 		audioIn: make(chan media.EncodedFrame, audioQueue),
 		done:    make(chan struct{}),
 	}
-	start := startKbps(h.ceiling())
+	start := h.ceiling()
 	p.rate = newRate(h.stream.Info().Kbps, start)
 	api, err := p.newAPI(start)
 	if err != nil {
@@ -150,8 +153,7 @@ func newRate(kbps, start int) *RateController {
 // restart starts the estimate over after a change of quality.
 func (p *Peer) restart() {
 	p.mu.Lock()
-	// What the network already showed still counts.
-	p.rate = newRate(p.hub.stream.Info().Kbps, max(startKbps(p.hub.ceiling()), int(p.sentKbps)))
+	p.rate = newRate(p.hub.stream.Info().Kbps, p.hub.ceiling())
 	p.recovery = recovery{}
 	p.needKey = true
 	tier := p.sending
@@ -224,8 +226,8 @@ func (p *Peer) measure(now time.Time, ceiling int) (kbps int, on bool) {
 	return p.kbps, true
 }
 
-// choose picks the version of this person. top is what the best connection takes.
-func (p *Peer) choose(now time.Time, full [len(allTiers)]media.Layer, picks map[string]media.Tier, top int, thin bool) (tier media.Tier) {
+// choose picks the version of this person.
+func (p *Peer) choose(now time.Time, full [len(allTiers)]media.Layer, picks map[string]media.Tier, r room) (tier media.Tier) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	low := full[media.Low]
@@ -240,9 +242,9 @@ func (p *Peer) choose(now time.Time, full [len(allTiers)]media.Layer, picks map[
 	case p.view == viewMini:
 		tier = media.Low
 	case p.kbps > 0:
-		r := room{top: top, floor: full[best].MinKbps, low: low.Kbps, thin: thin && best == media.Main && full[media.Thin].Kbps > 0}
+		r.floor, r.low = full[best].MinKbps, low.Kbps
 		if best != media.Main {
-			r.top = min(top, full[best].Kbps)
+			r.card = false // A quality picked by hand has no versions apart: it adapts for the few who share it.
 		}
 		if tier = p.choice.step(now, p.kbps, p.loss, r); tier == media.Main || low.Kbps >= full[best].Kbps {
 			tier = best // Also when it is already lighter than the light one.
@@ -277,6 +279,13 @@ func (p *Peer) wants() string {
 		return ""
 	}
 	return p.pick
+}
+
+// takes says how much the connection of this person can take, and the version chosen for it.
+func (p *Peer) takes() (kbps int, tier media.Tier) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.kbps, p.choice.tier
 }
 
 // wantsMain says if this person gets the quality of the stream when the connection allows.
@@ -605,7 +614,10 @@ func (p *Peer) stats() PeerStats {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
-	out := PeerStats{Peer: p.id, Connected: p.connected, Loss: p.loss, RTTms: rtt, Dropped: p.dropped, Light: p.sending == media.Low, Thin: p.sending == media.Thin, Path: path}
+	out := PeerStats{Peer: p.id, Connected: p.connected, Loss: p.loss, RTTms: rtt, Dropped: p.dropped, Light: p.sending == media.Low, Thin: p.sending == media.Thin || p.sending == media.Slim, Small: p.view == viewMini, Path: path}
+	if p.recovery.why != "" && (out.Light || out.Thin || now.Sub(p.recovery.badAt) < 10*time.Second) {
+		out.Why = p.recovery.why
+	}
 	if ms := now.Sub(p.lastStats).Milliseconds(); ms > 0 {
 		out.SentKbps = int(int64(p.bytes-p.lastBytes) * 8 / ms)
 	}
