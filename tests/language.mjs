@@ -62,6 +62,8 @@ await run(async () => {
   await button(ana, 'Stream').click();
   await english(ana, 'share');
   const box = ana.getByRole('dialog');
+  await box.getByText('Whole screen', { exact: true }).click();
+  await english(ana, 'share-screen');
   await box.getByRole('button', { name: 'Stream', exact: true }).click();
   await playing(bia);
   await bia.mouse.move(400, 300);
