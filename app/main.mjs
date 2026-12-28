@@ -226,7 +226,8 @@ function watchUsage(on) {
 }
 
 const ours = (e) => e.senderFrame?.url.startsWith(`${ORIGIN}/`);
-ipcMain.on('device', (e, base) => (e.returnValue = ours(e) ? deviceFor(base) : null));
+// A copy only for trying (scripts/try.sh) is another device: with the same id, its access would replace the installed app's.
+ipcMain.on('device', (e, base) => (e.returnValue = ours(e) && !process.env.GHOSTSEAT_TRY ? deviceFor(base) : null));
 ipcMain.on('config', (e) => (e.returnValue = config));
 ipcMain.handle('engine:start', (e) => (ours(e) ? engine.start() : Promise.reject(new Error('origem'))));
 ipcMain.on('engine:send', (e, m) => ours(e) && engine.send(m));
