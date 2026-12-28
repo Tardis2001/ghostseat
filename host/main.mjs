@@ -33,6 +33,9 @@ const store = new Store(join(data, 'settings.json'));
 const settings = { port: 7800, access: 'here', domain: '', autostart: false, told: false, ...store.read({}) };
 const save = (change) => store.write(Object.assign(settings, change));
 
+/** Without a desktop session to show it in, making a tray icon on Linux brings the whole program down. */
+const desktop = process.platform !== 'linux' || /^unix:/.test(process.env.DBUS_SESSION_BUS_ADDRESS ?? '');
+
 let win = null;
 let tray = null;
 let leaving = false;
@@ -84,7 +87,7 @@ function createWindow() {
     if (leaving) return;
     e.preventDefault();
     win.hide();
-    if (settings.told) return;
+    if (settings.told || !desktop) return;
     save({ told: true });
     new Notification({ title: SERVER_APP.name, body: 'O servidor continua em execução. Para encerrar, use o ícone na bandeja do sistema.' }).show();
   });
@@ -206,8 +209,8 @@ async function begin() {
     app.exit(1);
   }
   try {
-    tray = new Tray(join(base, 'web/images/tray.png'));
-    tray.on('click', open);
+    if (desktop) tray = new Tray(join(base, 'web/images/tray.png'));
+    tray?.on('click', open);
   } catch (e) {
     log(`tray: ${e.message}`);
   }
