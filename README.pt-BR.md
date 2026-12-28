@@ -14,7 +14,7 @@
 </p>
 
 <p>
-<a href="#instalação">Instalação</a> · <a href="#o-que-faz">O que faz</a> · <a href="#hospede-seu-próprio-servidor">Hospede seu servidor</a> · <a href="https://github.com/wycktor-dev/ghostseat/releases">Versões</a> · <a href="https://github.com/wycktor-dev/ghostseat/issues">Relatar um problema</a>
+<a href="#instalação">Instalação</a> · <a href="docs/pt-BR/using.md">Guia</a> · <a href="docs/pt-BR/hosting.md">Hospedar um servidor</a> · <a href="docs/pt-BR/examples.md">Exemplos</a> · <a href="docs/pt-BR/troubleshooting.md">Problemas comuns</a> · <a href="https://github.com/wycktor-dev/ghostseat/releases">Versões</a>
 </p>
 
 <p>

@@ -16,7 +16,7 @@ const anchor = (heading) => heading.replace(/^#+ /, '').toLowerCase().replace(/[
 test('every link of the guides leads somewhere', () => {
   for (const page of pages) {
     const file = join(root, page);
-    for (const [, link] of read(file).matchAll(/\]\((?!https?:)([^)]+)\)/g)) {
+    for (const [, link] of read(file).matchAll(/(?:\]\(|href=")(?!https?:)([^)"]+)[)"]/g)) {
       const [path, part] = link.split('#');
       const to = path ? resolve(dirname(file), path) : file;
       assert.ok(existsSync(to), `${page}: ${link}`);
