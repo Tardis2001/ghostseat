@@ -181,10 +181,10 @@ Escolha um jeito. Outros, como um PC em casa com domínio próprio ou uma hosped
    - Linux: `flatpak install --user https://wycktor-dev.github.io/ghostseat/ghostseat-server.flatpakref`
 2. Abra o programa. O servidor já está rodando.
 3. Em **Acesso pela internet**, escolha **Endereço temporário** e aceite o download.
-4. Espere aparecer **Endereço acessível pela internet**, o que pode levar alguns minutos. Depois copie o endereço: é dele que seus amigos precisam.
+4. Espere aparecer **Endereço acessível pela internet**, o que levou uns dez minutos nos nossos testes. Depois copie o endereço: é dele que seus amigos precisam.
 
 O endereço vem da Cloudflare, de graça e sem garantia, e muda sempre que o servidor abre. Se ele não ficar
-pronto em dez minutos, escolha **Desativado** e depois **Endereço temporário** de novo para receber outro.
+pronto em vinte minutos, escolha **Desativado** e depois **Endereço temporário** de novo para receber outro.
 
 **Em uma VPS, sempre no ar, com o seu domínio.** Você precisa do Docker.
 
@@ -208,7 +208,7 @@ O certificado vem sozinho, e as atualizações também, quando não há sala abe
 Enquanto você não fizer isto, qualquer pessoa com o endereço pode criar salas.
 
 1. Na janela do Ghostseat Server, ou em `/admin` na VPS, clique em **Adicionar grupo** e dê uma palavra-chave a ele.
-2. Ligue **Exigir palavra-chave**.
+2. Ligue **Exigir palavra-chave** e confirme.
 3. Envie o endereço e a palavra-chave para os seus amigos.
 
 ### 3. Configure os aplicativos

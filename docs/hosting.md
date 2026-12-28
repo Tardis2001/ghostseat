@@ -21,7 +21,7 @@ the app refuses servers without it.
 
 The temporary address is a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
 It works behind CGNAT and without touching the router, but Cloudflare offers it for testing, with no guarantee, and
-the address changes every time the server opens. If it is not ready after ten minutes, turn it off and on to
+the address changes every time the server opens. If it is not ready after twenty minutes, turn it off and on to
 get another one.
 
 Closing the window leaves the server running in the tray. It updates by itself when no room is open.

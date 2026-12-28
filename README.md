@@ -181,10 +181,10 @@ Pick one. More ways, such as a home PC with its own domain or shared hosting wit
    - Linux: `flatpak install --user https://wycktor-dev.github.io/ghostseat/ghostseat-server.flatpakref`
 2. Open it. The server is already running.
 3. In **Acesso pela internet** (access from the internet), pick **Endereço temporário** (temporary address) and accept the download. <!-- english-ok -->
-4. Wait until it says **Endereço acessível pela internet** (reachable from the internet), which can take some minutes. Then copy the address: it is what your friends need. <!-- english-ok -->
+4. Wait until it says **Endereço acessível pela internet** (reachable from the internet), which took about ten minutes in our tests. Then copy the address: it is what your friends need. <!-- english-ok -->
 
 The address comes from Cloudflare, for free and with no guarantee, and changes every time the server opens. If it is not
-ready after ten minutes, pick **Desativado** (off) and then **Endereço temporário** again to get another one. <!-- english-ok -->
+ready after twenty minutes, pick **Desativado** (off) and then **Endereço temporário** again to get another one. <!-- english-ok -->
 
 **On a VPS, always on, with your own domain.** You need Docker.
 
@@ -208,7 +208,7 @@ The certificate comes by itself, and so do the updates, when no room is open.
 Until you do this, anyone with the address can create rooms.
 
 1. In the window of Ghostseat Server, or at `/admin` on a VPS, click **Adicionar grupo** (add group) and give it a keyword. <!-- english-ok -->
-2. Turn on **Exigir palavra-chave** (ask for a keyword). <!-- english-ok -->
+2. Turn on **Exigir palavra-chave** (ask for a keyword) and confirm. <!-- english-ok -->
 3. Send your friends the address and the keyword.
 
 ### 3. Set up the apps
