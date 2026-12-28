@@ -344,7 +344,7 @@ h3 { font-size: var(--size-2); color: var(--text-2); font-weight: 700; }
 .floating .bar { gap: 6px; padding: 12px 20px 6px 6px; }
 .floating .middle .btn.large { min-height: 34px; width: auto; font-size: var(--size-2); }
 .floating .bar .side { position: static; flex: 1 1 0; gap: 2px; }
-.floating .control[data-floating] { display: none; }
+.floating .control[data-floating], .floating .group:not(:has(> .control:not([data-floating]))) { display: none; }
 .floating .group { padding: 2px; gap: 0; border-radius: var(--radius-2); }
 .floating .control { min-width: 32px; height: 30px; padding: 0 6px; border-radius: var(--radius-1); }
 .floating .control .icon { width: 17px; height: 17px; }

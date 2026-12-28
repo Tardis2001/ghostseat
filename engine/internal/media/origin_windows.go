@@ -188,7 +188,7 @@ func (d *desktop) close()           {}
 
 // safePreview: the app's window shows in a stream of the whole screen, on purpose: it helps to teach someone. There the
 // preview would be a mirror inside a mirror.
-func (d *desktop) safePreview() bool { return d.kind == SourceWindow || d.pattern != "" }
+func (d *desktop) safePreview() bool { return d.kind == SourceWindow }
 
 func (d *desktop) slower() bool {
 	if d.compat || d.kind == SourceWindow || d.pattern != "" {

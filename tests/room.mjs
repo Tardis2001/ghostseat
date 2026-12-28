@@ -253,8 +253,24 @@ await run(async () => {
     await page.resize(1280, 800);
     await page.waitForTimeout(400);
   };
-  await clear(ana, 'streaming');
+  await clear(ana, 'streaming a window');
+  await clear(caio, 'with the code covered');
   step('the left side of the bar fits at any width, without covering anything');
+
+  // Streaming the whole screen, viewers would read the code: it is covered, copies without showing, and an eye shows it.
+  // The person's own preview stays.
+  const written = () => caio.locator('.code').innerText();
+  assert.doesNotMatch(await written(), /[A-Z0-9]/);
+  await caio.mouse.move(400, 310);
+  await caio.locator('.code').click();
+  await caio.getByText('Código copiado').waitFor();
+  assert.doesNotMatch(await written(), /[A-Z0-9]/);
+  await button(caio, 'Mostrar código').click();
+  assert.equal(await written(), code);
+  await button(caio, 'Ocultar código').click();
+  assert.doesNotMatch(await written(), /[A-Z0-9]/);
+  assert.ok(await caio.evaluate(() => document.querySelector('.tile.mine.live video').videoWidth), 'the preview is gone');
+  step('streaming the whole screen, the code is covered and the preview shows');
 
   // Two clicks never open full screen. In full screen, the controls hide even with the mouse still over a button.
   const tileBox = await bia.locator('.tile.stream').first().boundingBox();

@@ -174,7 +174,7 @@ func (d *desktop) resizes() bool    { return d.pattern == "" }
 // safePreview: the app's window shows in a stream of the whole screen, on purpose: it helps to teach someone. There the
 // preview would be a mirror inside a mirror.
 func (d *desktop) safePreview() bool {
-	return d.kind == SourceWindow || d.pattern != ""
+	return d.kind == SourceWindow
 }
 
 func (d *desktop) slower() bool {
