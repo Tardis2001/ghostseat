@@ -1,6 +1,7 @@
 // Runs a test again inside its own desktop session: private D-Bus and private sound server, with no real
 // device. What the person is listening to never enters the test, and the test makes no noise. With `kde`, there
 // is also a KDE desktop on a screen nobody sees, for programs that open windows by themselves.
+import './tmp.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -53,6 +53,41 @@ function run(pid, want) {
 }
 `
 
+// dragScript makes the app's window follow the mouse. The person is holding the strip at the top, and an app cannot move
+// itself on Wayland.
+const dragScript = `
+function run(pid) {
+  const me = Array.from(workspace.stackingOrder).reverse().find((w) => w.normalWindow && w.pid === pid);
+  if (!me) return false;
+  const from = {x: workspace.cursorPos.x, y: workspace.cursorPos.y};
+  const at = {x: me.frameGeometry.x, y: me.frameGeometry.y};
+  workspace.cursorPosChanged.connect(() => {
+    const g = me.frameGeometry;
+    me.frameGeometry = {x: at.x + workspace.cursorPos.x - from.x, y: at.y + workspace.cursorPos.y - from.y, width: g.width, height: g.height};
+  });
+  return true;
+}
+`
+
+// Drag keeps the window following the mouse until ctx ends.
+func Drag(ctx context.Context, pid int) error {
+	k, err := compositor.WatchKWinAs(ctx, "ghostseat-drag")
+	if err != nil {
+		return errors.Join(ErrUnsupported, err)
+	}
+	defer k.Close()
+	raw, release, err := k.Hold(dragScript, "run", pid)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if raw != "true" {
+		return ErrUnsupported
+	}
+	<-ctx.Done()
+	return nil
+}
+
 // Apply puts the window of the process pid on top of the others, or takes it away from there.
 func Apply(ctx context.Context, pid int, r Request) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)

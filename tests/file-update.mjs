@@ -1,6 +1,7 @@
 // The versions published as files (Windows installer and AppImage) from one version to the next: a signed
 // list on a local server, the download, "restart now", and "later", which installs when the app closes.
 // Usage: node tests/file-update.mjs <old installer or AppImage> <new one>
+import './tmp.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';

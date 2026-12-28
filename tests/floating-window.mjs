@@ -1,6 +1,7 @@
 // The floating window: it opens at the top right corner of Discord, the person drags and resizes it, and it
 // remembers. On Linux, it runs in a separate KDE with no screen: nothing shows on the computer. Discord is an empty
 // program with its name. Usage: node tests/floating-window.mjs
+import './tmp.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

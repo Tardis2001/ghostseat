@@ -1,4 +1,5 @@
 // What the screen tests share: server, apps without a window or sound, and a browser.
+import './tmp.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';

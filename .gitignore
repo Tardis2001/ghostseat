@@ -26,3 +26,5 @@ app/servidor.json
 app/server.json
 .flatpak-test/
 .data/
+.cache/
+.tmp/

@@ -1,4 +1,5 @@
 // The server without a screen: it runs, brings the next version by itself, waits for the rooms to close and changes.
+import './tmp.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';

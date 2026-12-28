@@ -1,5 +1,6 @@
 // Really types and pastes, key by key, in the app's fields. Filling in by program (the "fill" of the other tests) does
 // not go through the keyboard, and once hid a bug.
+import './tmp.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';

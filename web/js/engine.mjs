@@ -86,6 +86,11 @@ export class ScreenPublisher extends EventTarget {
   }
 
   /** Asks the system to put the window on top of the others, near Discord (engine/internal/floating). */
+  /** On KDE, KWin moves the floating window while the person holds its strip. */
+  drag(on) {
+    bridge.engine.send({ op: 'drag', on });
+  }
+
   async float(want) {
     return (await this.#ask('float', 8000, { float: want }).catch(() => ({}))).float ?? { done: false };
   }

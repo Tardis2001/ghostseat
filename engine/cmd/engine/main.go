@@ -63,6 +63,8 @@ type in struct {
 	STUN []string `json:"stun"`
 	// float
 	Float floating.Request `json:"float"`
+	// drag
+	On bool `json:"on"`
 }
 
 // out is a notice to the app.
@@ -109,6 +111,8 @@ type engine struct {
 	// ctx is the one of the stream on air, and changing says the person is picking another source for it.
 	ctx      context.Context
 	changing bool
+	// letGo ends the dragging of the floating window.
+	letGo context.CancelFunc
 }
 
 func (e *engine) emit(o out) {
@@ -147,6 +151,9 @@ func (e *engine) handle(m in) error {
 			e.emit(out{Ev: "float", Float: &r})
 		}()
 		return nil
+	case "drag":
+		e.drag(m.On)
+		return nil
 	case "bench":
 		go func() {
 			best, info := media.Benchmark(context.Background(), e.log)
@@ -179,6 +186,28 @@ func (e *engine) handle(m in) error {
 		return nil
 	}
 	return fmt.Errorf("unknown request: %q", m.Op)
+}
+
+// drag makes the floating window follow the mouse, or lets go of it.
+func (e *engine) drag(on bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.letGo != nil {
+		e.letGo()
+		e.letGo = nil
+	}
+	if !on {
+		return
+	}
+	// Nobody drags a window for this long: the notice of letting go was lost.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	e.letGo = cancel
+	go func() {
+		defer cancel()
+		if err := floating.Drag(ctx, parent.PID()); err != nil {
+			e.log.Info("drag the floating window", "err", err)
+		}
+	}()
 }
 
 // open starts a stream without holding up the reading of requests: the person may take minutes in the

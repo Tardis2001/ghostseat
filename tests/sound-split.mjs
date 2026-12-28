@@ -2,6 +2,7 @@
 // watch each other would hear an echo. Three programs play a different note each and the viewer listens.
 // Linux only, in a private sound server. The name of this file cannot have the name of the other program in
 // it: the engine looks at the whole family of a process. Usage: node tests/sound-split.mjs
+import './tmp.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

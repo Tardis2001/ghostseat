@@ -7,7 +7,7 @@ for name in $(env | sed -n 's/^\(GHOSTSEAT_[A-Z_]*\|PULSE_SINK\)=.*/\1/p'); do
   set -- "--ghostseat-env=$name=$value" "$@"
 done
 args=""
-flags="--filesystem=/tmp"
+flags="--filesystem=/tmp --filesystem=${TMPDIR:-/tmp}"
 # Splits the variables from the arguments of the app, keeping spaces intact.
 count=$#
 while [ "$count" -gt 0 ]; do

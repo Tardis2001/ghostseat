@@ -1,5 +1,6 @@
 // The server app: opens and is already serving, the panel without a login, another port, a temporary address made by a
 // stand-in for cloudflared, and the client using it. Usage: node tests/host.mjs
+import './tmp.mjs';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';

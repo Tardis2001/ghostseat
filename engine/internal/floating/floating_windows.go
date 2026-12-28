@@ -71,3 +71,6 @@ func Apply(_ context.Context, _ int, r Request) (Result, error) {
 	_ = windows.EnumWindows(cb, nil)
 	return out, nil
 }
+
+// Drag does nothing here: the window has a title bar.
+func Drag(context.Context, int) error { return ErrUnsupported }

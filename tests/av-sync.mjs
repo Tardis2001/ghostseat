@@ -1,6 +1,7 @@
 // Do sound and picture arrive together? A flash at a known time goes through the video, and a beep at a known time goes
 // through the real sound capture (PipeWire). It measures how long each one takes to reach the viewer.
 // Only on Linux, and silent: the beep plays on a fake output. Usage: node tests/av-sync.mjs [seconds]
+import './tmp.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
