@@ -1,28 +1,11 @@
-**Every viewer gets the full quality, and nothing changes by itself.**
+**Easier to use with your own server.**
 
-### Watching
+- The first screen of the app shows the server it uses, with a button to change it.
+- Ghostseat Server says when the temporary address really opens. Cloudflare can take some minutes, and before that nobody could join.
+- The README has a step by step, in English and Portuguese: put a server up, choose who gets in, and set up the apps.
+- When several warnings come at once, the one that matters most stays on the screen.
 
-- A gear on each video picks its size and frame rate, only for you and only for that stream. The settings have the standard for all of them.
-- On a slow connection the app tells you to pick a lower quality, instead of changing it by itself.
-- A phone held upright gets the full quality.
-- Fixed: qualities of 30 FPS could arrive at 60, with a worse picture.
-
-### Streaming
-
-- The bitrate has levels: automatic, low, medium and high, with a higher number for every quality. In the share dialog you can also set your own.
-- The bitrate you choose is the one that goes out, and a viewer with a bad connection no longer lowers it for the others.
-- On Linux with an AMD or Intel card, the picture is prepared in the video part of the card. A game at 100% of the card no longer stutters the stream.
-- The app only warns when the computer runs short of graphics card, CPU or memory, with a button to lower the quality.
-
-### Settings
-
-- Three groups: when streaming, when watching, and general.
-- Two sliders take the place of the profiles: the bitrate, and how much of the computer the app may use. Moving any detail makes it your own.
-- The debug log says if a freeze came from the computer or from the network.
-
-### Hosting your own server
-
-- The panel can create a key that only downloads the copy of the groups, for automatic copies.
+What came in 0.8.0: [release notes](https://github.com/wycktor-dev/ghostseat/releases/tag/v0.8.0-beta).
 
 ### Install
 

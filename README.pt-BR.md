@@ -166,13 +166,68 @@ Segredos do repositório: `GHOSTSEAT_SERVER` (endereço do servidor colocado no 
 
 ## Hospede seu próprio servidor
 
-O jeito mais fácil é o **Ghostseat Server** (`host/`): abra o app e seu PC passa a servir, com o painel na janela. Ele também
-roda em uma VPS sem tela e em hospedagem compartilhada com Node.js 20 ou mais recente. Passo a passo, com domínio e HTTPS,
-em [docs/hosting.md](docs/hosting.md).
+O servidor só apresenta uma pessoa à outra: nenhum vídeo passa por ele, então qualquer computador dá conta. Ele precisa de
+um **endereço https que todos consigam abrir**.
 
-- Comando para iniciar: `npm start`.
-- Todas as opções estão em [.env.example](.env.example), e nenhuma é obrigatória.
-- Os navegadores só permitem câmera e conexão direta em HTTPS, então coloque o servidor atrás de uma hospedagem ou de um proxy reverso que forneça certificado.
+### 1. Coloque um servidor no ar
+
+Escolha um jeito. Outros, como um PC em casa com domínio próprio ou uma hospedagem compartilhada com Node.js, estão em
+[docs/hosting.md](docs/hosting.md) (em inglês).
+
+**No seu PC, para testar ou para uma noite.** Não precisa mexer no roteador.
+
+1. Instale o **Ghostseat Server**.
+   - Windows: [Ghostseat-Server-Setup.exe](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Server-Setup.exe)
+   - Linux: `flatpak install --user https://wycktor-dev.github.io/ghostseat/ghostseat-server.flatpakref`
+2. Abra o programa. O servidor já está rodando.
+3. Em **Acesso pela internet**, escolha **Endereço temporário** e aceite o download.
+4. Espere aparecer **Endereço acessível pela internet**, o que pode levar alguns minutos. Depois copie o endereço: é dele que seus amigos precisam.
+
+O endereço vem da Cloudflare, de graça e sem garantia, e muda sempre que o servidor abre. Se ele não ficar
+pronto em dez minutos, escolha **Desativado** e depois **Endereço temporário** de novo para receber outro.
+
+**Em uma VPS, sempre no ar, com o seu domínio.** Você precisa do Docker.
+
+1. Aponte o domínio para o IP da VPS e libere as portas 80 e 443 no firewall dela.
+2. Rode isto nela, com o seu domínio na terceira linha:
+
+   ```sh
+   curl -L https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Server.tar.gz | tar -xz
+   cd ghostseat-server
+   echo "GHOSTSEAT_DOMAIN=ghostseat.exemplo.com" > .env
+   docker compose up -d
+   docker compose logs server | grep admin
+   ```
+
+3. A última linha mostra um link que termina em `/admin#` e uma chave. Se não aparecer nada, espere alguns segundos e rode essa linha de novo. Abra `https://seu-dominio/admin#chave` e crie a senha do painel.
+
+O certificado vem sozinho, e as atualizações também, quando não há sala aberta.
+
+### 2. Escolha quem entra
+
+Enquanto você não fizer isto, qualquer pessoa com o endereço pode criar salas.
+
+1. Na janela do Ghostseat Server, ou em `/admin` na VPS, clique em **Adicionar grupo** e dê uma palavra-chave a ele.
+2. Ligue **Exigir palavra-chave**.
+3. Envie o endereço e a palavra-chave para os seus amigos.
+
+### 3. Configure os aplicativos
+
+Cada pessoa que vai **criar salas** faz isto uma vez:
+
+1. Na tela inicial do Ghostseat, ao lado de **Servidor**, clique em **Alterar**.
+2. Cole o endereço e clique em **Usar servidor**.
+3. Digite a palavra-chave, se houver.
+
+Ou abra o endereço em um navegador, no computador que tem o app, e clique em **Usar no aplicativo**.
+
+- **Para só entrar em uma sala, não precisa mudar nada:** o link dela já leva ao servidor certo. O código curto só funciona em um app que usa o mesmo servidor.
+- **Para voltar** ao servidor que veio com o app: **Alterar** e depois **Usar o padrão**.
+- Com um endereço temporário, repita isto sempre que ele mudar.
+
+### Para quem roda na mão
+
+- Comando para iniciar: `npm start`, com Node.js 20 ou mais recente. Todas as opções estão em [.env.example](.env.example), e nenhuma é obrigatória.
 - Mantenha a pasta de dados fora da pasta do programa se a hospedagem substituir tudo a cada deploy. A chave que protege as salas abertas, os grupos e a senha do painel ficam ali.
 
 Medido em um plano compartilhado pequeno, um processo atende muito mais gente do que os amigos precisam: 400 pessoas conectadas

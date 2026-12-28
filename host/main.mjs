@@ -45,7 +45,25 @@ const local = new Local({ create: createApp, config: (port) => ({ ...loadConfig(
 const tunnel = new Tunnel({ dir: join(data, 'cloudflared'), download, log, onChange: () => {
   tested = '';
   tell();
+  follow();
 } });
+
+/** Cloudflare gives the address some minutes before it opens for everyone. The window says when it does. */
+const FOLLOW_MS = 15_000;
+let following = null;
+function follow() {
+  clearTimeout(following);
+  const mine = settings.access === 'temporary' && tunnel.state.address;
+  if (!mine || tested === 'ok') return;
+  following = setTimeout(async () => {
+    const found = await reach(mine, local.boot);
+    if (address() !== mine) return;
+    if (found === 'ok') {
+      tested = found;
+      tell();
+    } else follow();
+  }, FOLLOW_MS);
+}
 
 /** The address to give away, or empty while nobody outside can use it. */
 const address = () => (settings.access === 'temporary' ? tunnel.state.address : settings.access === 'domain' ? settings.domain : '');

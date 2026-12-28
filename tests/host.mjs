@@ -75,6 +75,11 @@ await run(async () => {
 
   // Another client came set to a server that is not there, and changes to this one.
   const bia = await openApp('bia', { server: 'http://localhost:1' });
+  await bia.getByText('Servidor: localhost:1').waitFor();
+  await button(bia, 'Alterar servidor').click();
+  await bia.getByRole('dialog').getByRole('heading', { name: 'Alterar servidor' }).waitFor();
+  await bia.keyboard.press('Escape');
+  await bia.waitForTimeout(400);
   await button(bia, 'Configurações').click();
   await bia.getByRole('dialog').locator('.row', { hasText: 'Servidor' }).getByRole('button', { name: 'Alterar' }).click();
   const ask = bia.getByRole('dialog').filter({ hasText: 'Alterar servidor' });
@@ -88,7 +93,7 @@ await run(async () => {
   await button(ask, 'Usar servidor').click();
   await bia.waitForFunction(() => localStorage.getItem('ghostseat.server') === '"http://localhost:7851"');
   assert.match(await createRoom(bia, 'Bia'), /^http:\/\/localhost:7851\//);
-  step('the client changes to this server in the settings');
+  step('the client changes to this server, on the first screen or in the settings');
 
   const web = await openBrowser('web');
   await web.goto('http://localhost:7851/admin');
@@ -106,7 +111,7 @@ await run(async () => {
   if (process.platform !== 'win32') { // A script cannot stand in for a program there.
     await host.getByText('Endereço temporário').click();
     await host.getByText('https://made-up-words.trycloudflare.com').waitFor({ timeout: 10_000 });
-    await host.getByText('Envie este endereço').waitFor();
+    await host.getByText('Endereço criado').waitFor();
     await button(host, 'Testar').click();
     await host.locator('.held.bad').waitFor({ timeout: 15_000 });
     await host.waitForTimeout(300);

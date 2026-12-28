@@ -166,13 +166,68 @@ Repository secrets: `GHOSTSEAT_SERVER` (server address placed in the app), `GHOS
 
 ## Host your own server
 
-The easy way is **Ghostseat Server** (`host/`): open it and your PC is serving, with the panel in the window. It also
-runs on a VPS without a screen and on shared hosting with Node.js 20 or later. Step by step, with domain and HTTPS, in
+The server only introduces people to each other: no video goes through it, so any computer is strong enough. It needs an
+**https address that everyone can reach**. The buttons below are in Portuguese, like the rest of the interface.
+
+### 1. Put a server up
+
+Pick one. More ways, such as a home PC with its own domain or shared hosting with Node.js, are in
 [docs/hosting.md](docs/hosting.md).
 
-- Start command: `npm start`.
-- Every option is in [.env.example](.env.example), and none is required.
-- Browsers only allow cameras and direct connections on HTTPS, so put it behind a host or a reverse proxy that gives you a certificate.
+**On your PC, for trying it or for one evening.** Nothing to set up on the router.
+
+1. Install **Ghostseat Server**.
+   - Windows: [Ghostseat-Server-Setup.exe](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Server-Setup.exe)
+   - Linux: `flatpak install --user https://wycktor-dev.github.io/ghostseat/ghostseat-server.flatpakref`
+2. Open it. The server is already running.
+3. In **Acesso pela internet** (access from the internet), pick **Endereço temporário** (temporary address) and accept the download. <!-- english-ok -->
+4. Wait until it says **Endereço acessível pela internet** (reachable from the internet), which can take some minutes. Then copy the address: it is what your friends need. <!-- english-ok -->
+
+The address comes from Cloudflare, for free and with no guarantee, and changes every time the server opens. If it is not
+ready after ten minutes, pick **Desativado** (off) and then **Endereço temporário** again to get another one. <!-- english-ok -->
+
+**On a VPS, always on, with your own domain.** You need Docker.
+
+1. Point the domain to the IP of the VPS, and let ports 80 and 443 through its firewall.
+2. Run this on it, with your domain in the third line:
+
+   ```sh
+   curl -L https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Server.tar.gz | tar -xz
+   cd ghostseat-server
+   echo "GHOSTSEAT_DOMAIN=ghostseat.example.com" > .env
+   docker compose up -d
+   docker compose logs server | grep admin
+   ```
+
+3. The last line shows a link that ends in `/admin#` and a key. If nothing shows, wait a few seconds and run that line again. Open `https://your-domain/admin#key` and create the password of the panel.
+
+The certificate comes by itself, and so do the updates, when no room is open.
+
+### 2. Choose who gets in
+
+Until you do this, anyone with the address can create rooms.
+
+1. In the window of Ghostseat Server, or at `/admin` on a VPS, click **Adicionar grupo** (add group) and give it a keyword. <!-- english-ok -->
+2. Turn on **Exigir palavra-chave** (ask for a keyword). <!-- english-ok -->
+3. Send your friends the address and the keyword.
+
+### 3. Set up the apps
+
+Each person who will **create rooms** does this once:
+
+1. On the first screen of Ghostseat, next to **Servidor** (server), click **Alterar** (change). <!-- english-ok -->
+2. Paste the address and click **Usar servidor** (use server). <!-- english-ok -->
+3. Type the keyword, if there is one.
+
+Or open the address in a browser, on the computer that has the app, and click **Usar no aplicativo** (use in the app). <!-- english-ok -->
+
+- **To only join a room, nothing has to change:** its link already leads to the right server. The short code of a room only works in an app set to the same server.
+- **To go back** to the server that came with the app: **Alterar**, then **Usar o padrão** (use the default). <!-- english-ok -->
+- With a temporary address, repeat this whenever it changes.
+
+### For whoever runs it by hand
+
+- Start command: `npm start`, with Node.js 20 or later. Every option is in [.env.example](.env.example), and none is required.
 - Keep the data folder outside the program folder if the host replaces everything on each deploy. The key that protects open rooms, the groups and the panel's password live there.
 
 Measured on a small shared plan, one process handles far more people than friends need: 400 connected people used less

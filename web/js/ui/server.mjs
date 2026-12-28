@@ -14,6 +14,14 @@ export function serverRow() {
   return row('Servidor', new URL(currentServer()).host, button).el;
 }
 
+/** The same on the first screen, for whoever does not think of looking in the settings. Null on the page of the browser. */
+export function serverLine() {
+  if (!bridge) return null;
+  const { host } = new URL(currentServer());
+  return h('p.sub.fine.server', {}, h('span', { title: host }, `Servidor: ${host}`),
+    h('button.link', { type: 'button', 'aria-label': 'Alterar servidor', onclick: () => document.querySelector('dialog[open]') || askServer() }, 'Alterar'));
+}
+
 /** `suggested` comes from a link on the page of a server: the person still has to confirm. */
 export function askServer(suggested) {
   const address = field('Endereço', { value: suggested ?? currentServer(), autocomplete: 'off', spellcheck: false });

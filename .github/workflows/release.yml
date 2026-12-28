@@ -72,6 +72,7 @@ jobs:
         run: |
           node packaging/pack-server.mjs "$VERSION" .
           tests/vps.sh Ghostseat-Server.tar.gz
+          tests/vps-node.sh Ghostseat-Server.tar.gz
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux'
         with: { name: Ghostseat-Server.tar.gz, path: Ghostseat-Server.tar.gz, retention-days: 7, if-no-files-found: error }

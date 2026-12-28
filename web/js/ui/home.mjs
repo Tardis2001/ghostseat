@@ -4,6 +4,7 @@ import { enterGroup, look } from '../session.mjs';
 import { copyText } from './copylog.mjs';
 import { dialog, field, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
+import { serverLine } from './server.mjs';
 import { openSettings } from './settings.mjs';
 import { errorText } from './text.mjs';
 import { updateNotice } from './updates.mjs';
@@ -97,6 +98,7 @@ export function homeView(api, { message = '' } = {}) {
       enter,
       error,
       !api.isApp && h('p.sub', {}, 'Para criar salas e transmitir, ', installButton('link', 'baixe o aplicativo'), '. Já instalou? ', h('a', { href: `${BRAND.scheme}://server?url=${encodeURIComponent(location.origin)}` }, 'Usar no aplicativo'), '.'),
+      serverLine(),
     ));
   queueMicrotask(() => (name.input.value ? null : name.input.focus()));
   return { el, destroy: notice.close };
@@ -114,7 +116,7 @@ export function keywordView(api, base, done) {
   const form = h('form.card', {},
     brand(),
     h('p.sub', {}, 'Digite a palavra-chave que você recebeu para usar este servidor.'),
-    name.el, keyword.el, enter, error, kept());
+    name.el, keyword.el, enter, error, kept(), serverLine());
   form.onsubmit = busy(enter, error, 'Entrando…', async () => {
     await admit(base, name, keyword);
     await done();

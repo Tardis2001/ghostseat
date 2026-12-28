@@ -17,11 +17,12 @@ the app refuses servers without it.
    - Linux: `flatpak install --user https://wycktor-dev.github.io/ghostseat/ghostseat-server.flatpakref`
    - Windows: [Ghostseat-Server-Setup.exe](https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Server-Setup.exe)
 2. Open it. The server is already running, on port 7800.
-3. In **Acesso pela internet**, pick **Endereço temporário** and send the address to your friends. <!-- english-ok -->
+3. In **Acesso pela internet**, pick **Endereço temporário**. Send the address to your friends when the window says it is reachable, which can take some minutes. <!-- english-ok -->
 
 The temporary address is a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
 It works behind CGNAT and without touching the router, but Cloudflare offers it for testing, with no guarantee, and
-the address changes every time the server opens.
+the address changes every time the server opens. If it is not ready after ten minutes, turn it off and on to
+get another one.
 
 Closing the window leaves the server running in the tray. It updates by itself when no room is open.
 
@@ -60,10 +61,12 @@ docker compose up -d
 docker compose logs server | grep admin     # the link that creates the password of the panel
 ```
 
+In that link, put your domain in the place of `<address of this server>`.
+
 Groups, the password and the key of the open rooms are in the `data` volume. To copy them out:
 `docker compose cp server:/home/node/data ./backup`. The copy opens your groups to whoever has it, so keep it private.
 
-**Without Docker,** with [Node.js](https://nodejs.org) 20 or later. The server runs without a screen and updates itself.
+**Without Docker,** with [Node.js](https://nodejs.org) 20 or later, installed for the whole system. The server runs without a screen and updates itself.
 
 ```sh
 sudo useradd --system --create-home --home-dir /var/lib/ghostseat --shell /usr/sbin/nologin ghostseat
@@ -87,7 +90,7 @@ ReadWritePaths=/var/lib/ghostseat
 WantedBy=multi-user.target
 S
 sudo systemctl enable --now ghostseat
-journalctl -u ghostseat | grep admin        # the link that creates the password of the panel
+sudo journalctl -u ghostseat | grep admin   # the link that creates the password of the panel
 ```
 
 Put [Caddy](https://caddyserver.com) in front for the domain and the certificate, with the same `Caddyfile` as above.
@@ -126,8 +129,9 @@ elsewhere, create a password in it first.
 
 ## Using it from the app
 
-Open the address of the server in a browser and click **Usar no aplicativo**, or type it in the app, in <!-- english-ok -->
-**Configurações**, **Servidor**. Room links always go to the server where the room is, whatever the app is set to. <!-- english-ok -->
+Open the address of the server in a browser and click **Usar no aplicativo**, or type it in the app: **Alterar**, next to <!-- english-ok -->
+**Servidor**, on the first screen or in **Configurações**. Room links always go to the server where the room is, whatever <!-- english-ok -->
+the app is set to. The short code only works in an app set to the same server.
 
 ## When someone cannot connect
 

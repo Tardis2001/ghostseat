@@ -42,6 +42,8 @@ button, input { font: inherit; color: inherit; }
 .brand img { animation: float 5s ease-in-out infinite; }
 .card h1 { font-size: var(--size-5); text-align: center; }
 .card > .sub { text-align: center; }
+.server { display: flex; justify-content: center; gap: var(--space-2); min-width: 0; }
+.server span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Owner's page */
 .numbers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); text-align: center; }
