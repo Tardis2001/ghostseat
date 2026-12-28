@@ -8,6 +8,7 @@ package media
 import (
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"time"
 
@@ -22,6 +23,11 @@ var initOnce sync.Once
 func initGst() {
 	initOnce.Do(func() {
 		prepareGst()
+		// Why a card refused the picture only shows in the warnings of its encoder. They go to the log of the app.
+		if os.Getenv("GST_DEBUG") == "" {
+			_ = os.Setenv("GST_DEBUG", "amf*:3,mf*:3,nvenc*:3,nvd3d11*:3,qsv*:3")
+			_ = os.Setenv("GST_DEBUG_NO_COLOR", "1")
+		}
 		gst.Init()
 	})
 }

@@ -19,8 +19,10 @@ const (
 	// The Windows ones. Media Foundation is the generic one of the system: it uses the card when it can.
 	EncoderNVD3D Encoder = "nvenc-d3d11"
 	EncoderAMF   Encoder = "amf"
-	EncoderQSV   Encoder = "quicksync"
-	EncoderMF    Encoder = "mediafoundation"
+	// EncoderAMFPlain is the same one with the settings of the driver, for a card that refuses ours (seen on 0.5.0).
+	EncoderAMFPlain Encoder = "amf-plain"
+	EncoderQSV      Encoder = "quicksync"
+	EncoderMF       Encoder = "mediafoundation"
 	// EncoderVA is the one for AMD and Intel cards on Linux. The low power one belongs to some Intel cards.
 	EncoderVA         Encoder = "vaapi"
 	EncoderVALowPower Encoder = "vaapi-lp"
@@ -33,6 +35,7 @@ var elements = map[Encoder]string{
 	EncoderNVENC:      "nvh264enc",
 	EncoderNVD3D:      "nvd3d11h264enc",
 	EncoderAMF:        "amfh264enc",
+	EncoderAMFPlain:   "amfh264enc",
 	EncoderQSV:        "qsvh264enc",
 	EncoderMF:         "mfh264enc",
 	EncoderVA:         "vah264enc",
@@ -44,7 +47,7 @@ var elements = map[Encoder]string{
 // encoderOrder is the order of choice: the card first, the CPU in reserve.
 var encoderOrder = map[string][]Encoder{
 	"linux":   {EncoderNVENC, EncoderVA, EncoderVALowPower, EncoderX264, EncoderOpenH264},
-	"windows": {EncoderNVD3D, EncoderAMF, EncoderQSV, EncoderMF, EncoderX264, EncoderOpenH264},
+	"windows": {EncoderNVD3D, EncoderAMF, EncoderAMFPlain, EncoderQSV, EncoderMF, EncoderX264, EncoderOpenH264},
 }
 
 // ErrNoEncoder: the computer has no H.264 encoder.
@@ -90,6 +93,8 @@ func encoderElement(e Encoder, l Layer, name string) (string, error) {
 	case EncoderAMF:
 		return fmt.Sprintf("amfh264enc name=%s usage=ultra-low-latency rate-control=cbr bitrate=%d gop-size=%d preset=speed "+
 			"aud=true ! video/x-h264,profile=constrained-baseline", name, l.Kbps, frames), nil
+	case EncoderAMFPlain:
+		return fmt.Sprintf("amfh264enc name=%s rate-control=cbr bitrate=%d gop-size=%d ! video/x-h264,profile=main", name, l.Kbps, frames), nil
 	case EncoderQSV:
 		return fmt.Sprintf("qsvh264enc name=%s rate-control=cbr bitrate=%d gop-size=%d b-frames=0 ref-frames=1 low-latency=true target-usage=7 "+
 			"cabac=off ! video/x-h264,profile=constrained-baseline", name, l.Kbps, frames), nil

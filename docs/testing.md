@@ -31,6 +31,15 @@ now simulate a home connection on what it sends (`GHOSTSEAT_TEST_NET`), and a re
 - 1080p60 did not even start on a small router queue: a full frame left all at once. The same file spreads it.
 - Not confirmed yet on the connection where it was seen.
 
+## A card that opens and then refuses, 2026-12-27
+
+On a friend's Windows with an AMD card, 0.5.0 started with `amf` and stopped a second later with `not-negotiated`, every
+time. The engine called it a success when the first picture was captured, before any video was encoded.
+
+- A stream now only goes on air after the first encoded frame. A way that fails is left out for the rest of the run, and the next one takes over, also in the middle of a stream (`TestBrokenEncoder`, and `end-to-end.mjs` with `GHOSTSEAT_TEST_BROKEN=vaapi:1`).
+- The order on an AMD card is `amf` with our settings, `amf` with the ones of the driver, Media Foundation, and the CPU.
+- The reason of the refusal is still unknown: nobody here has an AMD card on Windows. The warnings of the encoder now go to the log the person can copy.
+
 ## Groups and panel, 2026-12-27
 
 | What | How it was tested |

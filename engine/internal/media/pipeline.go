@@ -6,6 +6,7 @@ package media
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -139,6 +140,9 @@ func encodePipeline(a attempt, layers [tiers]Layer) (string, error) {
 		enc, err := encoderElement(a.enc, l, t.encoder())
 		if err != nil {
 			return "", err
+		}
+		if name, frames, ok := strings.Cut(os.Getenv("GHOSTSEAT_TEST_BROKEN"), ":"); ok && name == string(a.enc) && t == Main {
+			enc = "identity error-after=" + frames + " ! " + enc
 		}
 		// A closed valve does not even let the conversion happen: a version nobody sees costs nothing.
 		fmt.Fprintf(&b, "t. ! queue max-size-buffers=2 leaky=downstream ! valve name=%s drop=%t ! %s ! %s "+

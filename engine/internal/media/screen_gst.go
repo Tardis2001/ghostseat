@@ -58,6 +58,43 @@ type follower struct {
 // full frame.
 const vaGap = 3 * time.Second
 
+// encodeWait is how long an encoder has to deliver the first frame. A card may open and only then refuse the picture.
+const encodeWait = 5 * time.Second
+
+// errNoVideo: the encoder opened, but nothing came out of it.
+var errNoVideo = errors.New("the encoder delivered no video")
+
+// maxRecoveries is how many times a stream changes encoder by itself.
+const maxRecoveries = 3
+
+// refused are the ways that opened here and then failed. The next streams of this engine do not lose time with them.
+var refused = struct {
+	sync.Mutex
+	ways map[attempt]bool
+}{ways: map[attempt]bool{}}
+
+func refuse(a attempt) {
+	refused.Lock()
+	defer refused.Unlock()
+	refused.ways[a] = true
+}
+
+// trusted takes out the ways that already failed, unless nothing else is left.
+func trusted(all []attempt) []attempt {
+	refused.Lock()
+	defer refused.Unlock()
+	var out []attempt
+	for _, a := range all {
+		if !refused.ways[a] {
+			out = append(out, a)
+		}
+	}
+	if len(out) == 0 {
+		return all
+	}
+	return out
+}
+
 // drainWait is how long to wait for the encoder to finish what it is holding before closing.
 const drainWait = 2 * time.Second
 
@@ -113,6 +150,9 @@ type chain struct {
 	policy     *capturePolicy
 	firstFrame chan struct{}
 	firstOnce  sync.Once
+	// encoded closes when the first finished frame comes out.
+	encoded     chan struct{}
+	encodedOnce sync.Once
 	// branch is the capture, in a pipeline apart from the encoder: when it gets stuck, the video goes on with the last
 	// picture.
 	branch *branch
@@ -258,7 +298,7 @@ func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 	from, o := s.from, s.opts
 	s.mu.Unlock()
 	w, h := from.size()
-	for _, a := range attempts(usable(o), gpuPath, hasElement) {
+	for _, a := range trusted(attempts(usable(o), gpuPath, hasElement)) {
 		layer := q
 		if !a.enc.Hardware() {
 			// Through the CPU, 720p30 is what fits next to a game.
@@ -303,7 +343,7 @@ func (s *gstScreen) build(a attempt, layers [tiers]Layer) (*chain, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &chain{s: s, how: a, layers: layers, pipeline: p, done: make(chan struct{}), broken: make(chan error, 1), policy: newCapturePolicy(time.Now()), firstFrame: make(chan struct{})}
+	c := &chain{s: s, how: a, layers: layers, pipeline: p, done: make(chan struct{}), broken: make(chan error, 1), policy: newCapturePolicy(time.Now()), firstFrame: make(chan struct{}), encoded: make(chan struct{})}
 	c.bridge = p.GetByName(nameSource)
 	c.mixerPad = p.GetByName(nameMixer).GetStaticPad("sink_1")
 	if c.bridge == nil || c.mixerPad == nil {
@@ -318,7 +358,11 @@ func (s *gstScreen) build(a attempt, layers [tiers]Layer) (*chain, error) {
 		if a.enc.va() {
 			c.gates[t] = newBitrateGate(vaGap, layers[t].Kbps, func(kbps int) { c.applyBitrate(t, kbps) })
 		}
-		c.detach = append(c.detach, s.connect(c.sinks[t], t, time.Second/time.Duration(layers[t].FPS), s.video, c.done))
+		c.detach = append(c.detach, s.connect(c.sinks[t], t, time.Second/time.Duration(layers[t].FPS), s.video, c.done, func() {
+			if t == Main {
+				c.encodedOnce.Do(func() { close(c.encoded) })
+			}
+		}))
 	}
 	for _, q := range []string{"capq", "bgq"} {
 		c.fixLatency(p.GetByName(q))
@@ -348,7 +392,7 @@ func (c *chain) fixLatency(queue gst.Element) {
 
 // connect copies each finished frame to out. If out fills up, it waits: that way what gets lost are raw frames
 // before the encoder, never finished ones, which the next ones would miss.
-func (s *gstScreen) connect(sink gstapp.AppSink, tier Tier, each time.Duration, out chan<- EncodedFrame, done <-chan struct{}) func() {
+func (s *gstScreen) connect(sink gstapp.AppSink, tier Tier, each time.Duration, out chan<- EncodedFrame, done <-chan struct{}, ready func()) func() {
 	h := sink.ConnectNewSample(func(sink gstapp.AppSink) gst.FlowReturn {
 		sample := sink.PullSample()
 		if sample == nil {
@@ -367,6 +411,7 @@ func (s *gstScreen) connect(sink gstapp.AppSink, tier Tier, each time.Duration, 
 		if pts := buf.PTS(); pts != gst.ClockTimeNone {
 			f.PTS = time.Duration(pts)
 		}
+		ready()
 		select {
 		case out <- f:
 		case <-done:
@@ -377,7 +422,7 @@ func (s *gstScreen) connect(sink gstapp.AppSink, tier Tier, each time.Duration, 
 	return func() { sink.HandlerDisconnect(h) }
 }
 
-// run starts the encoder and the first capture, and waits for the first picture.
+// run starts the encoder and the first capture, and waits for the first picture to come out encoded.
 func (c *chain) run(ctx context.Context) error {
 	// A single clock for everything: the timestamps of the capture are valid in the encoder from the first frame.
 	clock := gst.SystemClockObtain()
@@ -398,12 +443,35 @@ func (c *chain) run(ctx context.Context) error {
 	}
 	for {
 		err := c.wait(ctx)
+		if err == nil {
+			return c.waitEncoded(ctx)
+		}
 		if !errors.Is(err, ErrStalled) || !c.s.from.slower() {
 			return err
 		}
 		c.s.log.Warn("the capture delivered no picture, trying a more compatible way")
 		c.replaceCapture(restartTimeout)
 	}
+}
+
+// waitEncoded makes sure the encoder really works before anyone is told that the stream is on air.
+func (c *chain) waitEncoded(ctx context.Context) error {
+	t := time.NewTimer(encodeWait)
+	defer t.Stop()
+	var err error
+	select {
+	case <-c.encoded:
+		return nil
+	case err = <-c.broken:
+	case <-t.C:
+		err = errNoVideo
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.s.done:
+		return errNoVideo
+	}
+	refuse(c.how)
+	return err
 }
 
 func (c *chain) wait(ctx context.Context) error {
@@ -413,6 +481,7 @@ func (c *chain) wait(ctx context.Context) error {
 	case <-c.firstFrame:
 		return nil
 	case err := <-c.broken:
+		refuse(c.how)
 		return err
 	case err := <-c.s.errs:
 		return err
@@ -532,6 +601,7 @@ func (c *chain) replaceCapture(reason restartReason) {
 func (s *gstScreen) control() {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	recoveries := 0
 	for {
 		reason := restartNone
 		select {
@@ -559,10 +629,14 @@ func (s *gstScreen) control() {
 		}
 		select {
 		case err := <-c.broken:
-			s.log.Error("the encoder stopped", "err", err)
-			s.fail(err)
 			s.mu.Unlock()
-			return
+			s.log.Error("the encoder stopped", "encoder", c.how.enc, "path", c.how.path, "err", err)
+			if recoveries++; recoveries > maxRecoveries {
+				s.fail(err)
+				return
+			}
+			s.recover(c)
+			continue
 		default:
 		}
 		if reason == restartNone {
@@ -578,6 +652,23 @@ func (s *gstScreen) control() {
 		}
 		s.mu.Unlock()
 	}
+}
+
+// recover goes on with the next encoder when the current one stops in the middle. Viewers stay on the same connection.
+func (s *gstScreen) recover(broken *chain) {
+	s.swapping.Lock()
+	defer s.swapping.Unlock()
+	refuse(broken.how)
+	s.mu.Lock()
+	if s.chain != broken || s.stopped() {
+		s.mu.Unlock()
+		return // Swapped meanwhile.
+	}
+	s.chain = nil
+	q := s.picked
+	s.mu.Unlock()
+	broken.close()
+	_ = s.reassemble(q) // When nothing works, it ends the stream by itself.
 }
 
 // SetQuality swaps the encoder for another one, with the same capture. Viewers get a full frame at the new size and
@@ -707,7 +798,7 @@ func (s *gstScreen) openSound(desc string, feed func(gst.Pipeline)) (gst.Pipelin
 	if !ok {
 		return nil, errors.New("pipeline without a sound output")
 	}
-	s.audioDetach = append(s.audioDetach, s.connect(sink, Main, 20*time.Millisecond, s.audio, s.done))
+	s.audioDetach = append(s.audioDetach, s.connect(sink, Main, 20*time.Millisecond, s.audio, s.done, func() {}))
 	if err := play(p); err != nil {
 		return nil, err
 	}

@@ -13,6 +13,7 @@
 ### Better
 
 - **Video that froze while the sound went on.** Packets lost on the way were never sent again. Now they are, and each frame leaves spread over a few milliseconds instead of all at once.
+- **Streaming that stopped after a second** on some graphics cards. The app now waits for real video before going on air, and moves to the next encoder by itself when a card refuses.
 - In full screen, the controls hide when the mouse stops, wherever it is. A double click no longer opens full screen.
 - Things that happen together make a single sound: leaving while streaming only plays the sound of leaving.
 - **Windows:** the capture engine always closes with the app, even after a crash.

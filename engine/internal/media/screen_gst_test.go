@@ -195,3 +195,52 @@ func TestSourceChangeWithoutStopping(t *testing.T) {
 		t.Error("changed the source of a stream that already stopped")
 	}
 }
+
+// TestBrokenEncoder: a card that opens and then refuses the picture gives way to the next encoder, at the start and in
+// the middle of the stream.
+func TestBrokenEncoder(t *testing.T) {
+	encoders := AvailableEncoders()
+	if len(encoders) < 2 {
+		t.Skip("a single encoder on this computer")
+	}
+	forget := func() {
+		refused.Lock()
+		clear(refused.ways)
+		refused.Unlock()
+	}
+	for name, frames := range map[string]string{"at the start": "1", "in the middle": "60"} {
+		t.Run(name, func(t *testing.T) {
+			forget()
+			defer forget()
+			t.Setenv("GHOSTSEAT_TEST_BROKEN", string(encoders[0])+":"+frames)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			s, err := StartScreen(ctx, ScreenOptions{Kind: SourceScreen, Quality: Qualities["720p30"], Pattern: "smpte"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = s.Stop() }()
+			if frames == "1" && s.Info().Encoder == string(encoders[0]) {
+				t.Fatalf("started with the broken encoder: %+v", s.Info())
+			}
+			last, end := time.Now(), time.After(9*time.Second)
+			for run := true; run; {
+				select {
+				case <-s.Video():
+					last = time.Now()
+				case err := <-s.Err():
+					t.Fatal("the stream ended:", err)
+				case <-end:
+					run = false
+				}
+			}
+			if time.Since(last) > time.Second {
+				t.Errorf("no video for %v", time.Since(last))
+			}
+			if s.Info().Encoder == string(encoders[0]) && len(encoders) > 1 && !s.Info().Hardware {
+				t.Errorf("still on the broken encoder")
+			}
+			t.Logf("%+v", s.Info())
+		})
+	}
+}
