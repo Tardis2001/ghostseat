@@ -89,6 +89,10 @@ await run(async () => {
   await button(caio, 'English').click();
   await button(caio, 'Join a room').waitFor();
   await english(caio, 'page');
+  // On a phone too: the card must not cover the button.
+  await caio.setViewportSize({ width: 390, height: 640 });
+  await button(caio, 'Português').click({ timeout: 3000 });
+  await button(caio, 'Entrar em uma sala').waitFor();
   step('the page follows the browser, and changes');
 
   const host = await openHost({ dir: mkdtempSync(join(tmpdir(), 'ghostseat-language-')), env: EN });
