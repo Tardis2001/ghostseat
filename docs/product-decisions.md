@@ -18,6 +18,7 @@ microphone is never requested.
 - Room timer in the top left corner, the same for everyone.
 - The invite with the code floats in the top right corner and leaves when someone else is in the room.
 - Bottom bar in the order of a Discord call. Leaving is red and apart.
+- The app's own window shows in a stream of the whole screen, to help teach someone. Only its sound stays out. The preview hides there, to avoid a mirror inside a mirror, and the room code is covered.
 
 ## Buttons
 

@@ -182,11 +182,10 @@ func (d *desktop) refresh() float64 { return d.hz }
 func (d *desktop) label() string    { return d.name }
 func (d *desktop) resizes() bool    { return false }
 func (d *desktop) close()           {}
-func (d *desktop) replaces(origin)  {}
 
-// safePreview: with the whole screen, the app asks Windows not to show its window in captures
-// (setContentProtection), so the preview does not become a mirror inside a mirror.
-func (d *desktop) safePreview() bool { return true }
+// safePreview: the app's window shows in a stream of the whole screen, on purpose: it helps to teach someone. There the
+// preview would be a mirror inside a mirror.
+func (d *desktop) safePreview() bool { return d.kind == SourceWindow || d.pattern != "" }
 
 func (d *desktop) slower() bool {
 	if d.compat || d.kind == SourceWindow || d.pattern != "" {

@@ -35,7 +35,6 @@ var required = []string{"pipewiresrc", "fdsrc", "rawaudioparse", "glvideomixer",
 type desktop struct {
 	log     *slog.Logger
 	kind    SourceKind
-	self    int
 	session *portal.Session
 	kwin    *compositor.KWin
 	serial  uint64
@@ -45,14 +44,12 @@ type desktop struct {
 	window  compositor.Window
 	// shm asks for frames through memory. A window that changes size gets stuck when it comes straight from the card.
 	shm bool
-	// unseen: the app's window stayed out of the capture.
-	unseen bool
 	// pattern replaces the screen with a test picture.
 	pattern string
 }
 
 func pick(ctx context.Context, o ScreenOptions) (origin, error) {
-	d := &desktop{log: o.Log, kind: o.Kind, self: o.Self}
+	d := &desktop{log: o.Log, kind: o.Kind}
 	if o.Pattern != "" {
 		d.pattern, d.w, d.h, d.name = o.Pattern, 1920, 1080, "test"
 		if o.Kind == SourceWindow {
@@ -102,7 +99,6 @@ func (d *desktop) ask(ctx context.Context, fps int) error {
 	}
 	snap := d.kwin.Snapshot()
 	if kind == portal.KindMonitor {
-		d.unseen = d.kwin.HideFromCapture(d.self, true)
 		if o, found := compositor.MatchOutput(snap.Outputs, st.X, st.Y, st.HasPosition, st.Width, st.Height); found {
 			d.name, d.window.Output = o.Name, o.Name
 			// The system reports the size already divided by the scale. The picture comes in real pixels.
@@ -170,20 +166,15 @@ func (d *desktop) probe(fps int, timeout time.Duration) (int, int, error) {
 	return 0, 0, ErrStalled
 }
 
-// replaces: the app's window stays out of the capture if the new choice also needs that.
-func (d *desktop) replaces(old origin) {
-	if o, ok := old.(*desktop); ok && d.unseen {
-		o.unseen = false
-	}
-}
-
 func (d *desktop) size() (int, int) { return d.w, d.h }
 func (d *desktop) refresh() float64 { return d.hz }
 func (d *desktop) label() string    { return d.name }
 func (d *desktop) resizes() bool    { return d.pattern == "" }
 
+// safePreview: the app's window shows in a stream of the whole screen, on purpose: it helps to teach someone. There the
+// preview would be a mirror inside a mirror.
 func (d *desktop) safePreview() bool {
-	return d.kind == SourceWindow || d.unseen || d.pattern != ""
+	return d.kind == SourceWindow || d.pattern != ""
 }
 
 func (d *desktop) slower() bool {
@@ -277,9 +268,6 @@ func (d *desktop) close() {
 		d.session.Close()
 	}
 	if d.kwin != nil {
-		if d.unseen {
-			d.kwin.HideFromCapture(d.self, false)
-		}
 		d.kwin.Close()
 	}
 }

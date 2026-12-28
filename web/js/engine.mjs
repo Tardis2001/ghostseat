@@ -89,7 +89,6 @@ export class ScreenPublisher extends EventTarget {
     this.source = source;
     const limits = load();
     this.quality = quality ?? '';
-    if (source === 'screen') bridge.protect(true);
     this.#set('starting');
     this.#off = bridge.engine.listen((m) => this.#onEngine(m));
     try {
@@ -111,7 +110,6 @@ export class ScreenPublisher extends EventTarget {
   change({ source, quality, audio, window, monitor, title }) {
     if (this.status !== 'live' || this.changing || this.source === 'test') return;
     this.changing = { source, quality };
-    bridge.protect(source === 'screen' || this.source === 'screen');
     bridge.engine.send({ op: 'source', source, audio, window, monitor, title });
     this.dispatchEvent(new CustomEvent('stats'));
   }
@@ -121,7 +119,6 @@ export class ScreenPublisher extends EventTarget {
     this.changing = false;
     if (!next) return;
     if (m.error) {
-      bridge.protect(this.source === 'screen');
       log('share', `did not change: ${m.error}`);
       this.dispatchEvent(new CustomEvent('stats'));
       // Closing the list of windows is giving up, not an error.
@@ -133,7 +130,6 @@ export class ScreenPublisher extends EventTarget {
     this.label = m.label ?? '';
     this.hidden = false;
     this.previewSafe = m.preview === true;
-    bridge.protect(this.source === 'screen');
     this.#settle();
     log('share', `changed to ${this.source}, ${m.info.w}x${m.info.h}@${m.info.fps}`);
     this.#tell();
@@ -287,7 +283,6 @@ export class ScreenPublisher extends EventTarget {
     this.fps = -1;
     this.usage = null;
     clearTimeout(this.settleTimer);
-    bridge.protect(false);
     bridge.engine.stop();
     this.#session.setState({ screen: null });
     this.#set(error ? 'error' : 'idle', error);

@@ -187,7 +187,7 @@ export class MineTile extends Tile {
       icon('monitor-up', 40),
       h('strong', {}, p.label || (p.source === 'window' ? 'Janela' : 'Tela inteira')),
       h('span', {}, p.hidden ? 'Janela minimizada. Os espectadores veem uma tela preta.' : audience(n)),
-      !p.previewSafe && h('span', {}, 'A prévia da tela inteira não está disponível neste sistema.'),
+      !p.previewSafe && h('span', {}, 'A prévia fica oculta para não repetir a imagem da sua tela.'),
     ]));
   }
 

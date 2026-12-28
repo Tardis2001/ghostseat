@@ -34,8 +34,6 @@ type origin interface {
 	safePreview() bool
 	// open describes a new capture (up to the proxysink) and returns what to release when it stops.
 	open(p path, fps int) (desc string, release func(), err error)
-	// replaces says that this choice takes the place of old, which is about to close.
-	replaces(old origin)
 	// slower tries a more compatible way of capturing. False when there is no other.
 	slower() bool
 	// resizes says if the capture has to start over when the window changes size.
@@ -241,7 +239,6 @@ func (s *gstScreen) SetSource(ctx context.Context, c Choice) error {
 	s.mu.Unlock()
 	s.stopSound()
 	old.close()
-	from.replaces(before)
 	before.close()
 	s.setHidden(false)
 	if err := s.reassemble(s.picked); err != nil {

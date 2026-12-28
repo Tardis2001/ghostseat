@@ -233,9 +233,6 @@ ipcMain.on('engine:send', (e, m) => ours(e) && engine.send(m));
 ipcMain.on('engine:stop', (e) => ours(e) && engine.stop());
 ipcMain.handle('sources', (e) => (ours(e) && process.platform === 'win32' ? listSources() : []));
 ipcMain.on('usage', (e, on) => ours(e) && watchUsage(on === true));
-// Sharing the whole screen on Windows, the app's window leaves the capture: the preview does not become a mirror
-// inside another. On Linux the engine asks KDE for that.
-ipcMain.on('protect', (e, on) => ours(e) && process.platform === 'win32' && win?.setContentProtection(on === true));
 ipcMain.handle('repo', (e) => ours(e) && shell.openExternal(BRAND.repo));
 // --- the floating window ---
 

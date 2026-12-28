@@ -62,8 +62,8 @@ type Screen interface {
 	// SetSource swaps the screen or window without reconnecting anyone. The current one stays on air while the person
 	// picks, and goes on if they give up (ErrCancelled).
 	SetSource(context.Context, Choice) error
-	// SafePreview says if whoever streams can see the preview without a mirror inside a mirror: it is a window, or
-	// the app's window does not show in the capture.
+	// SafePreview says if whoever streams can see the preview without a mirror inside a mirror: it is a
+	// window. In the whole screen, the app's own window shows too.
 	SafePreview() bool
 	// Captured counts the frames that arrived from the screen.
 	Captured() uint64

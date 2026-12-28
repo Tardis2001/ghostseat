@@ -29,6 +29,7 @@ now simulate a home connection on what it sends (`GHOSTSEAT_TEST_NET`), and a re
 
 - **Cause:** a packet sent again has a number (SSRC) of its own, and pion's pacer refuses numbers it does not know. Every lost packet froze the picture until the next full frame. `engine/internal/send/pacer.go` takes its place.
 - 1080p60 did not even start on a small router queue: a full frame left all at once. The same file spreads it.
+- **A second cause:** after a change of quality, by hand or by the automatic reduction, the viewers were told to wait for a full frame that had already passed. The picture stood still for the 3 seconds a browser waits before asking for another. On two slow cores without a card it happened every time, and no longer does.
 - Not confirmed yet on the connection where it was seen.
 
 ## A card that opens and then refuses, 2026-12-27

@@ -18,7 +18,6 @@ contextBridge.exposeInMainWorld('ghostseat', {
   /** On Linux the list of windows belongs to the system. On Windows it is ours. */
   ownPicker: platform === 'win32',
   sources: () => ipcRenderer.invoke('sources'),
-  protect: (on) => ipcRenderer.send('protect', !!on),
   watchUsage: (on) => ipcRenderer.send('usage', !!on),
   onUsage: (fn) => listen('usage', fn),
   onLog: (fn) => listen('log', fn),
