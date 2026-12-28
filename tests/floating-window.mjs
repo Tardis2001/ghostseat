@@ -79,11 +79,15 @@ try {
     const mine = async () => (linux ? windows().find((w) => /ghostseat/i.test(w.name ?? '')) : { bare: true, ...(await ana.bounds()) });
     const chat = async () => {
       if (linux) return windows().find((w) => /discord/i.test(w.name ?? ''));
-      await ana.waitForTimeout(5000); // PowerShell takes a while to open the window.
-      const a = await ana.evaluate(() => new Promise((r) => {
-        const off = window.ghostseat.engine.listen((m) => m.ev === 'float' && (off(), r(m.float)));
-        window.ghostseat.engine.start().then(() => window.ghostseat.engine.send({ op: 'float', float: { on: true } }));
-      }));
+      // PowerShell takes a while to open the window, more on a busy machine.
+      let a;
+      for (let i = 0; i < 20 && !a?.found; i++) {
+        await ana.waitForTimeout(2000);
+        a = await ana.evaluate(() => new Promise((r) => {
+          const off = window.ghostseat.engine.listen((m) => m.ev === 'float' && (off(), r(m.float)));
+          window.ghostseat.engine.start().then(() => window.ghostseat.engine.send({ op: 'float', float: { on: true } }));
+        }));
+      }
       assert.ok(a.found, 'did not find the Discord window');
       return a.anchor;
     };
