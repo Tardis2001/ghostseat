@@ -59,7 +59,7 @@ sequenceDiagram
     B->>S: SDP answer + ICE candidates
     S->>V: relayed
     V-->>B: ICE checks over LAN, IPv6 and IPv4 (STUN)
-    B==>>V: H.264 + Opus over SRTP, directly
+    B->>V: H.264 + Opus over SRTP, directly
 ```
 
 **What is a signaling server?** Two PCs that have never met cannot find each other. WebRTC needs a common place to
