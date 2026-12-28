@@ -78,7 +78,9 @@ type Peer struct {
 	connected bool
 	everUp    bool
 	choice    chooser
-	tier      media.Tier
+	// tier is the version this person should get, and sending the one they are getting: the old one goes on until the
+	// first full frame of the new one, or the picture would stop while its encoder starts.
+	tier, sending media.Tier
 	// view is what the person is seeing: large, a thumbnail or nothing.
 	view string
 	// needKey: the next frame sent has to be a full one.
@@ -198,10 +200,17 @@ func (p *Peer) step(now time.Time, full [len(allTiers)]media.Layer) (tier media.
 		tier = p.choice.step(now, kbps, full[media.Main].MinKbps, full[media.Low].Kbps, loss)
 	}
 	if tier != p.tier {
-		p.tier, p.needKey = tier, true
+		p.tier = tier
 		p.hub.keyframes[tier].Request()
 	}
 	return tier, kbps, true
+}
+
+// current is the version still going out to this person.
+func (p *Peer) current() media.Tier {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sending
 }
 
 func (p *Peer) newAPI() (*webrtc.API, error) {
@@ -379,7 +388,10 @@ func (p *Peer) pushVideo(f media.EncodedFrame) {
 		p.mu.Unlock()
 		return
 	}
-	if f.Tier != p.tier || (p.needKey && !f.Keyframe) {
+	if f.Keyframe && f.Tier == p.tier {
+		p.sending = p.tier
+	}
+	if f.Tier != p.sending || (p.needKey && !f.Keyframe) {
 		p.mu.Unlock()
 		return
 	}
@@ -474,10 +486,7 @@ func (p *Peer) readRTCP(s *webrtc.RTPSender, video bool) {
 		for _, pkt := range pkts {
 			switch pkt := pkt.(type) {
 			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
-				p.mu.Lock()
-				tier := p.tier
-				p.mu.Unlock()
-				p.hub.keyframes[tier].Request()
+				p.hub.keyframes[p.current()].Request()
 			case *rtcp.ReceiverReport:
 				for _, r := range pkt.Reports {
 					p.mu.Lock()
@@ -499,7 +508,7 @@ func (p *Peer) stats() PeerStats {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
-	out := PeerStats{Peer: p.id, Connected: p.connected, Loss: p.loss, RTTms: rtt, Dropped: p.dropped, Light: p.tier == media.Low, Path: path}
+	out := PeerStats{Peer: p.id, Connected: p.connected, Loss: p.loss, RTTms: rtt, Dropped: p.dropped, Light: p.sending == media.Low, Path: path}
 	if ms := now.Sub(p.lastStats).Milliseconds(); ms > 0 {
 		out.SentKbps = int(int64(p.bytes-p.lastBytes) * 8 / ms)
 	}

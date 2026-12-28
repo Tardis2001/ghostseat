@@ -90,6 +90,7 @@ await run(async () => {
   const back = button(ana, 'Ver em grade');
   await back.click();
   assert.equal(await focused(ana), null);
+  await ana.waitForTimeout(400); // The tiles are still moving.
   const box = await person.boundingBox();
   await ana.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   await ana.waitForTimeout(400);

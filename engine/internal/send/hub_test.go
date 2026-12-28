@@ -247,3 +247,28 @@ func TestWatchingAgainStartsAtFullFrame(t *testing.T) {
 		t.Fatalf("after the full frame, %d frames went out", len(p.videoIn))
 	}
 }
+
+// TestChangingVersionsNeverStopsThePicture: the light encoder may take seconds to deliver the first frame.
+func TestChangingVersionsNeverStopsThePicture(t *testing.T) {
+	p := &Peer{connected: true, videoIn: make(chan media.EncodedFrame, 10)}
+	push := func(tier media.Tier, key bool) bool {
+		p.pushVideo(media.EncodedFrame{Tier: tier, Keyframe: key})
+		select {
+		case f := <-p.videoIn:
+			return f.Tier == tier
+		default:
+			return false
+		}
+	}
+	p.needKey = true
+	if push(media.Main, false) || !push(media.Main, true) || !push(media.Main, false) {
+		t.Fatal("the first frame has to be a full one")
+	}
+	p.tier = media.Low
+	if !push(media.Main, false) || push(media.Low, false) || !push(media.Main, false) {
+		t.Fatal("the normal version stopped before the light one was ready")
+	}
+	if !push(media.Low, true) || push(media.Main, true) || !push(media.Low, false) {
+		t.Fatal("did not change at the first full frame of the light one")
+	}
+}

@@ -211,6 +211,7 @@ func (h *Hub) balance(now time.Time) {
 			continue
 		}
 		used[tier] = true
+		used[p.current()] = true // Until the change is done.
 		if p.id == Preview {
 			continue
 		}
