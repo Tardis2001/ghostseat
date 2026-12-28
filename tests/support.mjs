@@ -157,6 +157,7 @@ export async function wholeButtons(page, where = '.bar button, .tile button, .in
 
 /** Streams the way a person does. */
 export async function share(page, { source = 'Tela inteira', quality = '720p' } = {}) {
+  await page.mouse.move(400, 300 + Math.random() * 40); // The controls hide when the mouse rests.
   await button(page, 'Transmitir').click();
   const box = page.getByRole('dialog');
   await box.getByText(source, { exact: true }).click();
