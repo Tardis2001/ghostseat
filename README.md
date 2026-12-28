@@ -99,7 +99,8 @@ By default anyone with the address can use a server. The owner can close it: at 
 keyword and a number of seats, and turn on the switch that requires one. From then on, everyone types a keyword once.
 
 - The right keyword gives the device a **pass** that lasts 7 days and is renewed at each visit. The browser keeps it in an `HttpOnly` cookie, and the app in its settings. The server stores only its SHA-256.
-- A pass is good for one person at a time. A second one with a copy of it is refused, and whoever crashed gets back in.
+- A pass is good for one person in one room at a time, their own or someone else's. Entering another room leaves the one before.
+- Whoever was in a room when the keyword was turned on finishes that call, and types it next time.
 - A seat belongs to the device. The app also sends a hash of the system's installation id, made for that server only, so a reinstall gets the same seat back. After 7 days away the seat is free, and after 60 the record is erased.
 - Removing someone ends their room at once and blocks that pass and that computer.
 - The panel has one account. The password is stored as a salted scrypt hash, sessions are `HttpOnly` and `SameSite=Strict`, and wrong tries are limited. The first password needs a one-time link: the server prints it when it starts, or it comes from `node scripts/admin-key.mjs`.

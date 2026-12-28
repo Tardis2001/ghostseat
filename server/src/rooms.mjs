@@ -251,10 +251,10 @@ export class Rooms {
     return member.box.map((b) => ({ seq: b.seq, ...b.msg }));
   }
 
-  leave(room, id) {
+  leave(room, id, keep = false) {
     if (!room.members.delete(id)) return;
     this.#changed(room);
-    if (room.members.size === 0) this.#drop(room);
+    if (room.members.size === 0 && !keep) this.#drop(room);
   }
 
   /** Whoever created the room takes someone out of it. */
@@ -267,16 +267,18 @@ export class Rooms {
   }
 
   /**
-   * A pass is good for one person at a time: a copy of it does not bring more people in. `id` is the seat that is
-   * asking, or null for a new one. Whoever crashed and opened again takes the place of the seat they left behind.
+   * A pass is good for one person in one room at a time, so a copy of it brings nobody else in and nobody fills the
+   * server with rooms. Entering another room leaves the one before. `id` is a seat that already exists: it gives way
+   * to the one that came after it. `into` is the room being entered: it does not end for being empty meanwhile.
    */
-  claim(holder, id = null) {
+  claim(holder, { id = null, into = null } = {}) {
     for (const room of [...this.#rooms.values()]) {
       for (const m of [...room.members.values()]) {
         if (m.holder !== holder || m.id === id) continue;
-        if (!m.away && !m.hung) throw new RoomError('pass_in_use', 409);
+        if (id && !m.away) throw new RoomError('pass_in_use', 409);
         room.removed.add(m.id);
-        this.leave(room, m.id);
+        this.leave(room, m.id, room === into);
+        this.onWake(m.id);
       }
     }
   }

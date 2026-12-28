@@ -55,7 +55,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     if (now() - t.t > TOKEN_AGE) throw new RoomError('room_ended', 410);
     // Taken out of the group while away, or while the server was restarting.
     if (t.u && !groups.staying(t.u)) throw new RoomError('no_access', 403);
-    if (t.u && groups.required) rooms.claim(t.u, t.m);
+    if (t.u && groups.required) rooms.claim(t.u, { id: t.m });
     const room = rooms.get(t.r) ?? rooms.create({ code: t.r, short: t.s, createdAt: t.a, password: t.p, ownerId: t.o });
     const member = rooms.enter(room, { id: t.m, name: t.b, client: t.k, order: { n: t.n, color: t.c }, holder: t.u ?? null });
     return { room, member };
@@ -194,7 +194,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
         // Checking the password takes a moment: the room may have ended meanwhile.
         if (rooms.get(room.code) !== room) throw new RoomError('room_not_found', 404);
       }
-      if (holder && groups.required) rooms.claim(holder);
+      if (holder && groups.required) rooms.claim(holder, { into: room });
       return welcome(room, rooms.enter(room, { name, client: clientOf(req, body), holder }));
     },
 
@@ -212,7 +212,8 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       if (!known || body.rev !== room.rev) out.members = rooms.list(room);
       // The new token carries what changed (name, colour) and renews the deadline.
       if (!known) {
-        out.token = token(room, member);
+        // Who was here before the keyword stays until the end of this call. Without a new token, it lasts a day at most.
+        if (member.holder || !groups.required) out.token = token(room, member);
         out.short = room.short;
         out.age = rooms.age(room);
       }

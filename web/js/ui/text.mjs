@@ -19,7 +19,7 @@ const ERRORS = {
   wrong_keyword: 'Palavra-chave incorreta. Confira e tente novamente.',
   group_full: 'Este grupo atingiu o limite de pessoas. Fale com quem enviou a palavra-chave.',
   blocked: 'Este dispositivo não tem mais acesso a este servidor.',
-  pass_in_use: 'Este acesso já está em uso em uma sala. Saia dela e tente novamente.',
+  pass_in_use: 'Você entrou em outra sala com este mesmo acesso.',
   no_access: 'Seu acesso a este servidor foi removido.',
   engine: 'A transmissão foi interrompida por um erro. Tente novamente.',
   window_closed: 'Transmissão encerrada: a janela foi fechada.',

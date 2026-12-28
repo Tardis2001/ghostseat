@@ -379,7 +379,7 @@ test('without a setup key of its own, the server makes one for the first passwor
   assert.equal(createApp(config).setupKey, '');
 });
 
-test('a copied pass lets one person in at a time, and a crash does not lock anyone out', async () => {
+test('a pass is one person in one room, and entering another leaves the one before', async () => {
   const { rooms, post } = await start({ setupDigest });
   const owner = browser(post);
   await owner('/api/admin/setup', { key: SETUP, password: 'a good password' });
@@ -394,19 +394,34 @@ test('a copied pass lets one person in at a time, and a crash does not lock anyo
   await owner('/api/admin/required', { on: true });
   const a = await post('/api/rooms', { name: 'Ana', client: 'app', pass }, asApp);
   assert.equal(a.status, 200);
-  for (let i = 0; i < 5; i++) assert.equal((await post('/api/join', { room: a.room, name: `Copy ${i}`, client: 'app', pass }, asApp)).code, 'pass_in_use');
-  assert.equal((await post('/api/rooms', { name: 'Copy', client: 'app', pass }, asApp)).code, 'pass_in_use');
-  assert.equal((await post('/api/join', { room: a.room, name: 'Bia', client: 'app', pass: other.pass }, asApp)).status, 200);
+  // Five copies at once: only the last one stays, and the others are told why.
+  const copies = [];
+  for (let i = 0; i < 5; i++) copies.push(await post('/api/join', { room: a.room, name: `Copy ${i}`, client: 'app', pass }, asApp));
   const room = rooms.get(a.room);
-  assert.equal(room.members.size, 2);
-  assert.equal((await post('/api/sync', { token: a.token })).status, 200, 'the seat itself goes on');
+  assert.equal(room.members.size, 1);
+  for (const gone of [a, ...copies.slice(0, 4)]) assert.equal((await post('/api/sync', { token: gone.token })).code, 'pass_in_use');
+  assert.equal((await post('/api/sync', { token: copies[4].token })).status, 200);
+  assert.equal((await post('/api/join', { room: a.room, name: 'Bia', client: 'app', pass: other.pass }, asApp)).status, 200);
 
-  // The app crashed: its bell went down. Opening again works, and the old seat is good for nothing.
-  rooms.hungUp(a.me);
-  const back = await post('/api/join', { room: a.room, name: 'Ana', client: 'app', pass }, asApp);
-  assert.equal(back.status, 200);
-  assert.equal((await post('/api/sync', { token: a.token })).code, 'pass_in_use');
-  assert.equal(room.members.size, 2);
-  await post('/api/leave', { token: back.token });
-  assert.equal((await post('/api/join', { room: a.room, name: 'Ana', client: 'app', pass }, asApp)).status, 200, 'after leaving, the pass is free');
+  // One room at a time: each new one closes the one before, so nobody fills the server.
+  let last;
+  for (let i = 0; i < 6; i++) last = await post('/api/rooms', { name: 'Ana', client: 'app', pass }, asApp);
+  assert.equal(last.status, 200);
+  assert.equal(rooms.count().rooms, 2, 'the one where Bia is, and the last one');
+  assert.equal(room.members.size, 1);
+});
+
+test('who was in before the keyword finishes the call, without renewing it', async () => {
+  const { rooms, post } = await start({ setupDigest });
+  const owner = browser(post);
+  await owner('/api/admin/setup', { key: SETUP, password: 'a good password' });
+  await owner('/api/admin/group', { op: 'add', name: 'Friends', keyword: 'forest' });
+  const a = await post('/api/rooms', { name: 'Ana', client: 'app' }, asApp);
+  assert.ok((await post('/api/sync', { token: a.token, boot: 'another' })).token, 'with no keyword, it renews');
+  await owner('/api/admin/required', { on: true });
+  const s = await post('/api/sync', { token: a.token, boot: 'another' });
+  assert.deepEqual([s.status, s.token], [200, undefined]);
+  await post('/api/leave', { token: a.token });
+  assert.equal((await post('/api/join', { room: a.room, name: 'Ana', client: 'app' }, asApp)).code, 'keyword_needed');
+  assert.equal(rooms.count().people, 0);
 });

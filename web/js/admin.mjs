@@ -266,8 +266,7 @@ function removeMember(m) {
   if (!g) return;
   const next = field('Nova palavra-chave', { value: suggestion(), maxLength: 80, autocomplete: 'off', autocapitalize: 'none', spellcheck: false });
   next.el.classList.add('expand');
-  next.el.hidden = true;
-  const change = h('input', { type: 'checkbox', onchange: () => (next.el.hidden = !change.checked) });
+  const change = h('input', { type: 'checkbox', checked: true, onchange: () => (next.el.hidden = !change.checked) });
   ask({
     title: `Remover ${m.name || 'esta pessoa'}?`,
     button: 'Remover',

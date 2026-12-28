@@ -113,7 +113,7 @@ await run(async () => {
   step('a full group lets nobody else in, and a lower limit took nobody out');
 
   await button(owner, 'Remover Bia').click();
-  await box.getByLabel(/Alterar também/).click();
+  assert.ok(await box.getByLabel(/Alterar também/).isChecked(), 'changing the keyword is the suggestion');
   await box.getByLabel('Nova palavra-chave').fill('outro segredo');
   await shot(owner, 'panel-remove');
   await button(box, 'Remover').click();
