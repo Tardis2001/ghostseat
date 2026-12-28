@@ -139,6 +139,7 @@ export function roomView(api, session, leave) {
       if (!tile) {
         tile = key === 'mine' ? new MineTile(key, { onPick }) : key.endsWith(':screen') ? new StreamTile(key, session, m, { onPick, onRemove }) : new PersonTile(key, session, { onPick, onRemove });
         tile.fresh = true;
+        if (key === 'mine') tile.nameOf = (id) => session.member(id)?.name ?? 'Espectador';
         // Stopping and resuming changes what each person sends: work out the size of each tile again.
         tile.el.addEventListener('watching', () => {
           arrange({ animate: false });

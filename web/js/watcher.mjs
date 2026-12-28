@@ -185,6 +185,7 @@ export class Watcher extends EventTarget {
       at: performance.now(),
       video,
       audio,
+      codec: all.get(video?.codecId)?.mimeType?.replace('video/', ''),
       rttMs: pair?.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null,
       path: pair ? pathOf(local, remote) : null,
     };

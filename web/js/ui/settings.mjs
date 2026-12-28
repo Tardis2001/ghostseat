@@ -7,6 +7,7 @@ import { icon } from './icons.mjs';
 import { row, toggle } from './controls.mjs';
 import { serverRow } from './server.mjs';
 import { play, setSounds, soundsOn } from './sounds.mjs';
+import { setStats, statsOn } from './stats.mjs';
 import { spoken, updateControl } from './updates.mjs';
 
 const bridge = globalThis.ghostseat;
@@ -48,16 +49,18 @@ function choice(name, options, note, onChange) {
 /** What is also there on the browser page. */
 function common(close) {
   const sounds = toggle({ checked: soundsOn(), onchange: () => (setSounds(sounds.checked), play('joined')) });
+  const stats = toggle({ checked: statsOn(), onchange: () => setStats(stats.checked) });
   return {
     title: h('div.title', {}, h('h2', {}, 'Configurações'), h('button.round', { type: 'button', 'aria-label': 'Fechar', onclick: close }, icon('x', 18))),
     sounds: h('section', {}, h('h3', {}, 'Sons'), row('Efeitos sonoros', 'Avisos de entrada, saída, transmissão e câmera. Não são transmitidos.', sounds).el),
-    help: h('section', {}, h('h3', {}, 'Suporte'), row('Log de depuração', 'Dados técnicos para suporte. Não inclui nomes, senhas, links ou IPs.', copyLogButton()).el),
+    help: h('section', {}, h('h3', {}, 'Suporte'), row('Estatísticas da transmissão', 'Mostra taxa de bits, FPS, latência e perda sobre cada transmissão. Só você vê.', stats).el, row('Log de depuração', 'Dados técnicos para suporte. Não inclui nomes, senhas, links ou IPs.', copyLogButton()).el),
   };
 }
 
 function openWebSettings() {
   const { title, sounds, help } = common(() => box.close());
   const box = dialog(title, sounds, help);
+  box.classList.add('wide');
   return box;
 }
 

@@ -4,6 +4,7 @@ import { Watcher } from '../watcher.mjs';
 import { copyLogButton } from './copylog.mjs';
 import { fill, h, store } from './dom.mjs';
 import { icon, setIcon } from './icons.mjs';
+import { received, sent, statsBox } from './stats.mjs';
 import { audience } from './text.mjs';
 
 const initial = (name) => ([...name][0] ?? '?').toLocaleUpperCase('pt-BR');
@@ -139,7 +140,8 @@ export class MineTile extends Tile {
       store.set('preview', this.wanted);
       this.refresh();
     } });
-    this.el.append(this.video, this.middle, this.label, this.marks);
+    this.stats = statsBox();
+    this.el.append(this.video, this.middle, this.stats.el, this.label, this.marks);
     // With the window hidden or minimised, the preview costs nothing.
     this.onVisible = () => this.refresh();
     document.addEventListener('visibilitychange', this.onVisible);
@@ -149,6 +151,7 @@ export class MineTile extends Tile {
     this.publisher = publisher;
     this.name = name ?? this.name;
     this.refresh();
+    this.stats.show(publisher.status === 'live' ? sent(publisher, this.nameOf ?? (() => 'Espectador')) : []);
   }
 
   describe() {
@@ -214,7 +217,8 @@ export class StreamTile extends Tile {
     this.wanted = true;
     this.eye = h('button.round', { type: 'button', title: 'Parar de assistir', 'aria-label': 'Parar de assistir', onclick: () => this.halt() }, icon('eye', 18));
     this.still = h('canvas.still', { width: 480, height: 270, hidden: true });
-    this.el.append(this.video, this.still, this.middle, this.label, this.marks, this.volume);
+    this.stats = statsBox();
+    this.el.append(this.video, this.still, this.middle, this.stats.el, this.label, this.marks, this.volume);
     this.setVolume(1, false);
     this.open();
   }
@@ -337,12 +341,19 @@ export class StreamTile extends Tile {
       buffer: frames ? Math.round((d('jitterBufferDelay') / frames) * 1000) : 0,
       lost: s.video.packetsLost ?? 0,
       size: `${s.video.frameWidth ?? 0}x${s.video.frameHeight ?? 0}`,
+      codec: s.codec ?? '–',
+      loss: d('packetsLost') / Math.max(1, d('packetsLost') + d('packetsReceived')),
+      dropped: s.video.framesDropped ?? 0,
+      freezes: s.video.freezeCount ?? 0,
+      frozen: s.video.totalFreezesDuration ?? 0,
     };
+    this.stats.show(received(this.watcher.numbers));
     this.last = s;
   }
 
   close(tell = true) {
     clearInterval(this.timer);
+    this.stats.show([]);
     this.watcher?.stop({ tell });
     this.watcher = null;
     this.video.srcObject = null;

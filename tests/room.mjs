@@ -210,6 +210,23 @@ await run(async () => {
   assert.match(await audienceOf(ana, 'Sua transmissão'), /^2 espectadores: Bia, Caio$/);
   step('each stream says how many watch it, and who');
 
+  // Statistics: off until asked, for the viewer and for who streams.
+  assert.equal(await bia.locator('.stats:visible').count(), 0);
+  for (const page of [ana, bia]) {
+    await page.mouse.move(400, 300 + Math.random() * 40);
+    await button(page, 'Configurações').click();
+    await page.getByRole('dialog').getByLabel('Estatísticas da transmissão').check();
+    await page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+  }
+  const arrives = await bia.waitForFunction(() => [...document.querySelectorAll('.stats:not([hidden])')].map((d) => d.innerText).find((t) => /Recebendo\s+[1-9\d,]+ Mbps/.test(t)), null, { timeout: 8000 }).then((v) => v.jsonValue());
+  for (const what of [/\d+ × \d+, \d+ FPS/, /H264/, /Latência da rede\s+\d+ ms/, /Pacotes perdidos\s+0,0%/, /Rede local|Internet/]) assert.match(arrives, what);
+  const leaves = await ana.waitForFunction(() => { const t = document.querySelector('.tile.mine .stats:not([hidden])')?.innerText; return /Velocidade estimada\s+[\d,]+ Mbps/.test(t) && t; }, null, { timeout: 8000 }).then((v) => v.jsonValue());
+  for (const what of [/Codificador\s+\w+/, /Enviando no total/, /Bia/, /Caio/]) assert.match(leaves, what);
+  await bia.screenshot({ path: join(shots, 'room-stats.png') });
+  await ana.screenshot({ path: join(shots, 'room-stats-mine.png') });
+  await bia.waitForTimeout(300);
+  step('statistics of what arrives and of what goes out to each person, only for who turns them on');
+
   // Two clicks never open full screen. In full screen, the controls hide even with the mouse still over a button.
   const tileBox = await bia.locator('.tile.stream').first().boundingBox();
   await bia.mouse.dblclick(tileBox.x + tileBox.width / 2, tileBox.y + tileBox.height / 2);
