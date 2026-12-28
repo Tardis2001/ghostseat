@@ -22,7 +22,7 @@ const net = new Set(WORDS.filter((w) => !FINE.has(w)));
 const plain = (w) => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Files where Portuguese is the point: texts for people, and names kept for versions still in use. */
-const SKIP = /^\.gitignore$|package-lock\.json$|go\.sum$|^LICENSE$|\.(?:png|jpg|ico|woff2|ogg|h264)$|^docs\/ui-writing\.md$|^scripts\/check-english\.mjs$|^server\/src\/config\.mjs$|^packaging\/flatpak\/app\./;
+const SKIP = /^\.gitignore$|package-lock\.json$|go\.sum$|^LICENSE$|\.(?:png|jpg|ico|woff2|ogg|h264)$|^docs\/ui-writing\.md$|^README\.pt-BR\.md$|^scripts\/check-english\.mjs$|^server\/src\/config\.mjs$|^packaging\/flatpak\/app\./;
 /** `english-ok` at the end of a line lets it through, for words older versions still use. */
 const ALLOWED = 'english-ok';
 

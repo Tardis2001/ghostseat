@@ -38,8 +38,8 @@ Todos se atualizam sozinhos, exceto o navegador, que é sempre a versão mais re
 - Várias pessoas transmitem ao mesmo tempo. Cada espectador escolhe o que assistir, transmissão por transmissão.
 - Câmera com uma prévia privada. O microfone nunca é solicitado.
 - Uma janela flutuante sempre no topo, que abre no canto da janela do Discord.
-- Codifica na placa de vídeo (VA-API, NVENC, AMF, QSV), com alternativa em software, e reduz a qualidade quando a
-  conexão ou o computador não dão conta.
+- Codifica na placa de vídeo (VA-API, NVENC, AMF, QSV), com alternativa em software. Quando o computador ou a
+  conexão não dão conta, o app avisa e deixa a escolha com a pessoa.
 
 ## Como funciona
 
@@ -112,7 +112,7 @@ com uma palavra-chave e um número de lugares, e liga a chave que exige uma. A p
 
 - **Linux:** o portal ScreenCast para a imagem. Para o som, os nós do PipeWire são ligados um a um, depois que uma regra avalia o programa e toda a família de processos dele. Na dúvida, o som fica de fora. Scripts do KWin informam a posição das janelas. O Flatpak roda só a interface dentro do sandbox: o engine precisa enxergar processos e o KWin, então roda no host (`app/sandbox.mjs`).
 - **Windows:** Windows Graphics Capture para a imagem e WASAPI process loopback para o som.
-- Duas camadas: a qualidade escolhida e uma leve (480p30, 1,2 Mbps), codificadas só quando alguém precisa. Com placa de vídeo, até mais duas para espectadores que escolhem outra qualidade. A estimativa de banda é o GCC do pion, com uma recuperação mais rápida por cima.
+- Duas camadas: a qualidade escolhida e uma leve para miniaturas (480p30, 1,2 Mbps), codificadas só quando alguém precisa. Com placa de vídeo, até mais duas para espectadores que escolhem outra qualidade. A estimativa de banda é o GCC do pion, com uma recuperação mais rápida por cima.
 
 ### Atualizações
 
@@ -148,7 +148,7 @@ cd tests && npm install          # testes de tela: apps e navegador reais, sem j
 | `room.mjs`, `clicks.mjs`, `dialogs.mjs` | Quadros, botões que respondem em toda a área, diálogos que nunca mudam de tamanho sozinhos |
 | `panel.mjs` | Palavra-chave no app e no navegador, e o painel do dono desde a primeira senha até remover alguém |
 | `host.mjs` | O app do servidor: porta, endereço, painel sem login, e um cliente que muda para ele |
-| `settings.mjs`, `camera.mjs` | Limites, redução automática, câmera |
+| `settings.mjs`, `camera.mjs` | Limites, avisos, câmera |
 | `floating-window.mjs` | Janela flutuante ao lado de um Discord falso, dentro de um KWin invisível |
 | `sound-split.mjs` | Discord e o próprio app ficam fora do som capturado, em um PipeWire privado |
 | `flatpak-update.mjs`, `file-update.mjs` | Instalar uma versão, atualizar para a seguinte, abrir de novo |
