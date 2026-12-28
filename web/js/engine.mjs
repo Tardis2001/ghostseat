@@ -10,8 +10,14 @@ const bridge = globalThis.ghostseat;
 /** The name of the preview in the engine (engine/internal/send/hub.go). */
 const ME = 'me';
 
+/** An engine that closes again within this time stays closed, with the error on the screen. */
+const RESCUE_MS = 60_000;
+
 /** Eventos: `status` (idle, starting, live, error) e `stats`. */
 export class ScreenPublisher extends EventTarget {
+  /** What the person chose, and when the stream last came back by itself. */
+  #chosen = null;
+  #rescued = -Infinity;
   #session;
   #off = null;
   #candidates = new Map();
@@ -86,6 +92,7 @@ export class ScreenPublisher extends EventTarget {
 
   async start({ source, quality, audio, window, monitor, title }) {
     if (this.status === 'live' || this.status === 'starting') return;
+    this.#chosen = { source, quality, audio, window, monitor, title };
     this.source = source;
     const limits = load();
     this.quality = quality ?? '';
@@ -109,7 +116,7 @@ export class ScreenPublisher extends EventTarget {
   /** Swaps the screen or window without reconnecting anyone. The current one stays on air until the new one is ready. */
   change({ source, quality, audio, window, monitor, title }) {
     if (this.status !== 'live' || this.changing || this.source === 'test') return;
-    this.changing = { source, quality };
+    this.changing = { source, quality, audio, window, monitor, title };
     bridge.engine.send({ op: 'source', source, audio, window, monitor, title });
     this.dispatchEvent(new CustomEvent('stats'));
   }
@@ -126,6 +133,7 @@ export class ScreenPublisher extends EventTarget {
       return;
     }
     this.source = next.source;
+    this.#chosen = { ...this.#chosen, ...next };
     this.info = this.first = m.info;
     this.label = m.label ?? '';
     this.hidden = false;
@@ -249,7 +257,13 @@ export class ScreenPublisher extends EventTarget {
       // Closing the list of windows is giving up, not an error.
       this.#finish(m.error === 'cancelled' ? '' : m.error);
     } else if (m.ev === 'exit') {
-      this.#finish('engine');
+      const again = this.status === 'live' && bridge.ownPicker && performance.now() - this.#rescued > RESCUE_MS;
+      this.#finish(again ? '' : 'engine');
+      if (!again) return;
+      // Where the choice is known, the stream comes back by itself. On Linux the system would ask what to share again.
+      this.#rescued = performance.now();
+      log('share', 'the engine closed: starting again');
+      this.start(this.#chosen);
     }
   }
 

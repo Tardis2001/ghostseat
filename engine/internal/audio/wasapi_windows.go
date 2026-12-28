@@ -92,7 +92,14 @@ const (
 // com is any COM interface: a pointer to its table of functions.
 type com struct{ vtbl *[32]uintptr }
 
+// errNoObject: Windows said it worked, but gave nothing. It happens when a program closes its sound at the very moment
+// of the listing.
+var errNoObject = errors.New("Windows delivered no object")
+
 func (c *com) call(i int, args ...uintptr) error {
+	if c == nil || c.vtbl == nil {
+		return errNoObject
+	}
 	r, _, _ := syscall.SyscallN(c.vtbl[i], append([]uintptr{uintptr(unsafe.Pointer(c))}, args...)...)
 	if int32(r) < 0 {
 		return syscall.Errno(uint32(r))
@@ -112,8 +119,13 @@ func (c *com) query(iid *windows.GUID) (*com, error) {
 	return out, err
 }
 
-// withCOM runs f in a thread with COM on.
-func withCOM(f func() error) error {
+// withCOM runs f in a thread with COM on. A mistake in it costs the sound, never the whole stream.
+func withCOM(f func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("sound: %v", r)
+		}
+	}()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if err := windows.CoInitializeEx(0, windows.COINIT_MULTITHREADED); err != nil && !errors.Is(err, syscall.Errno(1)) {

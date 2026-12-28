@@ -2,7 +2,7 @@
 // away within seconds. Usage: node tests/crash.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, step } from './support.mjs';
+import { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, step } from './support.mjs';
 
 const server = await new Server(7826).start();
 /** The open engines, with the number of each one. */
@@ -21,6 +21,16 @@ await run(async () => {
   await playing(bia);
   const mine = engines().filter((p) => !before.has(p));
   assert.equal(mine.length, 1, 'the engine should be open');
+  if (process.platform === 'win32') {
+    // Only the engine dies: the stream comes back by itself, with the same choice.
+    process.kill(Number(mine[0]), 'SIGKILL');
+    await ana.waitForTimeout(1500);
+    await button(ana, 'Parar transmissão').waitFor({ timeout: 20_000 });
+    await playing(bia);
+    mine[0] = engines().find((p) => !before.has(p));
+    assert.ok(mine[0], 'a new engine should be open');
+    step('when only the engine dies, the stream comes back by itself');
+  }
   const t = Date.now();
   process.kill(ana.pid, 'SIGKILL');
   // The engine gives itself 3 s to close (engine/cmd/engine/main.go).
