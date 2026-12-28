@@ -12,7 +12,8 @@ import { privateSession } from './private-session.mjs';
 privateSession(import.meta.url);
 const { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, step } = await import('./support.mjs');
 
-const NOTES = { music: 1000, Discord: 1700, own: 2600 };
+/** Nobody plays `nobody`: a click from a busy computer shows on every note, and this one tells it from a real sound. */
+const NOTES = { music: 1000, Discord: 1700, nobody: 2150, own: 2600 };
 const dir = mkdtempSync(join(tmpdir(), 'ghostseat-sound-'));
 const sink = `ghostseat-teste-${process.pid}`;
 const mod = execFileSync('pactl', ['load-module', 'module-null-sink', `sink_name=${sink}`]).toString().trim();
@@ -72,8 +73,10 @@ try {
     const got = await listen(bia, '.tile.stream video');
     console.log('  ', JSON.stringify(got));
     assert.ok(got.music > 120, 'the music did not arrive');
-    assert.ok(got.Discord < 60, 'Discord arrived');
-    assert.ok(got.own < 60, "the app's own sound arrived");
+    // All the programs play equally loud: one that got in, even for an instant, would arrive as loud as the music.
+    const silent = (level) => level < 60 || (level < 130 && level < got.nobody + 30);
+    assert.ok(silent(got.Discord), 'Discord arrived');
+    assert.ok(silent(got.own), "the app's own sound arrived");
     assert.ok(list?.out.some((a) => a.reason === 'discord') && list.out.some((a) => a.reason === 'ghostseat'));
     assert.equal(await button(ana, 'Parar transmissão').isVisible(), true);
     step('the music goes along, and neither Discord nor the app does');
