@@ -307,6 +307,12 @@ function changePassword() {
   });
 }
 
+function saveFile(text, name) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  h('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 /** At the computer of the server there is no password to repeat: the one typed here only protects the file. */
 function downloadCopy() {
   const mine = passwordField('Senha do painel', { autocomplete: 'current-password' });
@@ -320,14 +326,31 @@ function downloadCopy() {
     ],
     async run() {
       const { file } = await post('backup', { password: host ? passwords.read() : mine.input.value });
-      const url = URL.createObjectURL(new Blob([file], { type: 'application/json' }));
       const today = new Date();
       const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-      h('a', { href: url, download: `ghostseat-grupos-${date}.json` }).click(); // english-ok
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      saveFile(file, `ghostseat-grupos-${date}.json`); // english-ok
       return 'Cópia baixada';
     },
   });
+}
+
+/** The key goes straight to a file: it is not shown, so it does not end up in a picture of the screen. */
+function makeCopyKey() {
+  const mine = passwordField('Senha do painel', { autocomplete: 'current-password' });
+  ask({
+    title: latest.copyKey ? 'Trocar a chave de cópia?' : 'Criar chave de cópia',
+    button: latest.copyKey ? 'Trocar' : 'Criar',
+    children: [mine.el, h('p.sub', {}, `A chave vai para um arquivo e só permite baixar a cópia dos grupos, que continua protegida pela senha do painel. ${latest.copyKey ? 'A chave atual deixa de funcionar.' : 'Alterar a senha do painel cancela a chave.'}`)],
+    async run() {
+      const { key } = await post('copy-key', { op: 'make', password: mine.input.value });
+      saveFile(`${JSON.stringify({ address: location.origin, key }, null, 1)}\n`, 'ghostseat-chave-de-copia.json'); // english-ok
+      return 'Chave criada';
+    },
+  });
+}
+
+async function removeCopyKey() {
+  if (await confirm({ title: 'Apagar a chave de cópia?', text: 'O programa que baixa a cópia com ela deixa de funcionar.', yes: 'Apagar' })) await act(() => post('copy-key', { op: 'remove' }), 'Chave apagada');
 }
 
 async function restoreCopy() {
@@ -391,6 +414,9 @@ function panel() {
   const none = h('p.sub', {}, 'Nenhum grupo. Adicione um para criar a primeira palavra-chave.');
   const copy = row('Cópia dos grupos', 'Um arquivo protegido por senha, para refazer tudo se o servidor for perdido.', h('div.actions', {},
     h('button.btn', { type: 'button', onclick: downloadCopy }, 'Baixar cópia'), h('button.btn', { type: 'button', onclick: restoreCopy }, 'Restaurar')));
+  const make = h('button.btn', { type: 'button', onclick: makeCopyKey });
+  const drop = h('button.btn', { type: 'button', onclick: removeCopyKey }, 'Apagar');
+  const copyKey = row('Chave de cópia', '', h('div.actions', {}, make, drop));
   const state = h('p.state', { role: 'status' });
   const folder = h('code');
   const password = h('button.btn', { type: 'button', onclick: changePassword }, 'Alterar senha');
@@ -402,7 +428,7 @@ function panel() {
     h('div.rows.boxed', {}, needed.el),
     h('header.list', {}, h('h2', {}, 'Grupos'), h('button.btn.primary', { type: 'button', onclick: () => editGroup() }, 'Adicionar grupo')),
     groups, none,
-    h('div.rows.boxed', {}, copy.el),
+    h('div.rows.boxed', {}, copy.el, !host && copyKey.el),
     h('p.sub.fine', {}, 'Grupos, nomes, últimos acessos e a senha deste painel (só um código que não permite descobri-la) ficam no servidor, na pasta ', folder, '. A página pública não tem acesso a ela.'))); // english-ok
   return { el, update(s) {
     latest = s;
@@ -414,6 +440,10 @@ function panel() {
     if (!document.querySelector('dialog[open]')) required.checked = s.required;
     required.disabled = !s.groups.length && !s.required;
     needed.note(required.disabled ? 'Adicione um grupo para poder ativar.' : 'Só quem estiver em um grupo pode usar o servidor.');
+    put(make, s.copyKey ? 'Trocar' : 'Criar chave');
+    drop.hidden = !s.copyKey;
+    const used = s.copyKey?.used ? `Última cópia ${ago(Date.now() - s.copyKey.used)}.` : 'Ainda não foi usada.';
+    copyKey.note(s.copyKey ? `Só permite baixar a cópia. ${used}` : 'Permite que um programa baixe a cópia antes de cada atualização, e nada mais.');
     showGroups(s.groups);
     none.hidden = s.groups.length > 0;
   }, connected(ok) {

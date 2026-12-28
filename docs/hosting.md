@@ -116,6 +116,11 @@ on the switch that asks for one. Until then, anyone with the address can create 
 type. **Restaurar** replaces what the server has with it, also on a new server, after showing what is inside. Whoever was <!-- english-ok -->
 taken out since then stays out. Without that password, nobody opens the file, not even you.
 
+**Chave de cópia** makes a key that only downloads that copy, for a program that saves one before each update. Put the <!-- english-ok -->
+file in `docs/private/copy-key.json` and run `node scripts/fetch-copy.mjs <output file>`. The copy still opens only with
+the panel's password. Changing that password ends the key. Whoever finds the key cannot read the groups or change
+anything, but keep it private all the same.
+
 In the window there is no login, because whoever is at the computer already controls it. To open the panel from
 elsewhere, create a password in it first.
 

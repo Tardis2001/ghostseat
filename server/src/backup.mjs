@@ -14,9 +14,17 @@ const MAX_PLAIN = 32 * 1024 * 1024;
 const keyOf = (password, salt) => scryptAsync(String(password).slice(0, 200).normalize('NFC'), salt, 32, COST);
 const head = (version) => Buffer.from(`${KIND}:${version}`);
 
-export async function sealBackup(content, password) {
-  const [salt, iv] = [randomBytes(16), randomBytes(12)];
-  const c = createCipheriv('aes-256-gcm', await keyOf(password, salt), iv);
+/** What a password turns into for a file. Whoever keeps this can make copies, but not find out the password. */
+export async function lockOf(password) {
+  const salt = randomBytes(16);
+  return { salt, key: await keyOf(password, salt) };
+}
+
+export const sealBackup = async (content, password) => sealWith(content, await lockOf(password));
+
+export function sealWith(content, { salt, key }) {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
   c.setAAD(head(1));
   const body = Buffer.concat([c.update(gzipSync(JSON.stringify(content))), c.final()]);
   return `${JSON.stringify({ kind: KIND, version: 1, data: Buffer.concat([salt, iv, c.getAuthTag(), body]).toString('base64') }, null, 1)}\n`;

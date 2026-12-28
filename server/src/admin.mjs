@@ -92,12 +92,13 @@ export class Admin {
     return this.#choose(password);
   }
 
-  #version() {
+  /** Changes with the password, and says nothing about it. What was allowed under the old password can tell. */
+  get version() {
     return digest(this.#saved.password).toString('base64url').slice(0, 16);
   }
 
   #session(since) {
-    return this.#tokens.seal({ admin: this.#version(), since, seen: this.#now() });
+    return this.#tokens.seal({ admin: this.version, since, seen: this.#now() });
   }
 
   /** For the window of the server app: whoever sits at the computer needs no password. Ends with the program. */
@@ -114,7 +115,7 @@ export class Admin {
   session(cookie) {
     const s = this.#tokens.open(cookie);
     if (s?.admin === this.#here) return { local: true, renewed: null };
-    if (!this.ready || !s || typeof s.admin !== 'string' || s.admin !== this.#version()) return null;
+    if (!this.ready || !s || typeof s.admin !== 'string' || s.admin !== this.version) return null;
     const now = this.#now();
     if (now - s.seen > IDLE_MS || now - s.since > LONGEST_MS) return null;
     return { renewed: now - s.seen > 15 * 60_000 ? this.#session(s.since) : null };

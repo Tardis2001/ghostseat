@@ -2,6 +2,7 @@
 // Usage: node tests/panel.mjs
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { answer, button, openApp, openBrowser, run, Server, shots, step } from './support.mjs';
 
@@ -158,6 +159,19 @@ await run(async () => {
   assert.equal(await owner.locator('.member', { hasText: 'Aninha' }).count(), 1);
   assert.equal(await button(ana, 'Copiar link').count(), 1, 'whoever is in the copy stays in the room');
   step('a copy of the groups goes out with the password, and comes back after a yes');
+
+  await owner.waitForTimeout(400);
+  await button(owner, 'Criar chave').click();
+  await box.getByLabel('Senha do painel').fill(PASSWORD);
+  const [keyFile] = await Promise.all([owner.waitForEvent('download'), button(box, 'Criar').click()]);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(await keyFile.path(), 'utf8'))), ['address', 'key']);
+  await owner.getByText('Ainda não foi usada.').waitFor();
+  await shot(owner, 'panel-copy-key');
+  await owner.waitForTimeout(400);
+  await button(owner, 'Apagar').click();
+  await answer(owner, 'Apagar');
+  await button(owner, 'Criar chave').waitFor();
+  step('the key of the copy goes to a file, and can be ended');
 
   await server.kill();
   await owner.getByText('Sem conexão. Tentando novamente…').waitFor({ timeout: 10_000 });

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Admin, goodPassword } from './admin.mjs';
 import { openBackup, sealBackup } from './backup.mjs';
 import { ROOT } from './config.mjs';
+import { CopyKey } from './copy-key.mjs';
 import { emptyData, Groups } from './groups.mjs';
 import { RateLimiter } from './limits.mjs';
 import { checkPassword, cleanName, hashPassword, isRoomCode, readShortCode, RoomError, Rooms } from './rooms.mjs';
@@ -39,7 +40,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   const files = loadStatic(web);
   // Without a data folder (tests), everything stays in memory.
   const keep = (name) => (config.data ? new Store(join(config.data, name)) : { read: (d) => d, write() {} });
-  const [groupStore, adminStore, beforeStore] = [keep('groups.json'), keep('admin.json'), keep('groups-before-restore.json')];
+  const [groupStore, adminStore, beforeStore, copyKeyStore] = ['groups.json', 'admin.json', 'groups-before-restore.json', 'copy-key.json'].map(keep);
   const data = groupStore.read(emptyData());
   const groups = new Groups({ data, save: () => groupStore.write(data), tokens: new Tokens(`${config.secret}:groups`), secret: config.secret, now });
   const saved = adminStore.read(null);
@@ -47,6 +48,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   const setupKey = saved || config.setupDigest ? '' : randomBytes(24).toString('base64url');
   const setupDigest = setupKey ? createHash('sha256').update(setupKey).digest('hex') : config.setupDigest;
   const admin = new Admin({ saved, save: (v) => adminStore.write(v), tokens: new Tokens(`${config.secret}:admin`), setupDigest, now });
+  const copyKey = new CopyKey({ saved: copyKeyStore.read(null), save: (v) => copyKeyStore.write(v), tokens: new Tokens(`${config.secret}:copy-key`), version: () => (admin.ready ? admin.version : null), now });
 
   const token = (room, m) =>
     tokens.seal({ r: room.code, s: room.short, a: room.createdAt, p: room.password, o: room.ownerId, m: m.id, b: m.base, n: m.n, c: m.color, k: m.client, u: m.holder ?? undefined, t: now() });
@@ -272,7 +274,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       const session = admin.session(cookie(req, SESSION));
       if (!session) return { signedIn: false, ready: admin.ready, setup: admin.opens(body.key) };
       if (session.renewed) giveSession(req, session.renewed);
-      return { signedIn: true, ready: admin.ready, folder: config.data ?? '', ...rooms.count(), ...groups.overview(rooms.holders()) };
+      return { signedIn: true, ready: admin.ready, folder: config.data ?? '', copyKey: copyKey.about(), ...rooms.count(), ...groups.overview(rooms.holders()) };
     },
 
     async 'POST /api/admin/setup'(req, body) {
@@ -320,6 +322,26 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       const local = await asOwner(req, body);
       if (local && !goodPassword(body.password)) throw new RoomError('password_short');
       return { file: await sealBackup(groups.copy(), body.password) };
+    },
+
+    /** Makes the key that only downloads the copy, or ends it. The file it gives opens with this same password. */
+    async 'POST /api/admin/copy-key'(req, body) {
+      if (body.op === 'remove') {
+        signedIn(req);
+        copyKey.remove();
+        return {};
+      }
+      if (body.op !== 'make') throw new RoomError('bad_request');
+      // In the window of the server app nobody typed the password yet, and the file has to open with it.
+      if (await asOwner(req, body)) await admin.confirm(body.password);
+      return { key: await copyKey.make(body.password) };
+    },
+
+    /** For the program that saves the copy (scripts/fetch-copy.mjs), without a session. */
+    async 'POST /api/copy'(req, body) {
+      limit('copy', req.who, 20);
+      const limits = [['copy-key', req.who, 5, 60_000], ['copy-key-hour', req.who, 30, 3600_000]];
+      return guarded(req, limits, ['wrong_key'], () => ({ file: copyKey.copy(body.key, () => groups.copy()) }));
     },
 
     /** `check` only says what the file has. The password of the file may be an older one of the panel. */

@@ -1,10 +1,12 @@
 import './tmp.mjs';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { promisify } from 'node:util';
 import { APP_ORIGIN, createApp } from '../server/src/app.mjs';
 import { readFrame } from '../server/src/wake.mjs';
 
@@ -495,5 +497,67 @@ test('a copy of the groups goes back to the same server or to a new one, and onl
     assert.ok(!readFileSync(join(folders[1], 'groups.json'), 'utf8').includes(SECRET));
   } finally {
     for (const f of folders) rmSync(f, { recursive: true, force: true });
+  }
+});
+
+test('the key of the copy only downloads it, survives a restart and ends with the password', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ghostseat-copy-key-'));
+  try {
+    const PASSWORD = 'a good password';
+    const options = { data: folder, setupDigest: createHash('sha256').update('key').digest('hex') };
+    let cookie = '';
+    const ownerOf = (s) => async (path, body = {}) => {
+      const r = await s.post(`/api/admin/${path}`, body, { cookie });
+      cookie = r.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+      return r;
+    };
+    const one = await start(options);
+    let owner = ownerOf(one);
+    await owner('setup', { key: 'key', password: PASSWORD });
+    await owner('group', { op: 'add', name: 'Friends', keyword: 'Green Apple' });
+    assert.equal((await one.post('/api/copy', {})).code, 'wrong_key', 'no key yet');
+    assert.equal((await one.post('/api/admin/copy-key', { op: 'make', password: PASSWORD })).code, 'sign_in');
+    assert.equal((await owner('copy-key', { op: 'make', password: 'another password' })).code, 'wrong_password');
+    const { key } = await owner('copy-key', { op: 'make', password: PASSWORD });
+    assert.ok(!readFileSync(join(folder, 'copy-key.json'), 'utf8').includes(key));
+    assert.equal((await owner('state')).copyKey.used, null);
+    assert.equal((await one.post('/api/admin/state', {}, { cookie: `ghostseat_admin=${key}` })).signedIn, false, 'it does not open the panel');
+    await one.stop();
+
+    const two = await start(options);
+    owner = ownerOf(two);
+    const [keyFile, out] = [join(folder, 'key.json'), join(folder, 'copy.json')];
+    const fetchCopy = (address, k) => {
+      writeFileSync(keyFile, JSON.stringify({ address, key: k }));
+      return promisify(execFile)(process.execPath, ['scripts/fetch-copy.mjs', out, keyFile]).then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, stdout: e.stdout, stderr: e.stderr }));
+    };
+    const good = await fetchCopy(two.base, key);
+    assert.ok(good.ok, good.stderr);
+    const file = readFileSync(out, 'utf8');
+    assert.equal(JSON.parse(good.stdout).sha256, createHash('sha256').update(file).digest('hex'));
+    assert.ok((await owner('state')).copyKey.used > 0);
+    for (const secret of ['Friends', 'Apple', key]) assert.ok(!file.includes(secret) && !Buffer.from(JSON.parse(file).data, 'base64').includes(secret));
+    assert.equal((await owner('restore', { password: PASSWORD, filePassword: key, file, check: true })).code, 'backup_password', 'the key does not open the file');
+    assert.equal((await owner('restore', { password: PASSWORD, file, check: true })).groups, 1);
+
+    // Never over another copy, never in the open, and nothing left behind when it fails.
+    assert.ok(!(await fetchCopy(two.base, key)).ok);
+    assert.equal(readFileSync(out, 'utf8'), file);
+    rmSync(out);
+    for (const [address, k] of [['http://example.com', key], [two.base, 'wrong']]) {
+      const bad = await fetchCopy(address, k);
+      assert.ok(!bad.ok && !existsSync(out) && !(bad.stdout + bad.stderr).includes(key));
+    }
+
+    await owner('password', { old: PASSWORD, password: 'a newer password' });
+    assert.equal((await two.post('/api/copy', { key })).code, 'wrong_key', 'a new password ends it');
+    assert.equal((await owner('state')).copyKey, null);
+    const next = await owner('copy-key', { op: 'make', password: 'a newer password' });
+    assert.equal((await two.post('/api/copy', { key: next.key })).status, 200);
+    await owner('copy-key', { op: 'remove' });
+    for (let i = 0; i < 3; i++) assert.equal((await two.post('/api/copy', { key: next.key })).code, 'wrong_key');
+    assert.equal((await two.post('/api/copy', { key: next.key })).code, 'slow_down');
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 });
