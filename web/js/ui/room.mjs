@@ -21,7 +21,7 @@ import { MineTile, PersonTile, quality, StreamTile } from './tiles.mjs';
 import { askCamera } from './webcam.mjs';
 
 const IDLE_MS = 2600;
-/** Tiles shorter than this get the light version of the video. */
+/** Tiles shorter than this, in real pixels of the screen, get the light version of the video. So do the thumbnails. */
 const SMALL = 300;
 /** What the tiles leave free: the strip of the timer, the bottom bar, the sides and the notice above the bar. */
 const ROOM = { top: 46, bar: 96, side: 16, note: 28 };
@@ -272,7 +272,7 @@ export function roomView(api, session, leave) {
       const hide = thumb && !showStrip;
       tile.el.style.visibility = hide ? 'hidden' : '';
       if (tile instanceof StreamTile) tile.watcher?.setPick(watchPick());
-      if (tile instanceof StreamTile) tile.watcher?.setView(hide || document.hidden ? 'none' : box.h < SMALL ? 'small' : 'large');
+      if (tile instanceof StreamTile) tile.watcher?.setView(hide || document.hidden ? 'none' : thumb || box.h * devicePixelRatio < SMALL ? 'small' : 'large');
       tile.el.style.zIndex = tile === big ? 1 : 2;
       moveTo(tile.el, box, { animate });
       if (tile.fresh) enter(tile.el);
