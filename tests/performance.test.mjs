@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { capQuality, current, CUSTOM, custom, load, MINIMUM, MODES, modeOf, save } from '../web/js/settings.mjs';
+import { capQuality, current, CUSTOM, custom, load, MINIMUM, MODES, modeOf, save, uploadText } from '../web/js/settings.mjs';
 import { lighter, short, Strain } from '../web/js/strain.mjs';
 
 const limits = MODES.auto.limits;
@@ -32,6 +32,11 @@ test('warns once, after a while, and a short dip says nothing', () => {
 
 test('the button of the warning goes one step down', () => {
   assert.deepEqual(['1080p60', '720p60', '1080p30', '720p30', '360p30'].map(lighter), ['1080p30', '720p30', '720p30', '480p30', null]);
+});
+
+test('the dialog says the bitrate that will really be used', () => {
+  assert.match(uploadText('720p60', limits), /cerca de 4 Mbps/);
+  assert.match(uploadText('720p60', { ...limits, bitrateMbps: 7.5 }), /até 7,5 Mbps.*configurações/);
 });
 
 test('the ready-made profiles are only values of the same limits', () => {

@@ -1,7 +1,7 @@
 // Picking what to share. On Linux the system itself shows the list of windows.
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
-import { capQuality, effort, HEIGHTS, UPLOAD } from '../settings.mjs';
+import { capQuality, effort, HEIGHTS, UPLOAD, uploadText } from '../settings.mjs';
 
 const option = (group, value, checked, ...content) => h('label.option', {}, h('input', { type: 'radio', name: group, value, checked }), ...content);
 
@@ -106,7 +106,7 @@ function choose({ last, ownPicker, sources, limits, best, now }, finish) {
     if (slow.disabled && slow.checked) rates.querySelector('[value="30"]').checked = true;
     const q = quality();
     const heavy = !!strongest && effort(q) > effort(strongest);
-    cost.textContent = heavy ? 'Pode travar neste computador.' : `Usa cerca de ${String(UPLOAD[q]).replace('.', ',')} Mbps de upload por espectador.${q === '720p60' ? ' Recomendado.' : ''}`;
+    cost.textContent = heavy ? 'Pode travar neste computador.' : `${uploadText(q, limits)}${q === '720p60' ? ' Recomendado.' : ''}`;
     cost.classList.toggle('bad', heavy);
   }
   check(picked);

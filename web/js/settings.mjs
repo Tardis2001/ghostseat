@@ -7,6 +7,12 @@ export const HEIGHTS = [360, 480, 720, 1080];
 export const QUALITIES = HEIGHTS.flatMap((h) => [`${h}p30`, `${h}p60`]);
 /** The upload of each one per viewer, in Mbps, the same as the engine's (engine/internal/media/quality.go). */
 export const UPLOAD = { '360p30': 0.7, '360p60': 1, '480p30': 1.2, '480p60': 2, '720p30': 2.5, '720p60': 4, '1080p30': 6, '1080p60': 8 };
+/** What a stream sends to each viewer, in words: the bitrate set by hand, or the one of the quality. */
+export function uploadText(quality, { bitrateMbps }) {
+  const mbps = (v) => `${String(v).replace('.', ',')} Mbps`;
+  return bitrateMbps > 0 ? `Usa até ${mbps(bitrateMbps)} de upload por espectador, a taxa de bits das configurações.` : `Usa cerca de ${mbps(UPLOAD[quality])} de upload por espectador.`;
+}
+
 /** How much work each one gives to the computer: pixels per second. */
 export const effort = (quality) => {
   const [height, fps] = quality.split('p').map(Number);
