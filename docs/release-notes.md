@@ -3,6 +3,7 @@
 ### New
 
 - **Quality to watch.** In the settings, from 360p30 to 1080p60, besides the original. If the person streaming cannot make one more version, you are told and get the closest one.
+- **Copy of the groups.** The owner of a server downloads everything in one file, protected by a password, and restores it there or on a new server.
 - **VPS package** with Docker: your own server with a domain and HTTPS in a few commands. Guide in [docs/hosting.md](https://github.com/wycktor-dev/ghostseat/blob/main/docs/hosting.md).
 
 ### Better

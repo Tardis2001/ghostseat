@@ -127,6 +127,38 @@ await run(async () => {
   assert.equal(await button(ana, 'Copiar link').count(), 1, 'the others stay in the room');
   step('taking someone out ends their room at once and changes the keyword');
 
+  // The copy: only with the password, and nothing is replaced without a yes.
+  await button(owner, 'Baixar cópia').click();
+  await box.getByLabel('Senha do painel').fill('not this one');
+  await button(box, 'Baixar').click();
+  await box.getByText('Senha incorreta').waitFor();
+  await box.getByLabel('Senha do painel').fill(PASSWORD);
+  await shot(owner, 'panel-copy');
+  const [download] = await Promise.all([owner.waitForEvent('download'), button(box, 'Baixar').click()]);
+  assert.match(download.suggestedFilename(), /^ghostseat-grupos-\d{4}-\d\d-\d\d\.json$/); // english-ok
+  const copy = await download.path();
+  await owner.waitForTimeout(400);
+  await button(owner, 'Adicionar grupo').click();
+  await box.getByLabel('Nome').fill('Engano');
+  await button(box, 'Adicionar').click();
+  await owner.getByRole('heading', { name: 'Engano' }).waitFor();
+  await owner.waitForTimeout(400);
+  await button(owner, 'Restaurar').click();
+  await button(box, 'Continuar').click();
+  await box.getByText('Escolha o arquivo').waitFor();
+  await box.getByLabel('Arquivo da cópia').setInputFiles(copy);
+  await box.getByLabel('Senha do painel').fill(PASSWORD);
+  await shot(owner, 'panel-restore');
+  await button(box, 'Continuar').click();
+  await owner.getByText('tem 1 grupo e ').waitFor();
+  await shot(owner, 'panel-restore-confirm');
+  await answer(owner, 'Substituir');
+  await owner.getByRole('heading', { name: 'Engano' }).waitFor({ state: 'detached' });
+  await owner.getByText('Grupos restaurados').waitFor();
+  assert.equal(await owner.locator('.member', { hasText: 'Aninha' }).count(), 1);
+  assert.equal(await button(ana, 'Copiar link').count(), 1, 'whoever is in the copy stays in the room');
+  step('a copy of the groups goes out with the password, and comes back after a yes');
+
   await server.kill();
   await owner.getByText('Sem conexão. Tentando novamente…').waitFor({ timeout: 10_000 });
   await shot(owner, 'panel-offline');

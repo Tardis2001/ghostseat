@@ -3,7 +3,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { Admin } from './admin.mjs';
+import { Admin, goodPassword } from './admin.mjs';
+import { openBackup, sealBackup } from './backup.mjs';
 import { ROOT } from './config.mjs';
 import { emptyData, Groups } from './groups.mjs';
 import { RateLimiter } from './limits.mjs';
@@ -17,6 +18,8 @@ import { attachWake } from './wake.mjs';
 export const APP_ORIGIN = 'app://ghostseat';
 
 const MAX_BODY = 256 * 1024;
+/** Only for the owner, who is signed in, restoring a copy of the groups. */
+const MAX_BACKUP = 16 * 1024 * 1024;
 const TOKEN_AGE = 24 * 3600_000;
 const MAX_PASSWORD = 64;
 
@@ -36,7 +39,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
   const files = loadStatic(web);
   // Without a data folder (tests), everything stays in memory.
   const keep = (name) => (config.data ? new Store(join(config.data, name)) : { read: (d) => d, write() {} });
-  const [groupStore, adminStore] = [keep('groups.json'), keep('admin.json')];
+  const [groupStore, adminStore, beforeStore] = [keep('groups.json'), keep('admin.json'), keep('groups-before-restore.json')];
   const data = groupStore.read(emptyData());
   const groups = new Groups({ data, save: () => groupStore.write(data), tokens: new Tokens(`${config.secret}:groups`), secret: config.secret, now });
   const saved = adminStore.read(null);
@@ -139,10 +142,18 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     }
   }
 
-  const password = (req, run) => guarded(req, [['panel', req.who, 5, 60_000], ['panel-hour', req.who, 30, 3600_000], ['panel-all', '*', 60, 3600_000]], ['wrong_password', 'wrong_key'], async () => {
+  const PANEL_LIMITS = (req) => [['panel', req.who, 5, 60_000], ['panel-hour', req.who, 30, 3600_000], ['panel-all', '*', 60, 3600_000]];
+  const password = (req, run) => guarded(req, PANEL_LIMITS(req), ['wrong_password', 'wrong_key'], async () => {
     giveSession(req, await run());
     return {};
   });
+
+  /** The session is not enough: the password again. In the window of the server app there is none to ask for. */
+  async function asOwner(req, body) {
+    const { local } = signedIn(req);
+    if (!local) await guarded(req, PANEL_LIMITS(req), ['wrong_password'], () => admin.confirm(body.password));
+    return local;
+  }
 
   function signedIn(req) {
     limit('panel-change', req.who, 120);
@@ -304,6 +315,25 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       return {};
     },
 
+    /** Everything about the groups in a file, encrypted with the password that was typed. */
+    async 'POST /api/admin/backup'(req, body) {
+      const local = await asOwner(req, body);
+      if (local && !goodPassword(body.password)) throw new RoomError('password_short');
+      return { file: await sealBackup(groups.copy(), body.password) };
+    },
+
+    /** `check` only says what the file has. The password of the file may be an older one of the panel. */
+    async 'POST /api/admin/restore'(req, body) {
+      await asOwner(req, body);
+      if (typeof body.file !== 'string') throw new RoomError('backup_invalid');
+      const copy = groups.readCopy(await openBackup(body.file, body.filePassword || body.password));
+      if (!body.check) {
+        beforeStore.write(data); // One step back, in the data folder.
+        rooms.expel(copy.apply());
+      }
+      return { made: copy.made, groups: copy.groups, people: copy.people };
+    },
+
     async 'GET /api/health'() {
       return { ok: true, boot, up: Math.round((now() - startedAt) / 1000) };
     },
@@ -338,7 +368,8 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
       if (path.startsWith('/api/admin/') && !ownPage(req)) throw new RoomError('not_found', 404);
       req.who = remoteOf(req);
       req.cookies = [];
-      out = await fn(req, req.method === 'POST' ? await readJson(req) : {});
+      const max = path === '/api/admin/restore' && admin.session(cookie(req, SESSION)) ? MAX_BACKUP : MAX_BODY;
+      out = await fn(req, req.method === 'POST' ? await readJson(req, max) : {});
     } catch (e) {
       if (!(e instanceof RoomError)) console.error('internal error:', e);
       status = e instanceof RoomError ? e.status : 500;
@@ -406,12 +437,12 @@ function remoteOf(req) {
   return forwarded || direct || '?';
 }
 
-async function readJson(req) {
+async function readJson(req, max) {
   let size = 0;
   const parts = [];
   for await (const p of req) {
     size += p.length;
-    if (size > MAX_BODY) throw new RoomError('too_large', 413);
+    if (size > max) throw new RoomError('too_large', 413);
     parts.push(p);
   }
   try {

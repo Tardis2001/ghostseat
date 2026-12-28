@@ -57,6 +57,7 @@ microphone is never requested.
 - One person, one room at a time: entering another room, or a copy of the same access, leaves the one before, with a notice. Whoever was in a room before the keyword was turned on finishes that call.
 - Access lasts 7 days and every visit renews it. Nobody is dropped in the middle of a room. After that the person is inactive, frees the seat and types the keyword again. Inactive people show apart and are erased after 60 days.
 - Changing the keyword or lowering the limit takes nobody out. Removing someone changes the keyword at that moment, unless the owner turns it off there.
+- The panel downloads and restores a copy of the groups, encrypted with the password. It asks for the password again, shows what is in the file before replacing, and never brings back someone who was taken out.
 - No recovery code, no outside account and no fingerprinting. One line on the screen says what the server keeps.
 - The panel has a single login, only for the owner. It updates by itself, never erases what is being typed, and says when the connection is lost.
 

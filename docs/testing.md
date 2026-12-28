@@ -26,6 +26,7 @@ Automated tests pass on Windows and Linux with the published installers. Real us
 | Nothing in the bar overlaps, at eight widths | `room.mjs` |
 | The server of 0.6.0 replaced by this one, with groups, accesses, password and people in rooms | `server-swap.test.mjs` |
 | The server app does not answer other computers unless a domain is used | `host.mjs` |
+| A copy of the groups restored on the same server, and on a new one with another key and password | `server.test.mjs`, `panel.mjs` and `host.mjs` |
 | The VPS package with Docker | `vps.sh` |
 
 - **AMD on Windows.** With the ultra low latency setting, the driver refuses the bitrate control (`AMF_ACCESS_DENIED`). It is gone. Not confirmed yet on the card where it was seen.

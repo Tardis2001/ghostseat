@@ -112,6 +112,10 @@ syncing the fork.
 At `/admin`, or in the window of Ghostseat Server. Create groups, each with a keyword and a number of seats, and turn
 on the switch that asks for one. Until then, anyone with the address can create rooms.
 
+**Baixar cópia** saves the groups, the keywords and the people with access in one file, encrypted with the password you <!-- english-ok -->
+type. **Restaurar** replaces what the server has with it, also on a new server, after showing what is inside. Whoever was <!-- english-ok -->
+taken out since then stays out. Without that password, nobody opens the file, not even you.
+
 In the window there is no login, because whoever is at the computer already controls it. To open the panel from
 elsewhere, create a password in it first.
 

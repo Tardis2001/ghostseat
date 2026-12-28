@@ -37,7 +37,7 @@ await run(async () => {
 
   await share(ana);
   await Promise.all([playing(jonas), playing(web)]);
-  await ana.getByText('2 espectadores').waitFor();
+  await ana.getByText('2 espectadores').waitFor({ state: 'attached' }); // Shown short when it does not fit.
   assert.equal(await web.locator('.tile.focus.stream').count(), 1, 'a single stream should already open large');
   await web.screenshot({ path: join(shots, 'browser-1.png') });
   if (process.platform === 'linux') {
@@ -53,7 +53,7 @@ await run(async () => {
     assert.equal(seen, '00F 0F0 0FF F00 F0F FF0 FFF', `cores: ${seen}`);
     step('the colours arrive right');
     await ana.waitForFunction(() => document.querySelector('.tile.mine.live video')?.videoWidth > 0);
-    await ana.getByText('2 espectadores').waitFor();
+    await ana.getByText('2 espectadores').waitFor({ state: 'attached' });
     await ana.screenshot({ path: join(shots, 'preview.png') });
     step('whoever streams sees the preview, and it does not count as a viewer');
   }

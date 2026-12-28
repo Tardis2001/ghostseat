@@ -426,3 +426,74 @@ test('who was in before the keyword finishes the call, without renewing it', asy
   assert.equal((await post('/api/join', { room: a.room, name: 'Ana', client: 'app' }, asApp)).code, 'keyword_needed');
   assert.equal(rooms.count().people, 0);
 });
+
+test('a copy of the groups goes back to the same server or to a new one, and only for the owner', async () => {
+  const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), 'ghostseat-copy-')));
+  try {
+    const PASSWORD = 'a good password';
+    const make = async (extra) => {
+      const s = await start({ setupDigest: createHash('sha256').update('key').digest('hex'), ...extra });
+      let cookie = '';
+      const owner = async (path, body = {}) => {
+        const r = await s.post(`/api/admin/${path}`, body, { cookie });
+        cookie = r.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+        return r;
+      };
+      await owner('setup', { key: 'key', password: PASSWORD });
+      return { ...s, owner };
+    };
+    const device = (n) => createHash('sha256').update(n).digest('hex');
+    const enter = (s, name, keyword) => s.post('/api/access/enter', { keyword, name, client: 'app', device: device(name) }, asApp);
+    const knows = async (s, pass) => (await s.post('/api/access', { client: 'app', pass }, asApp)).known;
+
+    const a = await make({ data: folders[0] });
+    const { id } = await a.owner('group', { op: 'add', name: 'Friends', keyword: 'Green Apple', limit: 7 });
+    await a.owner('required', { on: true });
+    const [ana, bia] = [await enter(a, 'Ana', 'green apple'), await enter(a, 'Bia', 'green apple'), await enter(a, 'Eva', 'green apple')];
+    const member = async (name) => (await a.owner('state')).groups[0]?.members.find((m) => m.name === name)?.id;
+    await a.owner('remove-member', { id: await member('Eva') });
+
+    // Neither a stranger nor a session without the password gets it.
+    assert.equal((await a.post('/api/admin/backup', { password: PASSWORD })).code, 'sign_in');
+    assert.equal((await a.owner('backup', { password: 'another password' })).code, 'wrong_password');
+    const { file } = await a.owner('backup', { password: PASSWORD });
+    for (const secret of ['Friends', 'Apple', 'Ana', SECRET, PASSWORD]) assert.ok(!file.includes(secret) && !Buffer.from(JSON.parse(file).data, 'base64').includes(secret), secret);
+
+    // After the copy: a new person, one taken out, and a group that should not be there.
+    const caio = await enter(a, 'Caio', 'green apple');
+    const room = await a.post('/api/rooms', { name: 'Ana', client: 'app', pass: ana.pass }, asApp);
+    await a.post('/api/join', { name: 'Caio', client: 'app', pass: caio.pass, room: room.short }, asApp);
+    await a.owner('remove-member', { id: await member('Bia') });
+    await a.owner('group', { op: 'add', name: 'Mistake', keyword: 'oops oops' });
+
+    // Nothing changes with a wrong file, a wrong password or only looking.
+    const before = readFileSync(join(folders[0], 'groups.json'), 'utf8');
+    const cut = JSON.stringify({ ...JSON.parse(file), data: JSON.parse(file).data.slice(0, -20) });
+    for (const [body, code] of [[{ file: 'not a copy' }, 'backup_invalid'], [{}, 'backup_invalid'], [{ file: cut }, 'backup_password'], [{ file, filePassword: 'an older password' }, 'backup_password']]) assert.equal((await a.owner('restore', { password: PASSWORD, ...body })).code, code);
+    assert.equal((await a.owner('restore', { password: 'another password', file })).code, 'wrong_password');
+    const look = await a.owner('restore', { password: PASSWORD, file, check: true });
+    assert.deepEqual([look.groups, look.people], [1, 2]);
+    assert.equal(readFileSync(join(folders[0], 'groups.json'), 'utf8'), before);
+
+    assert.equal((await a.owner('restore', { password: PASSWORD, file })).status, 200);
+    const state = await a.owner('state');
+    assert.deepEqual(state.groups.map((g) => [g.id, g.name, g.keyword, g.limit, g.members.map((m) => m.name)]), [[id, 'Friends', 'Green Apple', 7, ['Ana']]]);
+    assert.equal(state.required, true);
+    assert.equal(state.people, 1, 'Ana stays in the room, and Caio, who is not in the copy, leaves it');
+    assert.deepEqual([await knows(a, ana.pass), await knows(a, bia.pass), await knows(a, caio.pass)], [true, false, false]);
+    assert.equal((await enter(a, 'Bia', 'green apple')).code, 'blocked', 'taken out after the copy, still out');
+    assert.equal(readFileSync(join(folders[0], 'groups-before-restore.json'), 'utf8'), before);
+
+    // A server made from nothing, with another key and another password.
+    const b = await make({ data: folders[1], secret: 'another-secret-only-for-the-tests-987654' });
+    await b.owner('password', { old: PASSWORD, password: 'a newer password' });
+    assert.equal((await b.owner('restore', { password: 'a newer password', file })).code, 'backup_password');
+    assert.equal((await b.owner('restore', { password: 'a newer password', filePassword: PASSWORD, file })).status, 200);
+    assert.deepEqual([await knows(b, ana.pass), await knows(b, bia.pass)], [true, true]);
+    assert.equal((await enter(b, 'Eva', 'GREEN apple')).code, 'blocked', 'the devices are still known');
+    assert.equal((await enter(b, 'Davi', 'green apple')).status, 200);
+    assert.ok(!readFileSync(join(folders[1], 'groups.json'), 'utf8').includes(SECRET));
+  } finally {
+    for (const f of folders) rmSync(f, { recursive: true, force: true });
+  }
+});

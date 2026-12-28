@@ -153,11 +153,80 @@ export class Groups {
     if (this.#data.members.length !== before) this.#save();
   }
 
+  // --- the copy of everything (backup.mjs) ---
+
+  /** What the ids of the devices are hashed with. A copy from another server brings its own, or it would know nobody. */
+  #deviceKey() {
+    return (this.#data.deviceKey && this.#tokens.open(this.#data.deviceKey)?.key) || this.#secret;
+  }
+
+  /** Everything another server needs to go on from here. Readable: it has to be encrypted before it goes anywhere. */
+  copy() {
+    this.#forget();
+    const { required, groups, members, blocked } = this.#data;
+    return { made: this.#now(), required, groups: groups.map((g) => ({ ...g, keyword: this.#shown(g) })), members, blocked, deviceKey: this.#deviceKey() };
+  }
+
+  /**
+   * Reads a copy without changing anything. Returns what it has, for the question before replacing, and `apply()`,
+   * which replaces everything and returns the ids of who lost access. Whoever had access when it was made has it again,
+   * except for the ones taken out since then.
+   */
+  readCopy(copy) {
+    const text = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
+    const list = (v, max) => Array.isArray(v) && v.length <= max && v.every((x) => x && typeof x === 'object');
+    const time = (v) => Number.isFinite(v) && v >= 0;
+    const optional = (v) => v === null || v === undefined || text(v, 100);
+    const unique = (items) => new Set(items).size === items.length;
+    const { made, required, groups, members, blocked, deviceKey } = copy ?? {};
+    const good = time(made) && typeof required === 'boolean' && text(deviceKey, 500)
+      && list(groups, MAX_GROUPS) && list(members, MAX_GROUPS * MAX_LIMIT) && list(blocked, 1e6)
+      && groups.every((g) => text(g.id, 40) && cleanName(g.name) && text(g.keyword, 80) && plainKeyword(g.keyword).length >= 4 && Number.isInteger(g.limit) && g.limit >= 1 && g.limit <= MAX_LIMIT && time(g.created))
+      && unique(groups.map((g) => g.id)) && unique(groups.map((g) => plainKeyword(g.keyword)))
+      && members.every((m) => text(m.id, 40) && text(m.pass, 100) && optional(m.device) && groups.some((g) => g.id === m.group) && Array.isArray(m.names) && m.names.length <= MAX_NAMES && m.names.every((n) => typeof n === 'string') && time(m.seen))
+      && unique(members.map((m) => m.id)) && unique(members.map((m) => m.pass))
+      && blocked.every((b) => optional(b.pass) && optional(b.device) && time(b.at));
+    if (!good) throw new RoomError('backup_invalid');
+    return {
+      made, groups: groups.length, people: members.length,
+      apply: () => {
+        const data = this.#data;
+        const now = this.#now();
+        const away = Math.max(0, now - made);
+        const sameKey = deviceKey === this.#deviceKey();
+        // The hashes of the devices only mean something with the key they were made with.
+        const out = data.blocked.map((b) => (sameKey ? b : { ...b, device: null })).filter((b) => b.pass || b.device);
+        const refused = (m) => out.some((b) => (b.pass && b.pass === m.pass) || (b.device && b.device === m.device));
+        const known = new Map(data.members.map((m) => [m.id, m]));
+        const next = {
+          required: required && groups.length > 0,
+          groups: groups.map((g) => ({ id: g.id, name: cleanName(g.name), keyword: this.#tokens.seal({ keyword: g.keyword }), limit: g.limit, created: g.created })),
+          // The time since the copy does not count as being away. A newer pass of the same person is the one that is good.
+          members: members.filter((m) => !refused(m)).map((m) => ({
+            id: m.id, names: m.names.map(cleanName).filter(Boolean), device: m.device ?? null, group: m.group, pass: known.get(m.id)?.pass ?? m.pass, client: m.client === 'app' ? 'app' : 'web', seen: Math.min(now, m.seen + away),
+          })),
+          blocked: [...out, ...blocked.map((b) => ({ pass: b.pass ?? null, device: b.device ?? null, at: b.at })).filter((b) => !out.some((o) => o.pass === b.pass && o.device === b.device))],
+          deviceKey: deviceKey === this.#secret ? undefined : this.#tokens.seal({ key: deviceKey }),
+        };
+        const before = { deviceKey: undefined, ...data };
+        Object.assign(data, next);
+        try {
+          this.#save();
+        } catch (e) {
+          Object.assign(data, before);
+          throw e;
+        }
+        const kept = new Set(next.members.map((m) => m.id));
+        return [...known.keys()].filter((id) => !kept.has(id));
+      },
+    };
+  }
+
   // --- everyone else ---
 
   /** The hash of a device id, different on every server: it says nothing anywhere else. */
   #device(v) {
-    return typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? createHmac('sha256', this.#secret).update(v).digest('base64url') : null;
+    return typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? createHmac('sha256', this.#deviceKey()).update(v).digest('base64url') : null;
   }
 
   #blocked(pass, device) {

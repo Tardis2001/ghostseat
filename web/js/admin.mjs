@@ -25,6 +25,10 @@ const ERRORS = {
   member_not_found: 'Esta pessoa já foi removida.',
   password_short: `A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.`,
   password_differs: 'As senhas digitadas são diferentes.',
+  backup_invalid: 'Este arquivo não é uma cópia dos grupos do Ghostseat.',
+  backup_password: 'Senha da cópia incorreta, ou arquivo danificado.',
+  too_large: 'Este arquivo é grande demais para ser uma cópia dos grupos.',
+  backup_older: 'A cópia não abre com a senha atual. Digite a senha que o painel tinha quando ela foi feita.',
   wrong_key: 'Este link de configuração não é válido.',
   sign_in: 'Sua sessão expirou. Entre novamente.',
 };
@@ -84,8 +88,8 @@ function form({ title, text, fields, button, run }) {
 
 const passwordField = (label, props) => field(label, { type: 'password', maxLength: 200, ...props });
 
-function newPasswords() {
-  const first = passwordField('Nova senha', { autocomplete: 'new-password' });
+function newPasswords(label = 'Nova senha') {
+  const first = passwordField(label, { autocomplete: 'new-password' });
   const second = passwordField('Confirmar senha', { autocomplete: 'new-password' });
   return { fields: [first, second], read() {
     if (first.input.value.length < MIN_PASSWORD) throw { code: 'password_short' };
@@ -303,6 +307,67 @@ function changePassword() {
   });
 }
 
+/** At the computer of the server there is no password to repeat: the one typed here only protects the file. */
+function downloadCopy() {
+  const mine = passwordField('Senha do painel', { autocomplete: 'current-password' });
+  const passwords = newPasswords('Senha para proteger a cópia');
+  ask({
+    title: 'Baixar cópia dos grupos',
+    button: 'Baixar',
+    children: [
+      host ? passwords.fields.map((f) => f.el) : mine.el,
+      h('p.sub', {}, `O arquivo guarda grupos, palavras-chave e pessoas com acesso. Ele só abre com ${host ? 'esta senha' : 'a senha atual do painel, mesmo que você a altere depois'}. Guarde os dois em um lugar seguro e não envie para ninguém.`),
+    ],
+    async run() {
+      const { file } = await post('backup', { password: host ? passwords.read() : mine.input.value });
+      const url = URL.createObjectURL(new Blob([file], { type: 'application/json' }));
+      const today = new Date();
+      const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+      h('a', { href: url, download: `ghostseat-grupos-${date}.json` }).click(); // english-ok
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      return 'Cópia baixada';
+    },
+  });
+}
+
+async function restoreCopy() {
+  const file = field('Arquivo da cópia', { type: 'file', accept: '.json,application/json' });
+  const mine = passwordField('Senha do painel', { autocomplete: 'current-password' });
+  const theirs = passwordField(host ? 'Senha da cópia' : 'Senha usada na cópia', { autocomplete: 'off' });
+  theirs.el.classList.add('expand');
+  theirs.el.hidden = !host;
+  let ready = null;
+  ask({
+    title: 'Restaurar cópia dos grupos',
+    button: 'Continuar',
+    children: [file.el, !host && mine.el, theirs.el, h('p.sub', {}, 'Antes de substituir os grupos atuais, você verá o que há na cópia.')],
+    errors: { no_file: 'Escolha o arquivo da cópia.' },
+    async run() {
+      const chosen = file.input.files[0];
+      if (!chosen) throw { code: 'no_file' };
+      const body = { file: await chosen.text(), password: mine.input.value, filePassword: theirs.input.value };
+      try {
+        ready = { body, about: await post('restore', { ...body, check: true }) };
+      } catch (e) {
+        // The panel had another password when the copy was made.
+        if (e.code === 'backup_password' && theirs.el.hidden) {
+          theirs.el.hidden = false;
+          theirs.input.focus();
+          throw { code: 'backup_older' };
+        }
+        throw e;
+      }
+      setTimeout(replace);
+    },
+  });
+  async function replace() {
+    const { groups, people: n, made } = ready.about;
+    const when = new Date(made).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    const text = `A cópia de ${when} tem ${groups === 1 ? '1 grupo' : `${groups} grupos`} e ${people(n)}. Ela substitui todos os grupos atuais. Quem entrou depois dela perde o acesso e precisa digitar a palavra-chave de novo. Quem você removeu continua sem acesso.`; // english-ok
+    if (await confirm({ title: 'Substituir os grupos atuais?', text, yes: 'Substituir' })) await act(() => post('restore', ready.body), 'Grupos restaurados');
+  }
+}
+
 let latest = null;
 
 function panel() {
@@ -324,6 +389,8 @@ function panel() {
   const groups = h('div.groups');
   const showGroups = keyed(groups, groupCard);
   const none = h('p.sub', {}, 'Nenhum grupo. Adicione um para criar a primeira palavra-chave.');
+  const copy = row('Cópia dos grupos', 'Um arquivo protegido por senha, para refazer tudo se o servidor for perdido.', h('div.actions', {},
+    h('button.btn', { type: 'button', onclick: downloadCopy }, 'Baixar cópia'), h('button.btn', { type: 'button', onclick: restoreCopy }, 'Restaurar')));
   const state = h('p.state', { role: 'status' });
   const folder = h('code');
   const password = h('button.btn', { type: 'button', onclick: changePassword }, 'Alterar senha');
@@ -335,6 +402,7 @@ function panel() {
     h('div.rows.boxed', {}, needed.el),
     h('header.list', {}, h('h2', {}, 'Grupos'), h('button.btn.primary', { type: 'button', onclick: () => editGroup() }, 'Adicionar grupo')),
     groups, none,
+    h('div.rows.boxed', {}, copy.el),
     h('p.sub.fine', {}, 'Grupos, nomes, últimos acessos e a senha deste painel (só um código que não permite descobri-la) ficam no servidor, na pasta ', folder, '. A página pública não tem acesso a ela.'))); // english-ok
   return { el, update(s) {
     latest = s;

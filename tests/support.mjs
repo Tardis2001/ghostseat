@@ -78,6 +78,8 @@ export async function openHost({ dir, env = {} }) {
     w.close();
     return w.isVisible();
   });
+  /** Where the next download goes, without the dialog of the system. */
+  page.saveDownloads = (path) => a.evaluate(({ session }, to) => void session.defaultSession.once('will-download', (_e, item) => item.setSavePath(to)), path);
   return page;
 }
 

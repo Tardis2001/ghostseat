@@ -2,11 +2,11 @@
 // stand-in for cloudflared, and the client using it. Usage: node tests/host.mjs
 import './tmp.mjs';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { button, createRoom, openApp, openBrowser, openHost, run, shots, step } from './support.mjs';
+import { answer, button, createRoom, openApp, openBrowser, openHost, run, shots, step } from './support.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'ghostseat-host-'));
 // It prints what cloudflared prints, and its address is this same computer.
@@ -41,6 +41,27 @@ await run(async () => {
   await button(box, 'Adicionar').click();
   await host.getByRole('heading', { name: 'Vizinhos' }).waitFor();
   step('changes the port, and the panel works on the new one');
+
+  // The copy of the groups, in the window: a password for the file, and the same one to restore it.
+  await button(host, 'Baixar cópia').click();
+  for (const f of ['Senha para proteger a cópia', 'Confirmar senha']) await box.getByLabel(f).fill('only for the file');
+  const saved = join(dir, 'copy.json');
+  await host.saveDownloads(saved);
+  await button(box, 'Baixar').click();
+  await host.getByText('Cópia baixada').waitFor();
+  for (let i = 0; i < 40 && !existsSync(saved); i++) await host.waitForTimeout(100);
+  await host.waitForTimeout(400);
+  await button(host, 'Restaurar').click();
+  await box.getByLabel('Arquivo da cópia').setInputFiles(saved);
+  await box.getByLabel('Senha da cópia').fill('another one');
+  await button(box, 'Continuar').click();
+  await box.getByText('Senha da cópia incorreta').waitFor();
+  await box.getByLabel('Senha da cópia').fill('only for the file');
+  await button(box, 'Continuar').click();
+  await answer(host, 'Substituir');
+  await host.getByText('Grupos restaurados').waitFor();
+  assert.equal(await host.getByRole('heading', { name: 'Vizinhos' }).count(), 1);
+  step('a copy of the groups, out and back');
 
   // "Only this computer" is only this one: from the network, the port does not answer.
   const lan = Object.values(networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address;

@@ -12,6 +12,7 @@ const scryptAsync = promisify(scrypt);
 const COST = { N: 1 << 16, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
 export const MIN_PASSWORD = 10;
 const MAX_PASSWORD = 200;
+export const goodPassword = (v) => typeof v === 'string' && v.length >= MIN_PASSWORD && v.length <= MAX_PASSWORD;
 const IDLE_MS = 12 * 3600_000;
 const LONGEST_MS = 7 * 24 * 3600_000;
 
@@ -64,7 +65,7 @@ export class Admin {
   }
 
   async #choose(password) {
-    if (typeof password !== 'string' || password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) throw new RoomError('password_short');
+    if (!goodPassword(password)) throw new RoomError('password_short');
     this.#saved = { password: await hash(password), changed: this.#now() };
     this.#save(this.#saved);
     return this.#session(this.#now());
@@ -75,14 +76,19 @@ export class Admin {
     return this.#choose(password);
   }
 
-  async login(password) {
+  /** Asked again before something serious, even with a session open. */
+  async confirm(password) {
     if (!(await this.#check(password))) throw new RoomError('wrong_password', 403);
+  }
+
+  async login(password) {
+    await this.confirm(password);
     return this.#session(this.#now());
   }
 
   /** Every other session ends: they belong to the old password. */
   async change(old, password) {
-    if (!(await this.#check(old))) throw new RoomError('wrong_password', 403);
+    await this.confirm(old);
     return this.#choose(password);
   }
 
