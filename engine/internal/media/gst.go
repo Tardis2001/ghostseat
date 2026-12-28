@@ -25,7 +25,7 @@ func initGst() {
 		prepareGst()
 		// Why a card refused the picture only shows in the warnings of its encoder. They go to the log of the app.
 		if os.Getenv("GST_DEBUG") == "" {
-			_ = os.Setenv("GST_DEBUG", "amf*:3,mf*:3,nvenc*:3,nvd3d11*:3,qsv*:3")
+			_ = os.Setenv("GST_DEBUG", "amf*:3,mf*:3,nvenc*:3,nvd3d11*:3,qsv*:3,amfh265*:1,amfav1*:1,mftransform:1")
 			_ = os.Setenv("GST_DEBUG_NO_COLOR", "1")
 		}
 		gst.Init()

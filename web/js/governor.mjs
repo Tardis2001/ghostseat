@@ -2,8 +2,10 @@
 // passes the time and the measurements, and applies what comes out of here.
 import { QUALITIES } from './settings.mjs';
 
-/** Bad readings in a row until reducing: 3 readings of 2 seconds. */
+/** Bad readings in a row until reducing, one every 2 seconds. Missing frames wait longer: opening a game or changing the
+ * window takes some for a few seconds, on any card. */
 const BAD = 3;
+const BAD_GPU = 5;
 const CALM_FIRST = 45_000;
 const CALM_MAX = 5 * 60_000;
 
@@ -51,7 +53,7 @@ export class Governor {
     const cause = pressure(sample);
     if (cause) {
       this.#bad++;
-      if (this.#bad < BAD || this.level >= steps.length) return false;
+      if (this.#bad < (cause === 'gpu' ? BAD_GPU : BAD) || this.level >= steps.length) return false;
       // It got worse right after giving back: wait longer before the next try.
       if (this.#raised && now - this.#changedAt < 30_000) this.#calm = Math.min(this.#calm * 2, CALM_MAX);
       this.#raised = false;

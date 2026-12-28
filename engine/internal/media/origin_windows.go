@@ -146,6 +146,9 @@ func pick(_ context.Context, o ScreenOptions) (origin, error) {
 		const current = ^uintptr(0)
 		if ok, _, _ := procEnumDisplaySettings.Call(uintptr(unsafe.Pointer(&mi.Device[0])), current, uintptr(unsafe.Pointer(&dm))); ok != 0 && dm.RateHz > 1 {
 			d.hz = float64(dm.RateHz)
+			if dm.RateHz == 59 { // Windows cuts 59.94 down to 59. It is a monitor of 60.
+				d.hz = 59.94
+			}
 		}
 	}
 	return d, nil

@@ -91,7 +91,8 @@ func encoderElement(e Encoder, l Layer, name string) (string, error) {
 			"gop-size=%d bframes=0 zerolatency=true aud=true repeat-sequence-header=true ! video/x-h264,profile=constrained-baseline",
 			name, l.Kbps, kbit, frames), nil
 	case EncoderAMF:
-		return fmt.Sprintf("amfh264enc name=%s usage=ultra-low-latency rate-control=cbr bitrate=%d gop-size=%d preset=speed "+
+		// Without "usage": with the ultra low latency one, the driver refuses our bitrate control (AMF_ACCESS_DENIED).
+		return fmt.Sprintf("amfh264enc name=%s rate-control=cbr bitrate=%d gop-size=%d preset=speed "+
 			"aud=true ! video/x-h264,profile=constrained-baseline", name, l.Kbps, frames), nil
 	case EncoderAMFPlain:
 		return fmt.Sprintf("amfh264enc name=%s rate-control=cbr bitrate=%d gop-size=%d ! video/x-h264,profile=main", name, l.Kbps, frames), nil

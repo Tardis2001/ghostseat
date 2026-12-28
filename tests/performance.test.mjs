@@ -41,6 +41,13 @@ test('a single bad reading changes nothing', () => {
   for (let i = 0; i < 40; i++) assert.equal(g.step(i * 2000, i % 3 ? fine : heavy, steps), false);
 });
 
+test('missing frames wait longer than the other causes, and a short dip changes nothing', () => {
+  const steps = Governor.steps({ quality: '720p60' });
+  const slow = { ...fine, fps: 30 };
+  assert.deepEqual(drive(new Governor(), slow, steps, 8, 0), []);
+  assert.deepEqual(drive(new Governor(), slow, steps, 10, 0), [[8, 1]]);
+});
+
 test('gives back when there is room, and waits longer if it gets worse right after', () => {
   const steps = Governor.steps({ quality: '720p60' });
   const g = new Governor();
