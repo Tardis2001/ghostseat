@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BITRATE, bitrates, capQuality, current, CUSTOM, custom, handmade, hindrance, load, MINIMUM, MODES, modeOf, QUALITIES, save, sending, setHandmade, uploadText } from '../web/js/settings.mjs';
+import { BITRATE, bitrates, capQuality, current, CUSTOM, handmade, hindrance, load, MINIMUM, MODES, modeOf, QUALITIES, save, sending, setHandmade, uploadText } from '../web/js/settings.mjs';
 import { lighter, short, Strain } from '../web/js/strain.mjs';
 
 const limits = load();
@@ -37,10 +37,10 @@ test('the button of the warning goes one step down', () => {
 test('the bitrate comes from the level, with a number for each quality', () => {
   assert.deepEqual(Object.keys(BITRATE).sort(), [...QUALITIES].sort());
   for (const [q, [low, medium, high]] of Object.entries(BITRATE)) assert.ok(low >= 0.5 && low < medium && medium < high && high <= 50, q);
-  assert.deepEqual(['low', 'medium', 'high', 'auto'].map((l) => bitrates('720p60', l, undefined)), [[4], [8], [15], [4, 8, 15]]);
+  assert.deepEqual(['low', 'medium', 'high', 'auto'].map((l) => bitrates('720p60', l, undefined)), [[6], [11], [20], [6, 11, 20]]);
   assert.deepEqual(bitrates('720p60', 'auto', 12), [12], 'set by hand, it is fixed');
-  assert.deepEqual(sending('1080p60', { ...limits, ...MODES.light.limits, level: 'low' }), { quality: '720p30', levels: [2500], bitrate: 2500, upload: 0 }, 'the level is the one of the quality really used');
-  assert.deepEqual(sending('720p60', limits).levels, [4000, 8000, 15000]);
+  assert.deepEqual(sending('1080p60', { ...limits, ...MODES.light.limits, level: 'low' }), { quality: '720p30', levels: [4000], bitrate: 4000, upload: 0 }, 'the level is the one of the quality really used');
+  assert.deepEqual(sending('720p60', limits).levels, [6000, 11000, 20000]);
   assert.match(uploadText([4, 8, 15]), /^Usa até 15 Mbps de upload por espectador\.$/);
   assert.match(uploadText([7.5], 3), /até 7,5 Mbps.*22,5 Mbps com as 3 pessoas/);
 });
@@ -88,16 +88,15 @@ test('what people had saved in any version still stands', () => {
     assert.deepEqual(free(saved({ mode: 'quality' }).limits), ['high', 0, 'normal']);
     assert.deepEqual(saved({ mode: 'auto' }), { mode: 'auto', limits });
     const own = saved({ mode: CUSTOM }, { memMB: 700, cpuPct: 15, cores: 2, gpu: false, maxSend: '1080p30', maxWatch: '720p30', uploadMbps: 30, bitrateMbps: 14 });
-    assert.deepEqual(own, { mode: CUSTOM, limits: { memMB: 700, cpuPct: 15, cores: 2, gpu: false, maxSend: '1080p30', maxWatch: '720p30', uploadMbps: 30, level: 'high' } });
+    assert.deepEqual(own, { mode: CUSTOM, limits: { memMB: 700, cpuPct: 15, cores: 2, gpu: false, maxSend: '1080p30', maxWatch: '720p30', uploadMbps: 30, level: 'medium' } });
 
     // From now on, neither side changes the other.
     save(CUSTOM, { ...own.limits, memMB: 900 });
-    assert.deepEqual([load().memMB, load().level, load().uploadMbps], [900, 'high', 30]);
+    assert.deepEqual([load().memMB, load().level, load().uploadMbps], [900, 'medium', 30]);
     save('light', { ...load(), ...MODES.light.limits });
-    assert.deepEqual([current().mode, load().memMB, ...free(load())], ['light', 600, 'high', 30, '720p30']);
+    assert.deepEqual([current().mode, load().memMB, ...free(load())], ['light', 600, 'medium', 30, '720p30']);
     save('light', { ...load(), level: 'medium' });
     assert.deepEqual([current().mode, load().level], ['light', 'medium']);
-    assert.deepEqual(custom(), { memMB: 900, cpuPct: 15, cores: 2, maxSend: '1080p30' }, 'the limits of their own are kept');
     save(CUSTOM, { ...limits, level: 'enormous', memMB: 10 });
     assert.deepEqual([load().level, load().memMB], ['auto', 450], 'never outside what is safe');
 

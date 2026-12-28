@@ -22,15 +22,19 @@ const vbv = 250 * time.Millisecond
 
 // Qualities are the ones the person picks. The smaller ones are for when resources run short.
 var Qualities = map[string]Layer{
-	"1080p60": {1920, 1080, 60, 8000, 2000},
-	"1080p30": {1920, 1080, 30, 6000, 1500},
-	"720p60":  {1280, 720, 60, 4000, 1000},
-	"720p30":  {1280, 720, 30, 2500, 700},
-	"480p60":  {854, 480, 60, 2000, 500},
-	"480p30":  {854, 480, 30, 1200, 300},
-	"360p60":  {640, 360, 60, 1000, 300},
-	"360p30":  {640, 360, 30, 700, 200},
+	"1080p60": {1920, 1080, 60, 12000, 2000},
+	"1080p30": {1920, 1080, 30, 9000, 1500},
+	"720p60":  {1280, 720, 60, 6000, 1000},
+	"720p30":  {1280, 720, 30, 4000, 700},
+	"480p60":  {854, 480, 60, 3000, 500},
+	"480p30":  {854, 480, 30, 2000, 300},
+	"360p60":  {640, 360, 60, 1500, 300},
+	"360p30":  {640, 360, 30, 1000, 200},
 }
+
+// lightKbps is the most the light version weighs. It is for slow connections and thumbnails, and does not follow the
+// bitrate of the stream.
+const lightKbps = 1200
 
 // DefaultQuality comes already selected on screen.
 const DefaultQuality = "720p60"

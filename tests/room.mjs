@@ -169,7 +169,7 @@ await run(async () => {
   await button(ana, 'Parar transmissão').hover();
   await ana.waitForTimeout(700);
   assert.equal(await ana.evaluate(() => document.querySelectorAll('.bar *').length), before0, 'something opened without a click');
-  assert.equal(await ana.locator('dialog[open], [role=menu]').count(), 0);
+  assert.equal(await ana.locator('dialog[open], [role=menu]:popover-open').count(), 0);
   assert.match(await button(ana, 'Parar transmissão').getAttribute("class"), /\bdanger\b/);
   const trade = button(ana, 'Trocar janela ou tela');
   await trade.click();

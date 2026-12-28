@@ -2,7 +2,7 @@
 import { log } from '../log.mjs';
 import { Watcher } from '../watcher.mjs';
 import { copyLogButton } from './copylog.mjs';
-import { label as qualityName } from '../settings.mjs';
+import { below, label as qualityName, watchPick } from '../settings.mjs';
 import { fill, h, store, toast } from './dom.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { received, sent, statsBox } from './stats.mjs';
@@ -31,7 +31,7 @@ function nameRemove(button, member) {
 
 const onControl = (e, tile) => {
   const path = e.composedPath();
-  return path.slice(0, path.indexOf(tile)).some((n) => n.matches?.('button, input, .volume'));
+  return path.slice(0, path.indexOf(tile)).some((n) => n.matches?.('button, input, .volume, .menu'));
 };
 
 /** How many are watching a stream and, with the mouse on it or a click, who they are. */
@@ -48,6 +48,44 @@ function viewersChip() {
   } };
 }
 
+/**
+ * The gear of a stream, with the qualities to watch it in. The list opens above everything, also in full screen.
+ * `now` says what is being streamed and what is asked for, and `pick` gets the choice: a quality, or 'normal' for the one
+ * of the stream.
+ */
+function qualityMenu({ now, pick }) {
+  const list = h('div.menu', { role: 'menu', popover: 'auto', 'aria-label': 'Qualidade ao assistir' });
+  const button = h('button.round', { type: 'button', title: 'Qualidade', 'aria-label': 'Qualidade', 'aria-haspopup': 'menu' }, icon('settings', 18));
+  if (!list.showPopover) return { el: null, list: null, closed: () => false }; // Old browsers: only the settings.
+  button.popoverTargetElement = list;
+  const item = (value, chosen, name, note) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(value === chosen), onclick: () => (pick(value), list.hidePopover()) }, icon('check', 16), h('span', {}, name), note && h('small', {}, note));
+  let closedAt = -Infinity;
+  list.addEventListener('beforetoggle', (e) => {
+    if (e.newState !== 'open') return void (closedAt = performance.now());
+    const { screen, asked } = now();
+    const lower = below(screen);
+    const chosen = lower.includes(asked) ? asked : 'normal';
+    list.replaceChildren(h('strong', {}, 'Qualidade'), item('normal', chosen, quality(screen) || 'Original', 'original'), // english-ok
+      ...lower.map((q) => item(q, chosen, qualityName(q))));
+    // On the side of the button with more room.
+    const at = button.getBoundingClientRect();
+    const down = at.top + at.bottom < innerHeight;
+    const room = (down ? innerHeight - at.bottom : at.top) - 14;
+    Object.assign(list.style, { right: `${Math.max(8, innerWidth - at.right)}px`, top: down ? `${at.bottom + 6}px` : 'auto', bottom: down ? 'auto' : `${innerHeight - at.top + 6}px`, maxHeight: `${room}px` });
+  });
+  list.addEventListener('toggle', (e) => e.newState === 'open' && list.querySelector('[aria-checked=true]')?.focus());
+  list.addEventListener('keydown', (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...list.querySelectorAll('button')];
+    all.at((all.indexOf(document.activeElement) + step) % all.length).focus();
+  });
+  addEventListener('resize', () => list.isConnected && list.matches(':popover-open') && list.hidePopover());
+  /** A click outside only closes the list: it does not also enlarge the tile behind it. */
+  return { el: button, list, closed: () => performance.now() - closedAt < 400 };
+}
+
 class Tile {
   constructor(key, kind, { onPick }) {
     this.key = key;
@@ -59,7 +97,7 @@ class Tile {
       role: 'button',
       // The path of the click, not the target: the clicked button may already have changed when it gets here.
       // Every click counts, also in the middle of the animation of the one before.
-      onclick: (e) => !onControl(e, this.el) && onPick(this),
+      onclick: (e) => !onControl(e, this.el) && !this.gear?.closed() && onPick(this),
       onkeydown: (e) => {
         if (e.target !== this.el || (e.key !== 'Enter' && e.key !== ' ')) return;
         e.preventDefault();
@@ -218,7 +256,13 @@ export class StreamTile extends Tile {
     this.quit = h('button.round', { type: 'button', title: 'Parar de assistir', 'aria-label': 'Parar de assistir', onclick: () => this.halt() }, icon('monitor-off', 18));
     this.still = h('canvas.still', { width: 480, height: 270, hidden: true });
     this.stats = statsBox();
-    this.el.append(this.video, this.still, this.middle, this.stats.el, this.label, this.marks, this.volume);
+    /** The quality chosen for this stream only, or null for the one of the settings. */
+    this.chosen = null;
+    this.gear = qualityMenu({ now: () => ({ screen: this.member.screen ?? {}, asked: this.asked }), pick: (q) => {
+      this.chosen = q;
+      this.askQuality();
+    } });
+    this.el.append(this.video, this.still, this.middle, this.stats.el, this.label, this.marks, this.volume, ...(this.gear.list ? [this.gear.list] : []));
     this.setVolume(1, false);
     this.open();
   }
@@ -237,9 +281,18 @@ export class StreamTile extends Tile {
 
   show() {
     const { member, owner } = this;
-    fill(this.marks, [quality(member.screen), !!owner, this.wanted], () => [this.audience.el, h('span.quality', {}, quality(member.screen)), h('span.badge', {}, 'Transmitindo'), this.wanted && this.quit, owner && this.remove]);
+    fill(this.marks, [quality(member.screen), !!owner, this.wanted], () => [this.audience.el, h('span.quality', {}, quality(member.screen)), h('span.badge', {}, 'Transmitindo'), this.wanted && this.gear.el, this.wanted && this.quit, owner && this.remove]);
     this.volume.hidden = !member.screen?.audio || !this.wanted;
     this.gone();
+  }
+
+  /** What to ask the streamer for: the choice for this stream or, without one, the standard of the settings. */
+  get asked() {
+    return this.chosen ?? watchPick();
+  }
+
+  askQuality() {
+    this.watcher?.setPick(this.asked);
   }
 
   /** Dimmed when the person dropped. With the video still arriving, only the signaling server lost sight of them. */
@@ -289,11 +342,12 @@ export class StreamTile extends Tile {
 
   open() {
     this.watcher = new Watcher(this.session, this.member.id);
+    this.askQuality();
     this.video.srcObject = this.watcher.stream;
     this.watcher.addEventListener('weak', () => {
       if (performance.now() - (this.weakAt ?? -Infinity) < 5 * 60_000) return;
       this.weakAt = performance.now();
-      toast(`Sua internet não acompanha a transmissão de ${this.member.name}. Você recebe uma versão leve até ela melhorar.`, null, 8000);
+      toast(`Sua internet não acompanha a transmissão de ${this.member.name}. Escolha uma qualidade menor na engrenagem do vídeo.`, null, 8000);
     });
     this.watcher.addEventListener('denied', ({ detail }) => toast(`${this.member.name} não consegue enviar ${qualityName(detail)} agora. Você recebe a qualidade mais próxima.`, null, 8000));
     this.watcher.addEventListener('status', () => {

@@ -53,7 +53,7 @@ func newNetwork(t *testing.T, card bool, levels []int, caps ...float64) *network
 	main.Kbps = slices.Max(levels)
 	s := &fakeScreen{fakeStream: fakeStream{hardware: card}}
 	s.layers[media.Main], s.layers[media.Thin], s.layers[media.Slim], s.layers[media.Low] = main, main, main, media.Qualities["480p30"]
-	n := &network{t: t, hub: NewHub(Config{Levels: levels}, s), now: time.Now(), caps: caps}
+	n := &network{t: t, hub: NewHub(Config{Levels: levels, Adapt: true}, s), now: time.Now(), caps: caps}
 	n.hub.cancel() // The clock belongs to the test.
 	n.hub.wg.Wait()
 	for range caps {
@@ -120,6 +120,35 @@ func TestTheFullWeightNeverChanges(t *testing.T) {
 		t.Errorf("the good connections changed version: %v", n.moves)
 	}
 	t.Log("changes of version:", n.moves)
+}
+
+// How the app uses it: everyone gets what they picked with the weight of the stream, also over a connection that does not
+// take it. Its viewer is told, and the others notice nothing.
+func TestNobodyChangesByThemselves(t *testing.T) {
+	for _, card := range []bool{true, false} {
+		n := newNetwork(t, card, []int{15000}, 60_000, 5000)
+		n.hub.cfg.Adapt = false
+		n.run(time.Minute)
+		n.want(0, media.Main, 15_000, 15_000)
+		n.want(1, media.Main, 15_000, 15_000)
+		if n.peers[0].behindAt.IsZero() == false || n.peers[1].behindAt.IsZero() {
+			t.Errorf("card %v: who falls behind: %v %v", card, n.peers[0].behindAt, n.peers[1].behindAt)
+		}
+		first := n.peers[1].mayAsk(n.now.Add(time.Hour))
+		if again := n.peers[1].mayAsk(n.now.Add(time.Hour + time.Second)); !first || again {
+			t.Errorf("full frames for a short connection: %v, %v", first, again)
+		}
+		n.caps[1] = 60_000
+		n.run(40 * time.Second)
+		if !n.peers[1].behindAt.IsZero() {
+			t.Error("it got better, and still counts as short")
+		}
+	}
+	// The automatic level is of whoever streams, and still follows the best connection.
+	n := newNetwork(t, true, auto, 6000)
+	n.hub.cfg.Adapt = false
+	n.run(time.Minute)
+	n.want(0, media.Main, 4000, 8000)
 }
 
 func TestAloneOnlyTheWeightGoesDown(t *testing.T) {

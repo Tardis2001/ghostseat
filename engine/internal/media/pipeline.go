@@ -163,7 +163,11 @@ func versions(main Layer) (out [Tiers]Layer) {
 		}
 		q.FPS, q.Kbps = min(q.FPS, main.FPS), min(int(float64(q.Kbps)*level), main.Kbps)
 		smaller := q.Height < main.Height || (q.Height == main.Height && q.FPS < main.FPS)
-		if q.MinKbps = min(q.MinKbps, q.Kbps); smaller && (q.Height != Qualities["480p30"].Height || q.FPS != out[Low].FPS || out[Low].Height < q.Height-mbAlign) {
+		q.MinKbps = min(q.MinKbps, q.Kbps)
+		// The light one serves only if it is the same: it does not follow the level, and whoever picks a quality by hand is
+		// not on a slow connection.
+		same := q.Height == Qualities["480p30"].Height && q.FPS == out[Low].FPS && out[Low].Height >= q.Height-mbAlign && q.Kbps <= out[Low].Kbps
+		if smaller && !same {
 			out[int(Picks)+i] = q.Fit(main.Width, main.Height)
 		}
 	}
@@ -178,7 +182,7 @@ func lowOf(l Layer) Layer {
 		q = Qualities["360p30"]
 	}
 	q.FPS = min(q.FPS, l.FPS)
-	q.Kbps = min(q.Kbps, l.Kbps)
+	q.Kbps = min(q.Kbps, l.Kbps, lightKbps)
 	return q.Fit(l.Width, l.Height)
 }
 
@@ -231,32 +235,37 @@ func encodePipeline(a attempt, layers [Tiers]Layer) (string, error) {
 		if name, frames, ok := strings.Cut(os.Getenv("GHOSTSEAT_TEST_BROKEN"), ":"); ok && name == string(a.enc) && t == Main {
 			enc = "identity error-after=" + frames + " ! " + enc
 		}
-		// A closed valve does not even let the conversion happen: a version nobody sees costs nothing.
-		fmt.Fprintf(&b, "t. ! queue max-size-buffers=2 leaky=downstream ! valve name=%s drop=%t ! %s ! %s "+
+		// A closed valve does not even let the conversion happen: a version nobody sees costs nothing. What leaves frames
+		// out comes before it: after a valve that was closed for ten minutes, videorate lets every frame through for the
+		// next ten, to catch up.
+		fmt.Fprintf(&b, "t. ! queue max-size-buffers=2 leaky=downstream ! %svalve name=%s drop=%t ! %s ! %s "+
 			"! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au "+
 			"! appsink name=%s emit-signals=true sync=false async=false max-buffers=4 drop=false ",
-			t.valve(), t != Main, prepare(a, l, l.FPS != top.FPS), enc, t.sink())
+			pace(a, l, top.FPS), t.valve(), t != Main, prepare(a, l), enc, t.sink())
 	}
 	return strings.TrimSpace(b.String()), nil
 }
 
-// prepare takes the picture from the mixer to the size, pace and format of the encoder.
-func prepare(a attempt, l Layer, slower bool) string {
-	rate := func(mem string) string {
-		if !slower {
-			return ""
-		}
-		return fmt.Sprintf("videorate drop-only=true ! video/x-raw%s,framerate=%d/1 ! ", mem, l.FPS)
+// pace leaves frames out, for a version slower than the main one. It touches no picture, so it costs nothing.
+func pace(a attempt, l Layer, fps int) string {
+	if l.FPS == fps {
+		return ""
 	}
+	mem := map[path]string{pathVA: "(memory:VAMemory)", pathGL: "(memory:GLMemory)", pathD3D: "(memory:D3D11Memory)"}[a.path]
+	return fmt.Sprintf("videorate drop-only=true ! video/x-raw%s,framerate=%d/1 ! ", mem, l.FPS)
+}
+
+// prepare takes the picture from the mixer to the size and format of the encoder.
+func prepare(a attempt, l Layer) string {
 	size := fmt.Sprintf("width=%d,height=%d", l.Width, l.Height)
 	switch a.path {
 	case pathVA:
 		const va = "(memory:VAMemory)"
 		// The same size goes straight to the encoder: vapostproc lets it through.
-		return rate(va) + "vapostproc ! video/x-raw" + va + ",format=NV12," + size
+		return "vapostproc ! video/x-raw" + va + ",format=NV12," + size
 	case pathGL:
 		const gl = "(memory:GLMemory)"
-		scale := rate(gl) + "glcolorscale ! video/x-raw" + gl + "," + size + " ! "
+		scale := "glcolorscale ! video/x-raw" + gl + "," + size + " ! "
 		switch {
 		case a.enc == EncoderNVENC:
 			return scale + "cudaupload ! video/x-raw(memory:CUDAMemory)"
@@ -266,7 +275,7 @@ func prepare(a attempt, l Layer, slower bool) string {
 		return scale + "glcolorconvert ! video/x-raw" + gl + ",format=I420 ! gldownload"
 	case pathD3D:
 		const d3d = "(memory:D3D11Memory)"
-		out := rate(d3d) + "d3d11convert ! video/x-raw" + d3d + ",format=NV12," + size
+		out := "d3d11convert ! video/x-raw" + d3d + ",format=NV12," + size
 		if !a.enc.Hardware() {
 			return out + " ! d3d11download ! videoconvert ! video/x-raw,format=I420"
 		}
@@ -276,7 +285,7 @@ func prepare(a attempt, l Layer, slower bool) string {
 	if a.enc.Hardware() {
 		format = "NV12"
 	}
-	return rate("") + "videoscale ! videoconvert ! video/x-raw,format=" + format + "," + size
+	return "videoscale ! videoconvert ! video/x-raw,format=" + format + "," + size
 }
 
 // audioPipeline encodes the sound that arrives through src. Constant silence keeps the sound running when

@@ -10,8 +10,8 @@ export const QUALITIES = HEIGHTS.flatMap((h) => [`${h}p30`, `${h}p60`]);
  * (engine/internal/media/quality.go).
  */
 export const BITRATE = {
-  '360p30': [0.7, 1.5, 2.5], '360p60': [1, 2, 4], '480p30': [1.2, 2.5, 4.5], '480p60': [2, 4, 7.5],
-  '720p30': [2.5, 5, 9.5], '720p60': [4, 8, 15], '1080p30': [6, 12, 22], '1080p60': [8, 16, 30],
+  '360p30': [1, 2, 3.5], '360p60': [1.5, 3, 5], '480p30': [2, 3.5, 6.5], '480p60': [3, 5.5, 10],
+  '720p30': [4, 7, 13], '720p60': [6, 11, 20], '1080p30': [9, 16, 30], '1080p60': [12, 22, 40],
 };
 /** The general choice. Automatic goes from one level to another with the connection, starting in the middle. */
 export const LEVELS = { auto: 'Automático', low: 'Baixo', medium: 'Médio', high: 'Alto' };
@@ -115,9 +115,6 @@ export function save(mode, limits) {
   store.set('performance', { mode, ...only(Object.keys(FREE), limits) });
 }
 
-/** The last limits of the person's own, or null if they never touched them. */
-export const custom = () => (store.get(CUSTOM) ? only(COMPUTER, clean(store.get(CUSTOM))) : null);
-
 /** The ready-made choice that has exactly these limits of the computer, or null. */
 export const modeOf = (limits) => Object.keys(MODES).find((m) => COMPUTER.every((k) => limits[k] === MODES[m].limits[k])) ?? null;
 
@@ -125,6 +122,12 @@ export const modeOf = (limits) => Object.keys(MODES).find((m) => COMPUTER.every(
 export const WATCH = [['normal', 'Original'], ...QUALITIES.toReversed().map((q) => [q, label(q)])]; // english-ok
 export const watchPick = () => (globalThis.ghostseat ? load().maxWatch : store.get('watch') ?? 'normal');
 export const setWatchPick = (v) => store.set('watch', v);
+
+/** What a viewer may ask for below what is being streamed, `{ h, fps }`, from the highest. The same rule as the engine. */
+export const below = (screen) => QUALITIES.toReversed().filter((q) => {
+  const [height, fps] = q.split('p').map(Number);
+  return fps <= screen.fps + 1 && (height < screen.h || (height === screen.h && fps < screen.fps - 1)); // 59.94 Hz is 60.
+});
 
 /** The chosen one, or the highest allowed. */
 export const capQuality = (wanted, max) => (QUALITIES.indexOf(wanted) > QUALITIES.indexOf(max) ? max : wanted);

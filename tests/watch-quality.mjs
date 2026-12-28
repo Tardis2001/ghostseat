@@ -34,9 +34,58 @@ await run(async () => {
   assert.equal(await height(davi), 1080, 'the choice of one is not the choice of all');
   step('each viewer gets the quality they picked');
 
+  const pace = (page) => page.evaluate(async () => {
+    const q = () => document.querySelector('.tile.stream video').getVideoPlaybackQuality().totalVideoFrames;
+    const [n, at] = [q(), performance.now()];
+    await new Promise((r) => setTimeout(r, 3000));
+    return Math.round((q() - n) / ((performance.now() - at) / 1000));
+  });
+  for (const [value, lines, fps] of [['480p60', 480, 60], ['480p30', 480, 30], ['360p60', 360, 60], ['720p30', 720, 30], ['480p30', 480, 30]]) {
+    await pick(bia, value);
+    await gets(bia, lines);
+    await bia.waitForTimeout(1500);
+    const got = await pace(bia);
+    if (fps === 30) assert.ok(got <= 33, `${value} came at ${got} FPS`);
+  }
+  step('and the frames per second they picked');
+
+  // The gear of the stream: only for this one, and the settings stay as the standard.
+  const gear = (page) => page.locator('.tile.stream').getByRole('button', { name: 'Qualidade', exact: true });
+  const menu = (page) => page.getByRole('menu', { name: 'Qualidade ao assistir' });
+  const options = (page) => menu(page).getByRole('menuitemradio').allInnerTexts().then((all) => all.map((t) => t.replace(/\s+/g, ' ').trim()));
+  await davi.mouse.move(500, 320);
+  await gear(davi).click();
+  assert.deepEqual(await options(davi), ['1080p 60 FPS original', '1080p 30 FPS', '720p 60 FPS', '720p 30 FPS', '480p 60 FPS', '480p 30 FPS', '360p 60 FPS', '360p 30 FPS']);
+  assert.match(await menu(davi).locator('[aria-checked=true]').innerText(), /1080p 60 FPS/);
+  if (process.env.TEST_SHOT) await davi.screenshot({ path: process.env.TEST_SHOT });
+  const focused = () => davi.evaluate(() => document.querySelector('.tile.stream').classList.contains('focus'));
+  const before = await focused();
+  await davi.mouse.click(300, 500);
+  await menu(davi).waitFor({ state: 'hidden' });
+  await davi.waitForTimeout(500);
+  assert.equal(await focused(), before, 'closing the list also clicked the tile');
+  await davi.mouse.move(500, 320);
+  await gear(davi).click();
+  await menu(davi).getByText('480p 30 FPS').click();
+  await gets(davi, 480);
+  await davi.mouse.move(520, 330);
+  await gear(davi).click();
+  assert.equal(await menu(davi).locator('[aria-checked=true]').innerText(), '480p 30 FPS');
+  await davi.keyboard.press('Escape');
+  await pick(davi, '720p30');
+  await davi.waitForTimeout(1500);
+  assert.equal(await height(davi), 480, 'the settings are only the standard: the choice for this stream stays');
+  await davi.mouse.move(500, 320);
+  await gear(davi).click();
+  await menu(davi).getByText('1080p 60 FPS').click();
+  await gets(davi, 1080);
+  step('the gear picks the quality of one stream, over the standard of the settings');
+
   if ((await ana.evaluate(() => document.body.innerText)).includes('GPU indisponível')) return;
   // A third extra version is too much: the viewer is told, and gets the closest one.
-  await pick(davi, '1080p30');
+  await davi.mouse.move(500, 320);
+  await gear(davi).click();
+  await menu(davi).getByText('1080p 30 FPS').click();
   await davi.getByText(/Ana não consegue enviar 1080p 30 FPS agora/).waitFor({ timeout: 8000 });
   assert.equal(await height(davi), 1080);
   await pick(caio, 'normal');

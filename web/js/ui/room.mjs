@@ -11,7 +11,7 @@ import { installButton, installer } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { Floating } from './floating.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
-import { BITRATE, current, label as qualityName, load, save, watchPick } from '../settings.mjs';
+import { BITRATE, current, label as qualityName, load, save } from '../settings.mjs';
 import { lighter } from '../strain.mjs';
 import { openSettings } from './settings.mjs';
 import { askShare } from './share.mjs';
@@ -271,7 +271,7 @@ export function roomView(api, session, leave) {
       tile.el.classList.toggle('thumb', thumb || box.w < 170);
       const hide = thumb && !showStrip;
       tile.el.style.visibility = hide ? 'hidden' : '';
-      if (tile instanceof StreamTile) tile.watcher?.setPick(watchPick());
+      if (tile instanceof StreamTile) tile.askQuality();
       if (tile instanceof StreamTile) tile.watcher?.setView(hide || document.hidden ? 'none' : thumb || box.h * devicePixelRatio < SMALL ? 'small' : 'large');
       tile.el.style.zIndex = tile === big ? 1 : 2;
       moveTo(tile.el, box, { animate });

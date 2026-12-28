@@ -96,6 +96,10 @@ type Peer struct {
 	// kbps is what the connection takes now, and weak what the viewer was last told about it.
 	kbps int
 	weak bool
+	// behindAt is since when the connection does not take the full weight.
+	behindAt time.Time
+	// askedAt is when a full frame was last asked for because of this connection.
+	askedAt time.Time
 	// needKey: the next frame sent has to be a full one.
 	needKey   bool
 	dropped   int
@@ -103,6 +107,8 @@ type Peer struct {
 	lastBytes int
 	lastStats time.Time
 	loss      float64
+	// toldAt is when the log last got a line about trouble in this connection.
+	toldAt time.Time
 
 	done chan struct{}
 	once sync.Once
@@ -223,6 +229,9 @@ func (p *Peer) measure(now time.Time, ceiling int) (kbps int, on bool) {
 	estimate := p.estimator.GetTargetBitrate()
 	target := min(p.rate.Step(now, estimate, p.loss).Kbps, ceiling)
 	p.kbps = p.recovery.step(now, estimate, p.loss, int(p.sentKbps), target, ceiling)
+	if p.id != Preview && p.recovery.badAt.Equal(now) && p.recovery.why != "" {
+		p.tell(now, "stutter: trouble in a connection", "why", p.recovery.why, "estimate", estimate/1000, "taking", p.kbps)
+	}
 	return p.kbps, true
 }
 
@@ -244,12 +253,24 @@ func (p *Peer) choose(now time.Time, full [len(allTiers)]media.Layer, picks map[
 	case p.kbps > 0:
 		r.floor, r.low = full[best].MinKbps, low.Kbps
 		if best != media.Main {
+			r.full = full[best].Kbps
 			r.card = false // A quality picked by hand has no versions apart: it adapts for the few who share it.
 		}
-		if tier = p.choice.step(now, p.kbps, p.loss, r); tier == media.Main || low.Kbps >= full[best].Kbps {
+		if !p.hub.cfg.Adapt {
+			r.card = true // Only to know who falls behind: nothing changes.
+		}
+		if tier = p.choice.step(now, p.kbps, p.loss, r); tier == media.Main || low.Kbps >= full[best].Kbps || !p.hub.cfg.Adapt {
 			tier = best // Also when it is already lighter than the light one.
 		}
-		p.tellWeak(p.choice.tier == media.Low && tier == media.Low)
+		if p.choice.tier == media.Main {
+			p.behindAt = time.Time{}
+		} else if p.behindAt.IsZero() {
+			p.behindAt = now
+		}
+		if p.needKey && !p.behindAt.IsZero() && p.mayAsk(now) {
+			p.hub.keyframes[p.sending].Request() // The one it could not ask for before.
+		}
+		p.tellWeak(!p.behindAt.IsZero() && now.Sub(p.behindAt) >= tellWeakAfter)
 	}
 	if tier != p.tier {
 		p.tier = tier
@@ -258,7 +279,13 @@ func (p *Peer) choose(now time.Time, full [len(allTiers)]media.Layer, picks map[
 	return tier
 }
 
-// tellWeak lets the viewer know that their connection only takes the light version, and when it takes more again.
+// tellWeakAfter is how long a connection stays short before its viewer hears about it.
+const tellWeakAfter = 4 * time.Second
+
+// askEvery is the shortest time between two full frames asked for by a connection that is falling behind.
+const askEvery = 2 * time.Second
+
+// tellWeak lets the viewer know that their connection does not take what they are watching, and when it does again.
 func (p *Peer) tellWeak(weak bool) {
 	if p.weak == weak || p.channel == nil {
 		return
@@ -485,6 +512,26 @@ func (p *Peer) close(state string) {
 	})
 }
 
+// tell writes to the log, once in a while, what may have frozen the picture of a viewer. Never who. Call it with the
+// lock.
+func (p *Peer) tell(now time.Time, what string, with ...any) {
+	if now.Sub(p.toldAt) < tellEvery {
+		return
+	}
+	p.toldAt = now
+	p.hub.cfg.Log.Info(what, append(with, "loss", fmt.Sprintf("%.0f%%", p.loss*100), "sent", int(p.sentKbps))...)
+}
+
+// mayAsk says if this connection may ask for a full frame now. Everyone who shares the version gets it, and it takes
+// weight from the others: whoever is falling behind asks for few. Call it with the lock.
+func (p *Peer) mayAsk(now time.Time) bool {
+	if !p.behindAt.IsZero() && now.Sub(p.askedAt) < askEvery {
+		return false
+	}
+	p.askedAt = now
+	return true
+}
+
 // pushVideo never waits: whoever has a slow connection does not delay the others.
 func (p *Peer) pushVideo(f media.EncodedFrame) {
 	p.mu.Lock()
@@ -519,8 +566,12 @@ func (p *Peer) pushVideo(f media.EncodedFrame) {
 	}
 	p.dropped++
 	p.needKey = true
+	p.tell(time.Now(), "stutter: a connection did not keep up, skipping to the next full frame")
+	ask := p.mayAsk(time.Now())
 	p.mu.Unlock()
-	p.hub.keyframes[f.Tier].Request()
+	if ask {
+		p.hub.keyframes[f.Tier].Request()
+	}
 }
 
 func (p *Peer) pushAudio(f media.EncodedFrame) {
@@ -592,7 +643,12 @@ func (p *Peer) readRTCP(s *webrtc.RTPSender, video bool) {
 		for _, pkt := range pkts {
 			switch pkt := pkt.(type) {
 			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
-				p.hub.keyframes[p.current()].Request()
+				p.mu.Lock()
+				ask, tier := p.mayAsk(time.Now()), p.sending
+				p.mu.Unlock()
+				if ask {
+					p.hub.keyframes[tier].Request()
+				}
 			case *rtcp.ReceiverReport:
 				for _, r := range pkt.Reports {
 					p.mu.Lock()

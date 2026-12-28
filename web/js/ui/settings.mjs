@@ -1,6 +1,6 @@
 // The settings screen. Nobody needs to open it to use the app.
 import { BRAND } from '../brand.mjs';
-import { current, CUSTOM, custom, effect, label, LEVELS, MINIMUM, MODES, QUALITIES, save, setWatchPick, WATCH, watchPick } from '../settings.mjs';
+import { current, CUSTOM, effect, label, LEVELS, MINIMUM, MODES, QUALITIES, save, setWatchPick, WATCH, watchPick } from '../settings.mjs';
 import { copyLogButton } from './copylog.mjs';
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
@@ -12,7 +12,7 @@ import { spoken, updateControl } from './updates.mjs';
 
 const bridge = globalThis.ghostseat;
 
-const WATCH_NOTE = 'Resolução e FPS máximos ao assistir. Nunca acima do que está sendo transmitido.';
+const WATCH_NOTE = 'O padrão para toda transmissão. A engrenagem no vídeo muda só aquela.';
 
 function choice(name, options, note, onChange) {
   const select = h('select', { 'aria-label': name, onchange: () => onChange(select.value) }, options.map(([value, text]) => h('option', { value }, text)));
@@ -25,7 +25,7 @@ function common(close) {
   const stats = toggle({ checked: statsOn(), onchange: () => setStats(stats.checked) });
   return {
     title: h('div.title', {}, h('h2', {}, 'Configurações'), h('button.round', { type: 'button', 'aria-label': 'Fechar', onclick: close }, icon('x', 18))),
-    sounds: h('section', {}, h('h3', {}, 'Sons'), row('Efeitos sonoros', 'Avisos de entrada, saída, transmissão e câmera. Não são transmitidos.', sounds).el),
+    sounds: row('Efeitos sonoros', 'Avisos de entrada, saída, transmissão e câmera. Não são transmitidos.', sounds).el,
     help: h('section', {}, h('h3', {}, 'Suporte'), row('Estatísticas da transmissão', 'Mostra taxa de bits, FPS, latência e perda sobre cada transmissão. Só você vê.', stats).el, row('Log de depuração', 'Dados técnicos para suporte. Não inclui nomes, senhas, links ou IPs.', copyLogButton()).el),
   };
 }
@@ -34,7 +34,7 @@ function openWebSettings({ onChange } = {}) {
   const { title, sounds, help } = common(() => box.close());
   const watch = choice('Resolução ao assistir', WATCH, WATCH_NOTE, (v) => (setWatchPick(v), onChange?.()));
   watch.set(watchPick());
-  const box = dialog(title, h('section', {}, h('h3', {}, 'Vídeo'), watch.el), sounds, help);
+  const box = dialog(title, h('section', {}, h('h3', {}, 'Ao assistir'), watch.el), h('section', {}, h('h3', {}, 'Geral'), sounds), help);
   box.classList.add('wide');
   return box;
 }
@@ -60,8 +60,8 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   const stream = {
     level: slider('Taxa de bits', { min: 0, max: levels.length - 1, step: 1, ends: false, text: (v) => LEVELS[levels[v]], note: 'Cada qualidade tem o próprio número, que aparece ao transmitir.', onChange: (v) => free('level')(levels[v]) }),
     uploadMbps: slider('Limite de upload', { min: MINIMUM.uploadMbps, max: 200, step: 0.5, unit: ' Mbps', off: 'Sem limite', onChange: free('uploadMbps') }),
-    maxWatch: choice('Resolução ao assistir', WATCH, WATCH_NOTE, free('maxWatch')),
   };
+  const maxWatch = choice('Resolução ao assistir', WATCH, WATCH_NOTE, free('maxWatch'));
 
   // The computer: three ready-made choices, and the person's own, which any detail turns into.
   const uses = [...Object.keys(MODES), CUSTOM];
@@ -78,7 +78,7 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   // The lines are already there, closed: showing one opens smoothly, and nothing arrives by surprise.
   const tips = effect(limits).map(() => h('p.sub'));
   const notes = h('div.tips', {}, tips.map((t) => h('div.tip', {}, t)));
-  const advanced = h('details.advanced', { open: store.get('advanced') === true, ontoggle: () => store.set('advanced', advanced.open) },
+  const advanced = h('details.advanced', { open: store.get('advanced') === true || mode === CUSTOM, ontoggle: () => store.set('advanced', advanced.open) },
     h('summary', {}, icon('chevron-down', 16), 'Avançado'),
     h('div.rows', {}, Object.values(fields).map((f) => f.el)),
   );
@@ -86,7 +86,7 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   function show() {
     stream.level.set(levels.indexOf(limits.level));
     stream.uploadMbps.set(limits.uploadMbps);
-    stream.maxWatch.set(limits.maxWatch);
+    maxWatch.set(limits.maxWatch);
     computer.set(uses.indexOf(mode));
     computer.note(MODES[mode]?.text ?? 'Definido por você em Avançado.');
     gpu.checked = limits.gpu;
@@ -100,8 +100,8 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
 
   function pick(id) {
     if (id !== CUSTOM) return use(id, { ...limits, ...MODES[id].limits });
-    // The last values of the person or, the first time, the ones they were in.
-    use(CUSTOM, { ...limits, ...custom() });
+    // It starts from what was loaded just before: it is not one more profile that keeps things.
+    use(CUSTOM, limits);
     advanced.open = true;
   }
 
@@ -119,10 +119,9 @@ export function openSettings({ onChange, onUsage, now, inRoom = false }) {
   version.el.classList.add('reserved');
   const box = dialog(
     title,
-    h('section', {}, h('h3', {}, 'Transmissão'), h('div.rows', {}, Object.values(stream).map((f) => f.el))),
-    h('section', {}, h('h3', {}, 'Limites do computador'), h('div.rows', {}, computer.el), notes, advanced),
-    h('section', {}, h('h3', {}, 'Placa de vídeo'), row('Aceleração de hardware', 'Usa a GPU para codificar o vídeo. Aplicado na próxima transmissão.', gpu).el),
-    sounds,
+    h('section', {}, h('h3', {}, 'Ao transmitir'), h('div.rows', {}, Object.values(stream).map((f) => f.el), computer.el), notes, advanced),
+    h('section', {}, h('h3', {}, 'Ao assistir'), h('div.rows', {}, maxWatch.el)),
+    h('section', {}, h('h3', {}, 'Geral'), row('Aceleração de hardware', 'Usa a GPU para codificar o vídeo. Aplicado na próxima transmissão.', gpu).el, sounds),
     !inRoom && h('section', {}, h('h3', {}, 'Conexão'), serverRow()),
     h('section', {}, h('h3', {}, 'Atualizações'), version.el),
     help,

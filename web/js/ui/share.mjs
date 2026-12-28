@@ -94,14 +94,15 @@ function choose({ last, ownPicker, sources, limits, best, people, now, onLevel }
   const cost = h('p.sub.held', { role: 'status' });
   // Its place exists only if something in the settings can get in the way: the dialog never changes size.
   const barred = h('p.sub.held.bad', { role: 'status', hidden: !hindrance(limits, [MAX_BITRATE]) });
-  // The same general choice of the settings. A number of the person's own locks it, and is only for one quality.
+  // The same general choice of the settings, with one more place at the end: a number of the person's own, only for one
+  // quality. It is never locked: dragging back to a level leaves that number, and the next one starts at the level.
   const names = Object.keys(LEVELS);
   let level = limits.level;
   const mine = {};
   const own = (q) => (q in mine ? mine[q] : handmade(q) ?? 0);
   const general = slider('Taxa de bits', { min: 0, max: names.length, step: 1, ends: false, text: (v) => LEVELS[names[v]] ?? 'Personalizado', note: ' ', onInput: (v) => {
-    if (names[v]) level = names[v];
-    else mine[quality()] = reference();
+    if (names[v]) [level, mine[quality()]] = [names[v], 0]; // What was there is forgotten.
+    else if (!own(quality())) mine[quality()] = reference();
     explain();
   } });
   const exact = slider('Taxa personalizada', { min: MIN_BITRATE, max: MAX_BITRATE, step: 0.1, unit: ' Mbps', ends: false, note: ' ', onInput: (v) => ((mine[quality()] = v), explain()) });
@@ -126,7 +127,6 @@ function choose({ last, ownPicker, sources, limits, best, people, now, onLevel }
     const steps = bitrates(q, level, own(q));
     const range = bitrates(q, level, 0).map(number);
     general.set(own(q) ? names.length : names.indexOf(level));
-    general.lock(!!own(q));
     general.note(own(q) ? `${number(own(q))} Mbps, só para ${label(q)}.` : range.length > 1 ? `De ${range[0]} a ${range.at(-1)} Mbps, conforme a conexão.` : `${range[0]} Mbps para ${label(q)}.`);
     customize.checked = !!own(q);
     exact.set(own(q) || reference());

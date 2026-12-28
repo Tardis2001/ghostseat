@@ -97,7 +97,7 @@ func TestChosenBitrate(t *testing.T) {
 	q := Qualities["1080p60"]
 	for _, c := range []struct {
 		kbps, want, lo int
-	}{{0, 8000, 2000}, {12000, 12000, 2000}, {3000, 3000, 1500}, {100, 500, 250}, {90000, 50000, 2000}} {
+	}{{0, 12000, 2000}, {12000, 12000, 2000}, {3000, 3000, 1500}, {100, 500, 250}, {90000, 50000, 2000}} {
 		if got := q.WithBitrate(c.kbps); got.Kbps != c.want || got.MinKbps != c.lo || got.Height != 1080 {
 			t.Errorf("%d kbps: %+v", c.kbps, got)
 		}
@@ -123,8 +123,8 @@ func TestVersions(t *testing.T) {
 		main string
 		want []string
 	}{
-		{"1080p60", []string{"360p30", "360p60", "480p60", "720p30", "720p60", "1080p30"}}, // 480p30 is the light one.
-		{"720p30", []string{"360p30"}},
+		{"1080p60", []string{"360p30", "360p60", "480p30", "480p60", "720p30", "720p60", "1080p30"}},
+		{"720p30", []string{"360p30", "480p30"}},
 		{"360p30", nil},
 	} {
 		if got := names(Qualities[c.main]); !slices.Equal(got, c.want) {
@@ -132,9 +132,12 @@ func TestVersions(t *testing.T) {
 		}
 	}
 	// Each quality follows the level of the bitrate of the stream, and the one apart is the same picture.
-	high := versions(Qualities["1080p60"].WithBitrate(16_000))
-	if t60, _ := PickTier("720p60"); high[t60].Kbps != 8000 || high[Low].Kbps != 1200 || high[Thin] != high[Main] {
+	high := versions(Qualities["1080p60"].WithBitrate(24_000))
+	if t60, _ := PickTier("720p60"); high[t60].Kbps != 12000 || high[Low].Kbps != 1200 || high[Thin] != high[Main] {
 		t.Errorf("high level: %+v", high)
+	}
+	if t30, _ := PickTier("480p30"); high[t30].Kbps != 4000 || high[t30].FPS != 30 {
+		t.Errorf("480p30 picked by hand on the high level: %+v", high[t30])
 	}
 	// A monitor of 59 Hz does not turn the same quality into another one.
 	odd := Qualities["720p60"]

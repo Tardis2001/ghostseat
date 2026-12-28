@@ -26,7 +26,7 @@ await run(async () => {
   await share(ana, { quality: '720p60' });
   await ana.getByRole('button', { name: 'Mudar para 720p 30 FPS' }).click({ timeout: 40_000 });
   assert.equal(await warning.count(), 0, 'the warning leaves with the click');
-  await ana.locator('.tile.mine').getByText('720p 30 FPS').waitFor({ timeout: 15_000 });
+  await ana.locator('.tile.mine').getByText('720p 30 FPS').waitFor({ state: 'attached', timeout: 15_000 });
   assert.equal(await size(bia), 720);
   step('the button of the warning lowers it, and only it');
 }, server);

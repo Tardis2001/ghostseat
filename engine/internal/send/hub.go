@@ -33,6 +33,9 @@ type Config struct {
 	GiveUp time.Duration
 	// UploadKbps is the upload limit chosen by the person, everyone added up. Zero: no limit.
 	UploadKbps int
+	// Adapt gives whoever's connection falls behind a version with less weight, by itself. Off, which is how the app uses it,
+	// everyone gets the quality they picked with the weight of the stream, and is only told that it does not fit.
+	Adapt bool
 	// Levels are the steps of the automatic bitrate, from the lowest to the highest. Empty: the one of the stream, fixed.
 	Levels []int
 }
@@ -143,6 +146,7 @@ func NewHub(cfg Config, stream media.Stream) *Hub {
 
 func (h *Hub) pumpVideo(ctx context.Context) {
 	defer h.wg.Done()
+	var pace pauses
 	for {
 		select {
 		case f, ok := <-h.stream.Video():
@@ -150,11 +154,16 @@ func (h *Hub) pumpVideo(ctx context.Context) {
 				return
 			}
 			h.mu.Lock()
+			var stopped time.Duration
 			if f.Tier == media.Main {
 				h.frames++
+				stopped = pace.add(time.Now())
 			}
 			h.trims[f.Tier].add(len(f.Data))
 			h.mu.Unlock()
+			if stopped > 0 {
+				h.cfg.Log.Info("stutter: no picture came from the encoder", "ms", stopped.Milliseconds())
+			}
 			for _, p := range h.list() {
 				p.pushVideo(f)
 			}
@@ -280,7 +289,7 @@ func (h *Hub) balance(now time.Time) {
 			continue
 		}
 		people[tier]++
-		if kbps := takes[i]; kbps > 0 && (tier != media.Main || !card) {
+		if kbps := takes[i]; kbps > 0 && (tier == media.Low || h.cfg.Adapt && (tier != media.Main || !card)) {
 			// Among those who share a lighter version, the one with the least room decides. Without a card there are no versions
 			// apart, and the main one has to give way.
 			want[tier] = min(want[tier], max(kbps, full[tier].MinKbps))

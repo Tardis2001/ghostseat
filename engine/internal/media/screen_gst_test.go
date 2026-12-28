@@ -244,3 +244,34 @@ func TestBrokenEncoder(t *testing.T) {
 		})
 	}
 }
+
+// A version for 30 frames per second has to come out at 30, on each way of encoding: twice the frames with the same
+// weight is a worse picture.
+func TestEachVersionHasItsPace(t *testing.T) {
+	if len(AvailableEncoders()) == 0 || !AvailableEncoders()[0].Hardware() {
+		t.Skip("no graphics card on this computer")
+	}
+	for _, avoid := range []string{"", string(pathVA)} {
+		t.Run("without "+avoid, func(t *testing.T) {
+			t.Setenv("GHOSTSEAT_AVOID", avoid)
+			s, err := StartScreen(context.Background(), ScreenOptions{Kind: SourceScreen, Quality: Qualities["1080p60"], Pattern: "smpte"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = s.Stop() }()
+			t.Log(s.Info().Encoder)
+			for _, name := range []string{"360p30", "720p30", "720p60"} {
+				tier, _ := PickTier(name)
+				s.SetActive(tier, true)
+				count(t, s, time.Second)
+				n, _ := count(t, s, 2*time.Second)
+				s.SetActive(tier, false)
+				fps := s.Layer(tier).FPS
+				t.Logf("%s: %d frames in 2 s, main %d", name, n[tier], n[Main])
+				if n[tier] > fps*2+4 {
+					t.Errorf("%s came out at %d frames per second", name, n[tier]/2)
+				}
+			}
+		})
+	}
+}

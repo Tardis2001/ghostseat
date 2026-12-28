@@ -145,6 +145,14 @@ button, input { font: inherit; color: inherit; }
 .tile.thumb { border-radius: var(--radius-1); }
 .tile.thumb .name { left: 4px; bottom: 4px; max-width: calc(100% - 8px); font-size: 11px; padding: 1px 5px; }
 .tile.thumb .marks, .tile.thumb .middle > :not(.spinner), .tile.thumb .volume { display: none; }
+/* The qualities of a stream. It is in the top layer of the page, so the tile does not cut it. */
+.menu { position: fixed; inset: auto; margin: 0; min-width: 210px; padding: var(--space-2); overflow: auto; border: 0; border-radius: var(--radius-2); background: var(--bg-2); color: var(--text); box-shadow: 0 8px 28px rgb(0 0 0 / 0.5); cursor: default; }
+.menu strong { display: block; padding: var(--space-1) var(--space-2) var(--space-2); font-size: var(--size-1); color: var(--text-2); }
+.menu button { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 36px; padding: 0 var(--space-3) 0 var(--space-2); border: 0; border-radius: var(--radius-1); background: none; color: var(--text); font-size: var(--size-2); text-align: left; cursor: pointer; }
+.menu button:hover { background: var(--bg-4); }
+.menu button:focus-visible { outline-offset: -2px; }
+.menu button small { margin-left: auto; color: var(--text-2); }
+.menu [aria-checked=false] svg { visibility: hidden; }
 /* Not watching: the last frame dimmed, and the large button to come back. */
 .tile .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.22; }
 .tile.stopped { background: var(--bg-1); }

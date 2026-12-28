@@ -46,8 +46,14 @@ await run(async () => {
   await box.getByText(/^Em uso: [\d.,]+ MB$/).waitFor({ timeout: 8000 });
   await slide('Uso do computador', 'ArrowLeft');
   assert.deepEqual([await shows('Uso do computador'), await shows('Aviso de uso da RAM')], ['Desempenho', '2.000 MB']);
+  // Going to the own choice opens the details, and starts from what was loaded just before.
+  await box.getByText('Avançado', { exact: true }).click();
+  assert.equal(await box.locator('.advanced').evaluate((d) => d.open), false);
   await slide('Uso do computador', 'End');
-  assert.equal(await shows('Aviso de uso da RAM'), '450 MB', "the person's values are kept");
+  assert.equal(await box.locator('.advanced').evaluate((d) => d.open), true, 'the details did not open');
+  await ready();
+  assert.deepEqual([await shows('Uso do computador'), await shows('Aviso de uso da RAM')], ['Personalizado', '2.000 MB']);
+  await slide('Aviso de uso da RAM', 'Home');
   assert.equal(await box.locator('.medidor, input[type=number]').count(), 0);
   step('the stream and the computer apart, safe minimum, current use, and any detail becomes the own choice');
 
@@ -64,7 +70,7 @@ await run(async () => {
     assert.equal(lines.rows, 8);
     assert.deepEqual([lines.names.length, lines.cells.length, lines.rights.length, lines.sliders.length], [1, 1, 1, 2], `misaligned at ${w}: ${JSON.stringify(lines)}`);
     assert.ok(lines.over <= 0 && lines.inside, `sticking out at ${w}`);
-    await box.getByText('Limites do computador').scrollIntoViewIfNeeded();
+    await box.getByText('Ao assistir', { exact: true }).scrollIntoViewIfNeeded();
     await ana.screenshot({ path: join(shots, `settings-${w}.png`) });
     await box.getByText('Aceleração de hardware').scrollIntoViewIfNeeded();
     await ana.screenshot({ path: join(shots, `settings-${w}-bottom.png`) });
