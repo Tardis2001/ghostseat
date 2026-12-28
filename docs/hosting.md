@@ -48,7 +48,22 @@ ghostseat.example.com {
 
 ## VPS
 
-Any Linux with [Node.js](https://nodejs.org) 20 or later. The server runs without a screen and updates itself.
+Any Linux. Point the domain to the IP of the VPS, and let ports 80 and 443 through its firewall.
+
+**With Docker.** The package brings the server and [Caddy](https://caddyserver.com), which gets the certificate by itself.
+
+```sh
+curl -L https://github.com/wycktor-dev/ghostseat/releases/latest/download/Ghostseat-Server.tar.gz | tar -xz
+cd ghostseat-server
+echo "GHOSTSEAT_DOMAIN=ghostseat.example.com" > .env
+docker compose up -d
+docker compose logs server | grep admin     # the link that creates the password of the panel
+```
+
+Groups, the password and the key of the open rooms are in the `data` volume. To copy them out:
+`docker compose cp server:/home/node/data ./backup`. The copy opens your groups to whoever has it, so keep it private.
+
+**Without Docker,** with [Node.js](https://nodejs.org) 20 or later. The server runs without a screen and updates itself.
 
 ```sh
 sudo useradd --system --create-home --home-dir /var/lib/ghostseat --shell /usr/sbin/nologin ghostseat

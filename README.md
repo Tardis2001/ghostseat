@@ -110,7 +110,7 @@ keyword and a number of seats, and turn on the switch that requires one. From th
 
 - **Linux:** the ScreenCast portal for the image. For the sound, PipeWire nodes are linked one by one, after a rule judges the program and its whole process family. When in doubt, the sound stays out. KWin scripts give the position of windows. The Flatpak runs only the interface in the sandbox: the engine needs to see processes and KWin, so it runs on the host (`app/sandbox.mjs`).
 - **Windows:** Windows Graphics Capture for the image and WASAPI process loopback for the sound.
-- Two layers: the chosen quality and a light one (480p30, 1.2 Mbps), encoded only when someone needs it. Bandwidth estimation is pion's GCC, with a faster recovery on top.
+- Two layers: the chosen quality and a light one (480p30, 1.2 Mbps), encoded only when someone needs it. With a graphics card, up to two more for viewers who pick another quality. Bandwidth estimation is pion's GCC, with a faster recovery on top.
 
 ### Updates
 

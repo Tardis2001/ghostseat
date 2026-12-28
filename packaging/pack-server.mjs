@@ -19,6 +19,8 @@ copy('server/launch.mjs', 'launch.mjs');
 copy('app/updates.mjs', 'updates.mjs');
 copy('app/update-key.pub', 'update-key.pub');
 copy('docs/hosting.md', 'README.md');
+copy('packaging/vps/compose.yaml', 'compose.yaml');
+copy('packaging/vps/Caddyfile', 'Caddyfile');
 const { name, license, type, engines } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: `${name}-server`, version: version.replace(/^v/, ''), private: true, license, type, engines, scripts: { start: 'node server/index.mjs' } }, null, 2)}\n`);
 mkdirSync(out, { recursive: true });

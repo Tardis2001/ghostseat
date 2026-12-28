@@ -18,13 +18,15 @@ microphone is never requested.
 - Room timer in the top left corner, the same for everyone.
 - The invite with the code floats in the top right corner and leaves when someone else is in the room.
 - Bottom bar in the order of a Discord call. Leaving is red and apart.
-- The app's own window shows in a stream of the whole screen, to help teach someone. Only its sound stays out. The preview hides there, to avoid a mirror inside a mirror, and the room code is covered.
+- The app's own window shows in a stream of the whole screen, to help teach someone. Only its sound stays out. The room code is covered there, with an eye to reveal it, and copying works without revealing. The person's own preview always shows, even as a mirror inside a mirror.
 
 ## Buttons
 
 - A button shows the current state: the camera is crossed out only when it is off. The label says what the click does.
 - Each button does one thing over its whole area. Nothing opens on hover.
 - Changing the source and stopping the stream are separate buttons.
+- Red is for what ends something: leaving, stopping the stream, taking someone out. Stopping to watch has its own icon.
+- The streaming status is only for looking at. Problems show as a message on the screen.
 - Leaving, stopping, removing someone and closing while streaming ask first. Everything else is one click.
 
 ## Dialogs
@@ -41,18 +43,20 @@ microphone is never requested.
 
 - Profiles: Automatic, Light, Quality and Custom. Touching any limit turns the profile into Custom, which is remembered.
 - Technical terms with numbers, sliders instead of number fields, no usage bars.
+- Each viewer picks the quality they receive, among the same ones as streaming and never above it. The streamer makes at most two extra versions, and only with a graphics card. Whoever does not fit is told and gets the closest one.
 - Bitrate is automatic by default. Set by hand, it is a ceiling per viewer.
 
 ## Floating window
 
-- The whole room, only smaller and responsive. Opens at the top right corner of the Discord window and remembers where it was left.
+- Only for watching: the tiles, back to the grid, volume, camera, leaving and restoring the window. Streaming, settings and the invite stay in the large one. It is dragged by the strip at the top. Opens at the top right corner of the Discord window and remembers where it was left.
 
 ## Groups and panel
 
 - Everyone types a keyword on first use, joins that group and takes one of its seats, 10 by default. A full group lets nobody else in. Off until the owner turns it on.
 - A seat belongs to the device, not to the name. The app and the browser on the same computer count as two.
+- One person, one room at a time: entering another room, or a copy of the same access, leaves the one before, with a notice. Whoever was in a room before the keyword was turned on finishes that call.
 - Access lasts 7 days and every visit renews it. Nobody is dropped in the middle of a room. After that the person is inactive, frees the seat and types the keyword again. Inactive people show apart and are erased after 60 days.
-- Changing the keyword or lowering the limit takes nobody out. Removing someone offers to change the keyword at that moment, and does not expire.
+- Changing the keyword or lowering the limit takes nobody out. Removing someone changes the keyword at that moment, unless the owner turns it off there.
 - No recovery code, no outside account and no fingerprinting. One line on the screen says what the server keeps.
 - The panel has a single login, only for the owner. It updates by itself, never erases what is being typed, and says when the connection is lost.
 

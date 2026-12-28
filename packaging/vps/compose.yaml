@@ -1,0 +1,41 @@
+# The signaling server and Caddy, which gets the https certificate by itself. In this folder:
+#   echo "GHOSTSEAT_DOMAIN=ghostseat.example.com" > .env
+#   docker compose up -d
+#   docker compose logs server      # the link that creates the password of the panel
+services:
+  server:
+    image: node:24-alpine
+    command: node /server/launch.mjs
+    init: true
+    restart: unless-stopped
+    user: node
+    environment:
+      PORT: 7800
+      # The home of "node" already belongs to it, and a new volume takes the owner of what it covers.
+      GHOSTSEAT_DATA_DIR: /home/node/data
+      GHOSTSEAT_AUTO_UPDATE: ${GHOSTSEAT_AUTO_UPDATE:-1}
+      GHOSTSEAT_TURN_URL: ${GHOSTSEAT_TURN_URL:-}
+      GHOSTSEAT_TURN_USER: ${GHOSTSEAT_TURN_USER:-}
+      GHOSTSEAT_TURN_PASSWORD: ${GHOSTSEAT_TURN_PASSWORD:-}
+    volumes:
+      - .:/server:ro,z
+      - data:/home/node
+    # Only Caddy reaches it. Nothing of the machine is writable besides the data.
+    expose: ['7800']
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [server]
+    environment:
+      GHOSTSEAT_DOMAIN: ${GHOSTSEAT_DOMAIN:?write GHOSTSEAT_DOMAIN=your.domain in the .env file}
+    ports: ['80:80', '443:443', '443:443/udp']
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
+      - certificates:/data
+volumes:
+  data:
+  certificates:

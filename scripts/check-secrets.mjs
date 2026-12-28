@@ -12,7 +12,7 @@ const RULES = [
   ['API key', /\b(?:sk|pk|rk)[-_](?:live|test|ant|proj)[-_][A-Za-z0-9_-]{16,}\b/],
   ['password in a variable', /^\s*[A-Z_]*(?:SENHA|SEGREDO|PASSWORD|SECRET|TOKEN)[A-Z_]*=\S+/m], // english-ok
   ['personal e-mail', /\b[A-Za-z0-9._%+-]+@(?:gmail|hotmail|outlook|live|yahoo|icloud|proton|protonmail)\.[a-z.]+\b/i],
-  ['personal folder', /(?:\/home\/|\/Users\/|C:\\Users\\)(?!usuario\b|user\b|runner\b|tester\b)[A-Za-z0-9._-]+/],
+  ['personal folder', /(?:\/home\/|\/Users\/|C:\\Users\\)(?!usuario\b|user\b|runner\b|tester\b|node\b)[A-Za-z0-9._-]+/],
 ];
 
 // Public or home network IPv4 addresses. Allowed: example, documentation and this computer.

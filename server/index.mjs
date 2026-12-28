@@ -19,5 +19,7 @@ for (const s of ['SIGTERM', 'SIGINT']) {
   process.on(s, () => {
     server.close(() => process.exit(0));
     server.closeAllConnections();
+    // The bells (WebSocket) are not counted there, and would hold it open.
+    setTimeout(() => process.exit(0), 1000).unref();
   });
 }

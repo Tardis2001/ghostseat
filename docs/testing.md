@@ -17,6 +17,19 @@ Automated tests pass on Windows and Linux with the published installers. Real us
 - **The Flatpak picking a screen in the KDE dialog.** The engine is the same one, running outside the sandbox, but a person has not done it yet.
 - **An automatic update between two published versions.** It was tested with versions built for that, on both systems.
 
+## Version 0.7, 2026-12-28
+
+| What | How it was tested |
+| --- | --- |
+| Each viewer picks a quality, a third extra one is refused with a notice, and changing does not stop the picture | `watch-quality.mjs`, with a graphics card on Linux, and `hub_test.go` |
+| Dragging the floating window on KDE | `floating-window.mjs`, with a simulated mouse in an invisible KDE |
+| Nothing in the bar overlaps, at eight widths | `room.mjs` |
+| The server of 0.6.0 replaced by this one, with groups, accesses, password and people in rooms | `server-swap.test.mjs` |
+| The server app does not answer other computers unless a domain is used | `host.mjs` |
+| The VPS package with Docker | `vps.sh` |
+
+- **AMD on Windows.** With the ultra low latency setting, the driver refuses the bitrate control (`AMF_ACCESS_DENIED`). It is gone. Not confirmed yet on the card where it was seen.
+
 ## Freezing video, 2026-12-27
 
 The owner saw the picture freeze at random moments with 0.5.0, less at 480p30, with the sound always fine. The engine can
