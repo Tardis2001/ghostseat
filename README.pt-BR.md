@@ -1,11 +1,32 @@
-![Ghostseat](brand/cover.jpg)
+<div align="center">
 
-# Ghostseat
+<img src="brand/cover.jpg" alt="Ghostseat" width="640">
 
-[English](README.md) · [Português](README.pt-BR.md)
+<h3>Transmita sua tela para os amigos, direto de um PC para os outros</h3>
 
-[![Apoie com Pix](https://img.shields.io/badge/Apoie-Pix%20pelo%20LivePix-6a57ee)](https://livepix.gg/wycktor)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-5f7fff?logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/wycktor)
+<p>Sem servidor de mídia, sem conta, sem gravação. Feito para ficar ao lado de uma chamada do Discord.</p>
+
+<p>
+<a href="https://github.com/wycktor-dev/ghostseat/releases/latest"><img src="https://img.shields.io/github/v/release/wycktor-dev/ghostseat?include_prereleases&label=vers%C3%A3o&color=6a57ee" alt="Versão"></a>
+<a href="https://github.com/wycktor-dev/ghostseat/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/wycktor-dev/ghostseat/tests.yml?branch=main&label=testes" alt="Testes"></a>
+<img src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20navegador-1b1f2a" alt="Windows, Linux e navegador">
+<a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-1b1f2a" alt="Licença AGPL-3.0"></a>
+</p>
+
+<p>
+<a href="#instalação">Instalação</a> · <a href="#o-que-faz">O que faz</a> · <a href="#hospede-seu-próprio-servidor">Hospede seu servidor</a> · <a href="https://github.com/wycktor-dev/ghostseat/releases">Versões</a> · <a href="https://github.com/wycktor-dev/ghostseat/issues">Relatar um problema</a>
+</p>
+
+<p>
+<a href="https://buymeacoffee.com/wycktor"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
+<a href="https://livepix.gg/wycktor"><img src="https://img.shields.io/badge/Apoie%20com%20Pix-00d4b0?style=for-the-badge&logo=pix&logoColor=white" alt="Apoie com Pix"></a>
+</p>
+
+<p><a href="README.md">English</a> · <b>Português</b></p>
+
+</div>
+
+---
 
 Compartilhamento de tela ponto a ponto para um pequeno grupo de amigos. Abra uma sala, envie um código de 6 caracteres e todos
 podem transmitir e assistir ao mesmo tempo. O vídeo vai direto de um PC para os outros: sem servidor de mídia, sem conta,

@@ -1,11 +1,32 @@
-![Ghostseat](brand/cover.jpg)
+<div align="center">
 
-# Ghostseat
+<img src="brand/cover.jpg" alt="Ghostseat" width="640">
 
-[English](README.md) · [Português](README.pt-BR.md)
+<h3>Share your screen with friends, straight from one PC to the others</h3>
 
-[![Support with Pix](https://img.shields.io/badge/Support-Pix%20via%20LivePix-6a57ee)](https://livepix.gg/wycktor)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-5f7fff?logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/wycktor)
+<p>No media server, no account, nothing recorded. Made to sit next to a Discord call.</p>
+
+<p>
+<a href="https://github.com/wycktor-dev/ghostseat/releases/latest"><img src="https://img.shields.io/github/v/release/wycktor-dev/ghostseat?include_prereleases&label=version&color=6a57ee" alt="Version"></a>
+<a href="https://github.com/wycktor-dev/ghostseat/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/wycktor-dev/ghostseat/tests.yml?branch=main&label=tests" alt="Tests"></a>
+<img src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20browser-1b1f2a" alt="Windows, Linux and browser">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-1b1f2a" alt="License AGPL-3.0"></a>
+</p>
+
+<p>
+<a href="#install">Install</a> · <a href="#what-it-does">What it does</a> · <a href="#host-your-own-server">Host your own server</a> · <a href="https://github.com/wycktor-dev/ghostseat/releases">Releases</a> · <a href="https://github.com/wycktor-dev/ghostseat/issues">Report a problem</a>
+</p>
+
+<p>
+<a href="https://buymeacoffee.com/wycktor"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
+<a href="https://livepix.gg/wycktor"><img src="https://img.shields.io/badge/Tip%20with%20Pix-00d4b0?style=for-the-badge&logo=pix&logoColor=white" alt="Tip with Pix"></a>
+</p>
+
+<p><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
+
+</div>
+
+---
 
 Peer-to-peer screen sharing for a small group of friends. Open a room, send a 6-character code, and everyone
 can stream and watch at the same time. The video goes straight from one PC to the others: no media server, no
