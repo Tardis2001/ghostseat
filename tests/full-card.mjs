@@ -15,7 +15,10 @@ await run(async () => {
   const warning = ana.getByText(/A GPU está no limite|A CPU não acompanha/);
   const warned = warning.waitFor({ timeout: 90_000 });
   await share(ana, { quality: '720p60' });
-  await Promise.all([warned, playing(bia)]);
+  await Promise.all([warned, playing(bia)]).catch(async (e) => {
+    console.log(await ana.evaluate(async () => (await import('/js/log.mjs')).logText().split('\n').slice(-25).join('\n')));
+    throw e;
+  });
   await ana.waitForTimeout(25_000);
   assert.equal(await size(bia), 720, 'the picture shrank by itself');
   assert.equal(await ana.getByText('Qualidade reduzida').count(), 0);
