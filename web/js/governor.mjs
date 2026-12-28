@@ -2,10 +2,10 @@
 // passes the time and the measurements, and applies what comes out of here.
 import { QUALITIES } from './settings.mjs';
 
-/** Bad readings in a row until reducing, one every 2 seconds. Missing frames wait longer: opening a game or changing the
- * window takes some for a few seconds, on any card. */
+/** Bad readings in a row until reducing, one every 2 seconds. */
 const BAD = 3;
-const BAD_GPU = 5;
+/** The same, until warning about missing frames. Longer: opening a game takes some for a few seconds, on any card. */
+const BAD_FRAMES = 5;
 const CALM_FIRST = 45_000;
 const CALM_MAX = 5 * 60_000;
 
@@ -15,9 +15,29 @@ export function ladder(quality) {
   return start[quality] ?? [];
 }
 
+/** One step lighter, for the button of the warning: first half of the frames, then a smaller picture. */
+export function lighter(quality) {
+  const next = quality.endsWith('p60') ? quality.replace('p60', 'p30') : { '1080p30': '720p30', '720p30': '480p30', '480p30': '360p30' }[quality];
+  return QUALITIES.includes(next) ? next : null;
+}
+
+/**
+ * Frames are missing: the graphics card does not get to them in time, almost always because a game fills it. Nothing is
+ * reduced for this. A smaller picture waits in the same line behind the game, and the choice belongs to the person.
+ */
+export class Frames {
+  #bad = 0;
+
+  /** True at the moment it becomes worth a warning. */
+  step({ fps, wantFps }) {
+    if (!(wantFps > 0 && fps >= 0)) return false;
+    this.#bad = fps < wantFps * 0.85 ? this.#bad + 1 : 0;
+    return this.#bad === BAD_FRAMES;
+  }
+}
+
 /** Where the pressure comes from. Without pressure, null. */
-export function pressure({ usage, system, fps, wantFps, limits }) {
-  if (wantFps > 0 && fps >= 0 && fps < wantFps * 0.85) return 'gpu';
+export function pressure({ usage, system, limits }) {
   if (limits.memMB > 0 && usage.memMB > limits.memMB) return 'memory';
   if (system.freeMemMB > 0 && system.freeMemMB < 300) return 'memory';
   if (limits.cpuPct > 0 && usage.cpu > limits.cpuPct) return 'cpu';
@@ -53,7 +73,7 @@ export class Governor {
     const cause = pressure(sample);
     if (cause) {
       this.#bad++;
-      if (this.#bad < (cause === 'gpu' ? BAD_GPU : BAD) || this.level >= steps.length) return false;
+      if (this.#bad < BAD || this.level >= steps.length) return false;
       // It got worse right after giving back: wait longer before the next try.
       if (this.#raised && now - this.#changedAt < 30_000) this.#calm = Math.min(this.#calm * 2, CALM_MAX);
       this.#raised = false;

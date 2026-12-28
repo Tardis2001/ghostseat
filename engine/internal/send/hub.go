@@ -10,7 +10,9 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"os"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -357,6 +359,9 @@ func (h *Hub) SetUpload(kbps int) {
 // FPS is how many frames per second the main version delivered since the last question. Negative: it is off, because
 // nobody needs it.
 func (h *Hub) FPS() float64 {
+	if n, err := strconv.ParseFloat(os.Getenv("GHOSTSEAT_TEST_FPS"), 64); err == nil { // A card that does not keep up.
+		return n
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := time.Now()

@@ -1,6 +1,6 @@
 // Gathers the measurements of the whole app, decides if it has to reduce (governor.mjs) and applies it. Only in the
 // app: a browser page has no way to measure.
-import { Governor } from './governor.mjs';
+import { Frames, Governor } from './governor.mjs';
 import { log } from './log.mjs';
 import { capQuality, load } from './settings.mjs';
 
@@ -9,6 +9,7 @@ const bridge = globalThis.ghostseat;
 /** Events: `usage` (new readings) and `change` (it reduced or gave back). */
 export class Resources extends EventTarget {
   #governor = new Governor();
+  #frames = new Frames();
   #publisher;
   #camera;
   #watching;
@@ -47,7 +48,11 @@ export class Resources extends EventTarget {
     this.usage = { cpu: app.cpu + engine.cpu, memMB: app.memMB + engine.memMB };
     const live = this.#publisher.status === 'live';
     const steps = this.#steps();
-    const sample = { usage: this.usage, system, limits: this.limits, fps: live ? this.#publisher.fps : -1, wantFps: live && !this.#publisher.settling ? this.#publisher.info.fps : 0 };
+    const sample = { usage: this.usage, system, limits: this.limits };
+    if (this.#frames.step({ fps: live ? this.#publisher.fps : -1, wantFps: live && !this.#publisher.settling ? this.#publisher.info.fps : 0 })) {
+      log('resources', `frames missing: ${this.#publisher.fps.toFixed(0)} of ${this.#publisher.info.fps}; use ${this.usage.cpu.toFixed(1)}%, computer ${system.cpu.toFixed(0)}%`);
+      this.dispatchEvent(new CustomEvent('frames'));
+    }
     if (this.#governor.step(performance.now(), sample, steps)) {
       this.#apply();
       log('resources', `level ${this.#governor.level}${this.cause ? ` for ${this.cause}` : ''}: ${JSON.stringify(this.plan)}; use ${this.usage.cpu.toFixed(1)}% and ${this.usage.memMB} MB; computer ${system.cpu.toFixed(0)}%`);
@@ -75,6 +80,12 @@ export class Resources extends EventTarget {
     if (JSON.stringify(next) === this.#applied) return;
     this.#applied = JSON.stringify(next);
     this.#publisher.tune(next);
+  }
+
+  /** The person asked for another quality in the middle of the stream. */
+  choose(quality) {
+    this.#publisher.quality = quality;
+    this.#apply();
   }
 
   /** A new stream starts at the quality that fits now. */

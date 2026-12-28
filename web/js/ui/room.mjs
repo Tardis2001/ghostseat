@@ -4,6 +4,7 @@ import { CameraPublisher } from '../camera.mjs';
 import { ScreenPublisher } from '../engine.mjs';
 import { hide } from '../log.mjs';
 import { networkReport } from '../report.mjs';
+import { lighter } from '../governor.mjs';
 import { Resources } from '../resources.mjs';
 import { copyLogButton, copyText, setSummary } from './copylog.mjs';
 import { confirm, dialog, fill, h, store, toast } from './dom.mjs';
@@ -11,7 +12,7 @@ import { installButton, installer } from './home.mjs';
 import { icon, setIcon } from './icons.mjs';
 import { Floating } from './floating.mjs';
 import { enter, fit, grid, leave as fadeOut, moveTo, strip } from './motion.mjs';
-import { watchPick } from '../settings.mjs';
+import { label as qualityName, watchPick } from '../settings.mjs';
 import { openSettings } from './settings.mjs';
 import { askShare } from './share.mjs';
 import { changes, play } from './sounds.mjs';
@@ -428,11 +429,22 @@ export function roomView(api, session, leave) {
   /** When each warning was last shown: one that comes and goes does not nag. */
   const warned = new Map();
   const WARN_AGAIN_MS = 5 * 60_000;
-  function warn(text) {
+  function warn(text, action = null) {
     const now = performance.now();
     if (now - (warned.get(text) ?? -Infinity) < WARN_AGAIN_MS) return;
     warned.set(text, now);
-    toast(text, null, 8000);
+    toast(text, action, action ? 15_000 : 8000);
+  }
+
+  /** The card is full. Nothing changes by itself: the person may prefer a sharp picture with fewer frames. */
+  function framesMissing() {
+    if (publisher.status !== 'live') return;
+    const less = lighter(resources.plan.quality ?? publisher.quality);
+    const button = less && h('button.btn', { type: 'button', onclick: () => {
+      button.closest('.banner')?.remove();
+      resources.choose(less);
+    } }, `Mudar para ${qualityName(less)}`);
+    warn('A GPU está no limite, e o FPS da transmissão pode cair. Limitar o FPS do jogo costuma resolver.', button);
   }
 
   let fitted = '';
@@ -454,7 +466,7 @@ export function roomView(api, session, leave) {
       const tight = kbps > 0 && kbps < info.kbps * 0.7;
       // If the connection gets tight, the camera gives way before the screen.
       camera.reduce(tight || !resources.plan.camera);
-      const why = { cpu: 'CPU', gpu: 'GPU', memory: 'RAM' }[resources.cause];
+      const why = { cpu: 'CPU', memory: 'RAM' }[resources.cause];
       // Only when the picture really got smaller or slower.
       if (why && info.h * info.fps < publisher.first.h * publisher.first.fps) warn(`Limite de ${why} atingido. Qualidade reduzida para ${quality(info)}.`);
       if (tight) warn('Upload insuficiente. Qualidade reduzida.');
@@ -499,6 +511,7 @@ export function roomView(api, session, leave) {
   publisher?.addEventListener('status', onPublisher);
   publisher?.addEventListener('stats', onPublisher);
   publisher?.addEventListener('kept', () => toast('Não foi possível trocar a fonte. A transmissão anterior continua.', copyLogButton()));
+  resources?.addEventListener('frames', framesMissing);
   resources?.addEventListener('change', () => {
     camera.reduce(!resources.plan.camera);
     arrange({ animate: false });

@@ -44,6 +44,7 @@ microphone is never requested.
 - Profiles: Automatic, Light, Quality and Custom. Touching any limit turns the profile into Custom, which is remembered.
 - Technical terms with numbers, sliders instead of number fields, no usage bars.
 - Each viewer picks the quality they receive, among the same ones as streaming and never above it. The streamer makes at most two extra versions, and only with a graphics card. Whoever does not fit is told and gets the closest one.
+- When a game fills the graphics card and frames go missing, the app warns and changes nothing: not the size, not the frames, not the camera. The warning has a button to lower it, and says that limiting the frames of the game helps. Measured on the owner's PC with a game at 90% of the card and this app at 2%: 720p and 1080p lose the same frames, so a smaller picture gives nothing back.
 - Bitrate is automatic by default. Set by hand, it is a ceiling per viewer.
 
 ## Floating window
