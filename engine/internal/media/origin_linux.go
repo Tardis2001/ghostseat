@@ -13,7 +13,10 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-gst/go-gst/pkg/gst"
@@ -23,8 +26,8 @@ import (
 	"github.com/wycktor-dev/ghostseat/engine/internal/portal"
 )
 
-// gpuPath is the path of the picture through the card on this system.
-const gpuPath = pathGL
+// gpuPaths are the paths of the picture through the card on this system, the best first.
+var gpuPaths = []path{pathVA, pathGL}
 
 func prepareGst() {}
 
@@ -185,6 +188,29 @@ func (d *desktop) slower() bool {
 	return true
 }
 
+// screenFormats are the ones KDE and GNOME give a screen in.
+var screenFormats = regexp.MustCompile(`"?\b((?:XR24|AR24|XB24|AB24)(?::0x[0-9a-f]+)?)"?`)
+
+// vaFormats lists the frames of the card that vacompositor takes, with the arrangement in memory (modifier) of each,
+// ready for a caps filter. Empty: none.
+var vaFormats = sync.OnceValue(func() string {
+	e := gst.ElementFactoryMake("vacompositor", "")
+	if e == nil {
+		return ""
+	}
+	t := e.GetPadTemplate("sink_%u")
+	if t == nil {
+		return ""
+	}
+	var out []string
+	for _, m := range screenFormats.FindAllStringSubmatch(t.GetCaps().String(), -1) {
+		if !slices.Contains(out, m[1]) {
+			out = append(out, m[1])
+		}
+	}
+	return strings.Join(out, ",")
+})
+
 // open describes the capture. max-framerate is fixed: without it KDE goes at the speed of the monitor, and extra
 // frames are wasted work. The keepalive repeats the picture of a still screen.
 func (d *desktop) open(p path, fps int) (string, func(), error) {
@@ -204,6 +230,14 @@ func (d *desktop) open(p path, fps int) (string, func(), error) {
 		return "", nil, err
 	}
 	caps := fmt.Sprintf("video/x-raw(memory:DMABuf),max-framerate=%d/1%s", fps, size)
+	if p == pathVA && !d.shm {
+		formats := vaFormats()
+		if formats == "" {
+			return "", nil, errors.New("the video part of the card does not take the frames of the screen")
+		}
+		// The bridge between the two pipelines does not carry this question: what the other side takes is asked here.
+		caps = fmt.Sprintf("video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format={%s},max-framerate=%d/1%s", formats, fps, size)
+	}
 	if d.shm || p == pathCPU {
 		caps = fmt.Sprintf("video/x-raw,format=BGRx,max-framerate=%d/1%s", fps, size)
 	}

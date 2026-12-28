@@ -45,12 +45,12 @@ func TestWaysOfEncoding(t *testing.T) {
 	has := func(missing ...string) func(string) bool {
 		return func(n string) bool { return !slices.Contains(missing, n) }
 	}
-	got := attempts([]Encoder{EncoderVA, EncoderX264}, pathGL, has())
-	want := []attempt{{EncoderVA, pathGL}, {EncoderX264, pathGL}, {EncoderVA, pathCPU}, {EncoderX264, pathCPU}}
+	got := attempts([]Encoder{EncoderVA, EncoderX264}, []path{pathVA, pathGL}, has())
+	want := []attempt{{EncoderVA, pathVA}, {EncoderVA, pathGL}, {EncoderX264, pathGL}, {EncoderVA, pathCPU}, {EncoderX264, pathCPU}}
 	if !slices.Equal(got, want) {
 		t.Errorf("%v", got)
 	}
-	if got := attempts([]Encoder{EncoderVA}, pathGL, has("vapostproc")); !slices.Equal(got, []attempt{{EncoderVA, pathCPU}}) {
+	if got := attempts([]Encoder{EncoderVA}, []path{pathVA, pathGL}, has("vapostproc")); !slices.Equal(got, []attempt{{EncoderVA, pathCPU}}) {
 		t.Errorf("no vapostproc: %v", got)
 	}
 	main := Qualities["1080p60"]
@@ -58,7 +58,7 @@ func TestWaysOfEncoding(t *testing.T) {
 	if low.Height != 480 || low.FPS != 30 || low.Width != 848 {
 		t.Errorf("light version: %+v", low)
 	}
-	for _, p := range []path{pathGL, pathD3D, pathCPU} {
+	for _, p := range []path{pathVA, pathGL, pathD3D, pathCPU} {
 		for e := range elements {
 			d, err := encodePipeline(attempt{e, p}, [Tiers]Layer{Main: main, Low: low})
 			if err != nil || strings.Count(d, elements[e]+" ") != 2 || strings.Contains(d, "%!") {

@@ -30,6 +30,9 @@ const mixerWait = 20 * time.Millisecond
 type path string
 
 const (
+	// pathVA puts the picture together, sizes it and changes its colours in the video part of the card, in one step. A game
+	// fills the queue that draws, where pathGL waits several times per frame. On AMD this one uses another queue.
+	pathVA path = "va-api"
 	// pathGL and pathD3D keep the picture on the card, on Linux and Windows.
 	pathGL  path = "opengl"
 	pathD3D path = "d3d11"
@@ -40,6 +43,8 @@ const (
 // needs are the elements each path depends on.
 func (p path) needs(e Encoder) []string {
 	switch p {
+	case pathVA:
+		return []string{"vacompositor", "vapostproc"}
 	case pathGL:
 		n := []string{"glupload", "glcolorconvert", "glcolorscale", "glvideomixer", "gldownload"}
 		if e == EncoderNVENC {
@@ -63,18 +68,26 @@ type attempt struct {
 
 // attempts lists the ways possible here, from the best to the last reserve: first every encoder with the picture
 // on the card, then through the CPU.
-func attempts(encoders []Encoder, gpu path, has func(string) bool) []attempt {
+func attempts(encoders []Encoder, gpu []path, has func(string) bool) []attempt {
 	var out []attempt
-	for _, p := range []path{gpu, pathCPU} {
-		for _, e := range encoders {
-			ok := true
-			for _, n := range p.needs(e) {
-				ok = ok && has(n)
-			}
-			if ok {
-				out = append(out, attempt{e, p})
+	add := func(e Encoder, p path) {
+		if (p == pathVA) && !e.va() {
+			return
+		}
+		for _, n := range p.needs(e) {
+			if !has(n) {
+				return
 			}
 		}
+		out = append(out, attempt{e, p})
+	}
+	for _, e := range encoders {
+		for _, p := range gpu {
+			add(e, p)
+		}
+	}
+	for _, e := range encoders {
+		add(e, pathCPU)
 	}
 	return out
 }
@@ -174,6 +187,12 @@ func encodePipeline(a attempt, layers [Tiers]Layer) (string, error) {
 
 	var b strings.Builder
 	switch a.path {
+	case pathVA:
+		// Its background is already black. The black input still sets the pace: there is a frame even without a capture.
+		const va = "(memory:VAMemory)"
+		fmt.Fprintf(&b, "vacompositor %s ! video/x-raw%s,format=NV12,%s ! tee name=t "+
+			"videotestsrc is-live=true pattern=black ! video/x-raw,format=NV12,%s "+
+			"%s ! %s.sink_1 ", strings.Replace(mixer, " background=black", "", 1), va, size, strings.Replace(black, "width=16,height=16", "width=64,height=64", 1), bridge, nameMixer)
 	case pathGL:
 		fmt.Fprintf(&b, "glvideomixer %s ! video/x-raw(memory:GLMemory),format=RGBA,%s ! tee name=t "+
 			"gltestsrc is-live=true pattern=black ! video/x-raw(memory:GLMemory),format=RGBA,%s "+
@@ -218,6 +237,10 @@ func prepare(a attempt, l Layer, slower bool) string {
 	}
 	size := fmt.Sprintf("width=%d,height=%d", l.Width, l.Height)
 	switch a.path {
+	case pathVA:
+		const va = "(memory:VAMemory)"
+		// The same size goes straight to the encoder: vapostproc lets it through.
+		return rate(va) + "vapostproc ! video/x-raw" + va + ",format=NV12," + size
 	case pathGL:
 		const gl = "(memory:GLMemory)"
 		scale := rate(gl) + "glcolorscale ! video/x-raw" + gl + "," + size + " ! "

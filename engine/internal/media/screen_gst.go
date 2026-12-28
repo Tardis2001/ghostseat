@@ -295,7 +295,7 @@ func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 	from, o := s.from, s.opts
 	s.mu.Unlock()
 	w, h := from.size()
-	for _, a := range trusted(attempts(usable(o), gpuPath, hasElement)) {
+	for _, a := range trusted(attempts(usable(o), gpuPaths, hasElement)) {
 		layer := q
 		if !a.enc.Hardware() {
 			// Through the CPU, 720p30 is what fits next to a game.
@@ -450,7 +450,8 @@ func (c *chain) run(ctx context.Context) error {
 		if err == nil {
 			return c.waitEncoded(ctx)
 		}
-		if !errors.Is(err, ErrStalled) || !c.s.from.slower() {
+		// Before frames through memory, there is still the path through OpenGL, which takes more kinds of them.
+		if !errors.Is(err, ErrStalled) || c.how.path == pathVA || !c.s.from.slower() {
 			return err
 		}
 		c.s.log.Warn("the capture delivered no picture, trying a more compatible way")

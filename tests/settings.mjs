@@ -30,7 +30,7 @@ await run(async () => {
   assert.equal(await mode(), 'auto');
   assert.deepEqual(await box.locator('.profiles strong').allTextContents(), ['Automático', 'Leve', 'Qualidade', 'Personalizado']);
   await box.getByText('Leve', { exact: true }).click();
-  assert.deepEqual(await stored(ana), { mode: 'light' });
+  assert.deepEqual(await stored(ana), { mode: 'light', level: 'low' });
   await box.getByText('Avançado', { exact: true }).click();
   await ready();
   const ram = box.getByLabel('Aviso de uso da RAM', { exact: true });

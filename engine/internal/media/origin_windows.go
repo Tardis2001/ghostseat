@@ -23,8 +23,8 @@ import (
 	"github.com/wycktor-dev/ghostseat/engine/internal/audio"
 )
 
-// gpuPath is the path of the picture through the card on this system.
-const gpuPath = pathD3D
+// gpuPaths are the paths of the picture through the card on this system.
+var gpuPaths = []path{pathD3D}
 
 // prepareGst points GStreamer to the parts that come next to the engine in the installer. Without this it would
 // look for the ones of another program installed on the computer.
