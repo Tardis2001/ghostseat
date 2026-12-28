@@ -5,6 +5,7 @@
 [English](README.md) · [Português](README.pt-BR.md)
 
 [![Support with Pix](https://img.shields.io/badge/Support-Pix%20via%20LivePix-6a57ee)](https://livepix.gg/wycktor)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-5f7fff?logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/wycktor)
 
 Peer-to-peer screen sharing for a small group of friends. Open a room, send a 6-character code, and everyone
 can stream and watch at the same time. The video goes straight from one PC to the others: no media server, no
@@ -251,8 +252,8 @@ than 1% of a core and 90 MB. The limits that matter are the host's own.
 
 ## Support the project
 
-Ghostseat is free, with no ads and nothing held back. If it is useful to you, you can
-[send a tip with Pix](https://livepix.gg/wycktor), the Brazilian instant payment.
+Ghostseat is free, with no ads and nothing held back. If it is useful to you, you can send a tip:
+[Buy Me a Coffee](https://buymeacoffee.com/wycktor) from anywhere, or [Pix](https://livepix.gg/wycktor) from Brazil.
 
 ## License
 
