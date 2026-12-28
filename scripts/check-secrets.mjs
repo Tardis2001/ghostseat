@@ -37,6 +37,9 @@ function look(name, text) {
 }
 
 const problems = [];
+/** Commits of contributors who sign with an address of their own, accepted by the owner one by one. */
+const ACCEPTED = new Set(['572839e2dee3c60c2765c395d7c5458f08101ae2']);
+
 if (process.argv.includes('--history')) {
   // Everything ever recorded: deleting later does not take it out of the public history.
   const seen = new Set();
@@ -48,7 +51,9 @@ if (process.argv.includes('--history')) {
     if (git('cat-file', '-t', id).trim() !== 'blob') continue;
     problems.push(...look(name, git('cat-file', 'blob', id)));
   }
-  for (const who of new Set(git('log', '--all', '--format=%ae%n%ce').split('\n').filter(Boolean))) {
+  for (const line of git('log', '--all', '--format=%H %ae%n%H %ce').split('\n').filter(Boolean)) {
+    const [commit, who] = line.split(' ');
+    if (ACCEPTED.has(commit)) continue;
     if (!/@users\.noreply\.github\.com$|^noreply@github\.com$/.test(who)) problems.push('commit author with a personal e-mail');
   }
   problems.push(...look('commit messages', git('log', '--all', '--format=%B')));

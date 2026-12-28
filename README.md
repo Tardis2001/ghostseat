@@ -2,8 +2,6 @@
 
 # Ghostseat
 
-[English](README.md) · [Português](README.pt-BR.md)
-
 Peer-to-peer screen sharing for a small group of friends. Open a room, send a 6-character code, and everyone
 can stream and watch at the same time. The video goes straight from one PC to the others: no media server, no
 account, nothing recorded.
@@ -38,8 +36,8 @@ All of them update by themselves, except the browser, which is always current.
 - Several people stream at once. Each viewer picks what to watch, stream by stream.
 - Camera with a private preview. The microphone is never requested.
 - An always-on-top floating window that opens at the corner of the Discord window.
-- Encodes on the graphics card (VA-API, NVENC, AMF, QSV) with a software fallback. When the computer or a
-  connection cannot keep up, the app warns and leaves the choice to the person.
+- Encodes on the graphics card (VA-API, NVENC, AMF, QSV) with a software fallback. The bitrate follows the
+  connection, and when the computer cannot keep up the app warns and leaves the choice to the person.
 
 ## How it works
 
