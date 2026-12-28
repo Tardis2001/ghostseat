@@ -10,10 +10,12 @@ await run(async () => {
   const link = await createRoom(ana, 'Ana');
   const bia = await openBrowser('bia');
   await joinRoom(bia, 'Bia', link);
+  // On a machine without a card, it is the CPU that does not keep up. The notice leaves by itself, and a slow machine may
+  // still be connecting the viewer when it shows.
+  const warning = ana.getByText(/A GPU está no limite|A CPU não acompanha/);
+  const warned = warning.waitFor({ timeout: 90_000 });
   await share(ana, { quality: '720p60' });
-  await playing(bia);
-  const warning = ana.getByText('A GPU está no limite');
-  await warning.waitFor({ timeout: 40_000 });
+  await Promise.all([warned, playing(bia)]);
   await ana.waitForTimeout(25_000);
   assert.equal(await size(bia), 720, 'the picture shrank by itself');
   assert.equal(await ana.getByText('Qualidade reduzida').count(), 0);

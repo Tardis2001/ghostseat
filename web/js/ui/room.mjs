@@ -445,6 +445,7 @@ export function roomView(api, session, leave) {
 
   const SHORT = {
     frames: 'A GPU está no limite, e o FPS da transmissão pode cair. Limitar o FPS do jogo costuma resolver.',
+    slow: 'A CPU não acompanha a transmissão, e o FPS pode cair. Uma qualidade menor costuma resolver.',
     computer: 'A CPU do computador está no limite, e a transmissão pode travar.',
     full: 'Resta pouca RAM no computador. O sistema pode fechar o Ghostseat ou o jogo.',
     cpu: 'O Ghostseat passou do uso de CPU definido nas configurações.',
@@ -457,7 +458,8 @@ export function roomView(api, session, leave) {
       button.closest('.banner')?.remove();
       resources.choose(less);
     } }, `Mudar para ${qualityName(less)}`);
-    warn(SHORT[cause], button);
+    // Without a graphics card, it is the CPU that encodes.
+    warn(SHORT[cause === 'frames' && publisher.info && !publisher.info.hardware ? 'slow' : cause], button);
   }
 
   let fitted = '';

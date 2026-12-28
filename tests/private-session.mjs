@@ -32,7 +32,7 @@ export function privateSession(url, { kde = false, timeout = 150_000 } = {}) {
 pipewire & a=$!; sleep 0.5; wireplumber & b=$!; pipewire-pulse & c=$!
 for i in $(seq 40); do pactl info > /dev/null 2>&1 && break; sleep 0.25; done
 "$0" "$1"; r=$?; kill $c $b $a $k; fusermount3 -uz "$XDG_RUNTIME_DIR/doc" 2>/dev/null; exit $r`;
-  const r = spawnSync('dbus-run-session', ['--', 'bash', '-c', script, process.execPath, fileURLToPath(url)], { env, stdio: ['ignore', 'inherit', process.env.GHOSTSEAT_DEBUG ? 'inherit' : 'ignore'], timeout });
+  const r = spawnSync('dbus-run-session', ['--', 'bash', '-c', script, process.execPath, fileURLToPath(url)], { env, stdio: ['ignore', 'inherit', process.env.GHOSTSEAT_DEBUG || process.env.CI ? 'inherit' : 'ignore'], timeout });
   spawnSync('sleep', ['1']); // The session services are still closing.
   rmSync(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   process.exit(r.status ?? 1);
