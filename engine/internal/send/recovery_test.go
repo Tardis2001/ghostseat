@@ -131,3 +131,20 @@ func TestReallySlowNetworkDoesNotOscillate(t *testing.T) {
 		t.Fatalf("filled the network %d times in 5 minutes, against %d", l.overuses, plain.overuses)
 	}
 }
+
+func TestAnEstimateWithRoomToSpareChangesNothing(t *testing.T) {
+	var r recovery
+	now := time.Now()
+	for i, mbps := range []int{70, 100, 62, 90, 20, 100, 70, 19, 95} {
+		for range 5 {
+			now = now.Add(100 * time.Millisecond)
+			if got := r.step(now, mbps*1_000_000, 0, 15_000, 15_000, 15_000); got != 15_000 {
+				t.Fatalf("step %d, estimate of %d Mbps: %d", i, mbps, got)
+			}
+		}
+	}
+	// Losing packets still counts.
+	if r.step(now.Add(time.Second), 70_000_000, 0.2, 15_000, 6000, 15_000) >= 15_000 || r.why != whyLoss {
+		t.Fatal("ignored the loss")
+	}
+}

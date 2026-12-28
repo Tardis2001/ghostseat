@@ -98,6 +98,8 @@ type Hub struct {
 	levels  []int
 	kbps    [len(allTiers)]int
 	active  [len(allTiers)]bool
+	trims   [len(allTiers)]trim
+	asked   [len(allTiers)]int
 	frames  int
 	counted time.Time
 
@@ -122,6 +124,7 @@ func NewHub(cfg Config, stream media.Stream) *Hub {
 	h.active[media.Main] = true
 	for _, t := range allTiers {
 		h.kbps[t] = stream.Layer(t).Kbps
+		h.asked[t] = h.kbps[t] // What the encoder starts with.
 		h.keyframes[t] = media.NewKeyframes(keyframeGap, func() {
 			if err := stream.RequestKeyframe(t); err != nil {
 				cfg.Log.Warn("ask for a full frame", "err", err)
@@ -146,11 +149,12 @@ func (h *Hub) pumpVideo(ctx context.Context) {
 			if !ok {
 				return
 			}
+			h.mu.Lock()
 			if f.Tier == media.Main {
-				h.mu.Lock()
 				h.frames++
-				h.mu.Unlock()
 			}
+			h.trims[f.Tier].add(len(f.Data))
+			h.mu.Unlock()
 			for _, p := range h.list() {
 				p.pushVideo(f)
 			}
@@ -302,10 +306,16 @@ func (h *Hub) balance(now time.Time) {
 	}
 	for _, t := range allTiers {
 		h.mu.Lock()
-		turned, changed := h.active[t] != used[t], h.kbps[t] != want[t] && want[t] > 0
+		turned := h.active[t] != used[t]
 		h.active[t] = used[t]
-		if changed {
+		ask := 0
+		if want[t] > 0 {
 			h.kbps[t] = want[t]
+			ask = h.trims[t].step(now, want[t])
+		}
+		changed := ask > 0 && ask != h.asked[t]
+		if changed {
+			h.asked[t] = ask
 		}
 		h.mu.Unlock()
 		if turned {
@@ -316,8 +326,8 @@ func (h *Hub) balance(now time.Time) {
 			}
 		}
 		if changed {
-			h.cfg.Log.Debug("weight of the video", "version", t, "kbps", want[t])
-			if err := h.stream.SetBitrate(t, want[t]); err != nil {
+			h.cfg.Log.Debug("weight of the video", "version", t, "kbps", want[t], "asked", ask)
+			if err := h.stream.SetBitrate(t, ask); err != nil {
 				h.cfg.Log.Warn("change the weight of the video", "err", err)
 			}
 		}
@@ -404,6 +414,8 @@ func (h *Hub) Reset(levels []int) {
 	h.ladder = h.climb(levels)
 	for _, t := range allTiers {
 		h.kbps[t] = h.stream.Layer(t).Kbps
+		h.asked[t] = h.kbps[t]
+		h.trims[t].since = time.Time{}
 	}
 	h.mu.Unlock()
 	for _, p := range h.list() {

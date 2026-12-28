@@ -5,5 +5,5 @@ cd "$(dirname "$0")/.." || exit 1
 profile=$(mktemp -d "$root/.tmp/try-XXXXXX") || exit 1
 trap 'rm -rf -- "${profile:?}"' EXIT
 trap : INT TERM
-export GHOSTSEAT_TRY=1 GHOSTSEAT_PROFILE="$profile" GHOSTSEAT_AVOID="${GHOSTSEAT_AVOID-va-api}"
+export GHOSTSEAT_TRY=1 GHOSTSEAT_PROFILE="$profile"
 app/node_modules/electron/dist/electron .cache/try/app "$@"

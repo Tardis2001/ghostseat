@@ -18,6 +18,9 @@ const (
 	// that got slower. Then only a part of the weight goes away, and backSoon later it is all back.
 	sameTrouble = time.Second
 	backSoon    = 1200 * time.Millisecond
+	// plenty is the estimate, as a percentage of what is sent, from which its ups and downs mean nothing: what is sent
+	// still fits, with the slack of the normal control.
+	plenty = 118
 )
 
 // Why the weight went down.
@@ -68,6 +71,12 @@ func (r *recovery) step(now time.Time, estimateBps int, loss float64, sentKbps, 
 	// The estimate climbs at most 8% per second. A jump, either way, is GCC marking a full network.
 	jumped := r.estimate > 0 && (estimateBps < r.estimate*97/100 || estimateBps > r.estimate*104/100)
 	r.estimate = estimateBps
+	if estimateBps/1000 >= maxKbps*plenty/100 && loss < badLoss {
+		// Whatever moved the estimate, there is still room. Seen on the owner's phone: 15 Mbps sent, an estimate that wandered
+		// between 20 and 100, and it went down for nothing.
+		r.out, r.good, r.floor, r.troubleAt, r.wait = maxKbps, maxKbps, 0, time.Time{}, firstWait
+		return r.out
+	}
 	if (jumped && sentKbps >= r.out*2/5) || loss >= badLoss {
 		r.hurt = true
 		if now.Sub(r.badAt) > sameTrouble || r.troubleAt.IsZero() {

@@ -24,7 +24,7 @@ export function privateSession(url, { kde = false, timeout = 150_000 } = {}) {
   for (const d of ['state', 'data', 'home']) mkdirSync(join(run, d));
   writeFileSync(join(conf, 'no-devices.conf'), `wireplumber.profiles = { main = { ${['alsa', 'alsa-midi', 'bluez', 'bluez-midi', 'v4l2', 'libcamera'].map((m) => `monitor.${m} = disabled`).join('\n')} } }\n`);
   const env = { ...process.env, [INSIDE]: '1', XDG_RUNTIME_DIR: run, XDG_CONFIG_HOME: join(run, 'config'), XDG_STATE_HOME: join(run, 'state'), XDG_DATA_HOME: join(run, 'data') };
-  if (kde) Object.assign(env, { HOME: join(run, 'home'), OZONE: 'wayland', XDG_CURRENT_DESKTOP: 'KDE', XDG_SESSION_TYPE: 'wayland' });
+  if (kde) Object.assign(env, { HOME: join(run, 'home'), OZONE: 'wayland', XDG_CURRENT_DESKTOP: 'KDE', XDG_SESSION_TYPE: 'wayland', KWIN_WAYLAND_NO_PERMISSION_CHECKS: '1', KWIN_SCREENSHOT_NO_PERMISSION_CHECKS: '1' });
   for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'PIPEWIRE_REMOTE', 'PULSE_SERVER']) delete env[k];
   if (kde) env.WAYLAND_DISPLAY = 'ghostseat-0';
   const desktop = kde ? 'env -u WAYLAND_DISPLAY kwin_wayland --virtual --width 1920 --height 1080 --socket ghostseat-0 --no-lockscreen --no-global-shortcuts & k=$!\nfor i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/ghostseat-0" ] && break; sleep 0.25; done' : 'k=';

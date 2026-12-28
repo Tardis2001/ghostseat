@@ -118,14 +118,11 @@ func encoderElement(e Encoder, l Layer, name string) (string, error) {
 	return "", fmt.Errorf("unknown encoder: %q", e)
 }
 
-// bitrateValue converts kbps to what the encoder expects. The one for AMD cards on Linux delivers about 20% more
-// than asked (measured on an RX 9060 XT): the discount makes the upload add up.
+// bitrateValue converts kbps to what the encoder expects. Some deliver more than asked: the hub measures and corrects it
+// (send/trim.go).
 func (e Encoder) bitrateValue(kbps int) uint32 {
-	switch {
-	case e == EncoderOpenH264:
+	if e == EncoderOpenH264 {
 		return uint32(kbps) * 1000
-	case e.va():
-		return uint32(kbps * 84 / 100)
 	}
 	return uint32(kbps)
 }

@@ -188,8 +188,9 @@ func (d *desktop) slower() bool {
 	return true
 }
 
-// screenFormats are the ones KDE and GNOME give a screen in.
-var screenFormats = regexp.MustCompile(`"?\b((?:XR24|AR24|XB24|AB24)(?::0x[0-9a-f]+)?)"?`)
+// screenFormats are the ones KDE and GNOME give a screen in, without transparency: the border of a window is not see-through
+// in a stream.
+var screenFormats = regexp.MustCompile(`"?\b((?:XR24|XB24)(?::0x[0-9a-f]+)?)"?`)
 
 // vaFormats lists the frames of the card that vacompositor takes, with the arrangement in memory (modifier) of each,
 // ready for a caps filter. Empty: none.
@@ -230,7 +231,7 @@ func (d *desktop) open(p path, fps int) (string, func(), error) {
 		return "", nil, err
 	}
 	caps := fmt.Sprintf("video/x-raw(memory:DMABuf),max-framerate=%d/1%s", fps, size)
-	if p == pathVA && !d.shm {
+	if p == pathVA {
 		formats := vaFormats()
 		if formats == "" {
 			return "", nil, errors.New("the video part of the card does not take the frames of the screen")
@@ -238,7 +239,7 @@ func (d *desktop) open(p path, fps int) (string, func(), error) {
 		// The bridge between the two pipelines does not carry this question: what the other side takes is asked here.
 		caps = fmt.Sprintf("video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format={%s},max-framerate=%d/1%s", formats, fps, size)
 	}
-	if d.shm || p == pathCPU {
+	if p != pathVA && d.shm || p == pathCPU {
 		caps = fmt.Sprintf("video/x-raw,format=BGRx,max-framerate=%d/1%s", fps, size)
 	}
 	return fmt.Sprintf("pipewiresrc fd=%d target-object=%d do-timestamp=true keepalive-time=1000 resend-last=true ! %s", remote.Fd(), d.serial, caps),
