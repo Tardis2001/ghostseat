@@ -90,17 +90,33 @@ test('a file that is not the promised one is thrown away', async (t) => {
   }
 });
 
-test('in a room nothing is downloaded, and one in progress stops', async (t) => {
-  const { updates, asked } = await release(t, { slow: true });
+test('in a room it looks and says so, but nothing is downloaded, and one in progress stops', async (t) => {
+  const { updates, asked, states } = await release(t, { slow: true });
   updates.setBusy(true);
   await updates.check();
-  assert.deepEqual([updates.state.status, asked.length], ['idle', 0]);
+  assert.deepEqual([updates.state.status, updates.state.version, asked.includes('/app.bin')], ['waiting', '1.1.0', false]);
+  await updates.check();
+  assert.deepEqual(states, ['checking', 'waiting', 'checking', 'waiting'], 'every click gets an answer');
   updates.setBusy(false);
   const running = updates.check();
   while (updates.state.status !== 'downloading' || !asked.includes('/app.bin')) await new Promise((r) => setTimeout(r, 5));
   updates.setBusy(true);
   await running;
   assert.equal(updates.state.status, 'idle');
+});
+
+test('a search that never answers ends, and the next one works', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let hang = true;
+  const source = { find: (signal) => (hang ? new Promise((_r, no) => signal.addEventListener('abort', () => no(signal.reason))) : null) };
+  const updates = new Updates({ source, onChange: () => {} });
+  const first = updates.check();
+  t.mock.timers.tick(30_000);
+  await first;
+  assert.equal(updates.state.status, 'failed');
+  hang = false;
+  await updates.check();
+  assert.equal(updates.state.status, 'latest');
 });
 
 test('an AppImage is swapped in place', () => {

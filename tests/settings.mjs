@@ -136,8 +136,14 @@ await run(async () => {
   await button(ana, 'Configurações').click();
   await ana.getByRole('dialog').getByRole('button', { name: 'Copiar log' }).click();
   await ana.getByText('Log copiado').waitFor({ timeout: 15_000 });
-  const text = await ana.clipboard();
-  assert.match(text, /^Ghostseat log \(app/);
+  // The log is there at the click. The summary of the network takes some seconds to go in.
+  assert.match(await ana.clipboard(), /^Ghostseat log \(app/);
+  let text = '';
+  for (let i = 0; i < 100 && !/Network: /.test(text); i++) {
+    await ana.waitForTimeout(100);
+    text = await ana.clipboard();
+  }
+  assert.equal(await ana.getByText('Copie o texto abaixo').count(), 0, 'copying opened a dialog');
   for (const part of [/Network: /, /share: live/, /send \S+: connected/, /engine: .*capturing/, /Sending 1: connected/]) assert.match(text, part);
   const code = /\/s\/(\S+)/.exec(link)[1];
   const short = await ana.locator('.code').textContent();
@@ -145,6 +151,11 @@ await run(async () => {
   for (const secret of ['Ana', 'Bia', code, short, short.replace(' ', ''), short.replace(' ', '').toLowerCase(), 'localhost']) assert.ok(!text.includes(secret), `the log shows "${secret}"`);
   assert.doesNotMatch(text, /\b\d+\.\d+\.\d+\.\d+\b/, 'the log shows an address');
   writeFileSync(join(shots, 'log.txt'), text);
+  // What the person copies meanwhile stays.
+  await ana.getByRole('dialog').getByRole('button', { name: 'Copiar log' }).click();
+  await ana.evaluate(() => globalThis.ghostseat.copy('something else'));
+  await ana.waitForFunction(() => ![...document.querySelectorAll('dialog button')].some((b) => b.textContent.includes('Copiar log') && b.disabled), null, { timeout: 15_000 });
+  assert.equal(await ana.clipboard(), 'something else');
   await bia.mouse.move(300, 300);
   await bia.mouse.move(320, 320);
   await button(bia, 'Configurações').click();

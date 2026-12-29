@@ -30,6 +30,9 @@ contextBridge.exposeInMainWorld('ghostseat', {
   close: () => ipcRenderer.send('close'),
   /** This computer, as a hash that is different for each server (app/device.mjs). */
   device: (base) => ipcRenderer.sendSync('device', String(base)),
+  /** Copies a text. `swapCopy` trades it for another one, if it is still what was copied last. */
+  copy: (text) => ipcRenderer.invoke('copy', String(text)),
+  swapCopy: (from, to) => ipcRenderer.invoke('copy', String(to), String(from)),
   /** In a room, updates wait. */
   setRoom: (on) => ipcRenderer.send('room', !!on),
   updates: {

@@ -13,6 +13,8 @@ import { pipeline } from 'node:stream/promises';
 const FIRST_MS = 4000;
 const EVERY_MS = 4 * 3600_000;
 const RETRY_MS = 20 * 60_000;
+/** Looking for a version is a few small answers. One that never comes must not leave the button dead. */
+const FIND_MS = 30_000;
 
 const parse = (v) => {
   const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9a-z.-]+))?$/i.exec(v ?? '');
@@ -151,7 +153,7 @@ export function flatpakSource({ host, sandbox }) {
 }
 
 /**
- * `state.status`: idle, checking, latest, downloading, ready, failed, or off when this copy cannot update
+ * `state.status`: idle, checking, latest, waiting (there is a new one, but someone is in a room), downloading, ready, failed, or off when this copy cannot update
  * itself. `state.version` is the new version, and `state.percent` how much has arrived, or null.
  */
 export class Updates {
@@ -176,11 +178,11 @@ export class Updates {
     if (this.#source) this.#later(FIRST_MS);
   }
 
-  /** In a room, nothing is downloaded: the connection belongs to the stream. */
+  /** In a room, nothing is downloaded: the connection belongs to the stream. Looking for a version is fine. */
   setBusy(on) {
     this.#busy = on;
-    if (on) this.#running?.abort();
-    else if (this.#due && this.#source) this.#later(FIRST_MS);
+    if (on && this.state.status === 'downloading') this.#running?.abort();
+    else if (!on && this.#due && this.#source) this.#later(FIRST_MS);
   }
 
   #later(ms) {
@@ -196,14 +198,20 @@ export class Updates {
 
   async check() {
     if (!this.#source || this.#running || this.state.status === 'ready') return;
-    if (this.#busy) return void (this.#due = true);
-    const { signal } = (this.#running = new AbortController());
+    const stop = (this.#running = new AbortController());
+    const { signal } = stop;
+    const late = setTimeout(() => stop.abort(new Error('no answer')), FIND_MS);
     this.#due = false;
     this.#set({ status: 'checking', percent: null });
     try {
       const found = await this.#source.find(signal);
+      clearTimeout(late);
       if (!found) this.#set({ status: 'latest' });
-      else {
+      else if (this.#busy) {
+        // In a room it only says so. Leaving the room brings it.
+        this.#due = true;
+        this.#set({ status: 'waiting', version: found.version });
+      } else {
         this.#set({ status: 'downloading', version: found.version });
         let last = 0;
         await this.#source.bring(found, (percent) => percent !== last && this.#set({ percent: (last = percent) }), signal);
@@ -212,11 +220,14 @@ export class Updates {
       }
     } catch (e) {
       this.#due = true;
-      if (!signal.aborted) this.#log(`update: ${String(e.stderr || e.message).trim().split('\n').at(-1)}`);
-      this.#set({ status: signal.aborted ? 'idle' : 'failed', percent: null });
+      const entered = signal.aborted && signal.reason?.message !== 'no answer';
+      if (!entered) this.#log(`update: ${String(e.stderr || signal.reason?.message || e.message).trim().split('\n').at(-1)}`);
+      this.#set({ status: entered ? 'idle' : 'failed', percent: null });
     }
+    clearTimeout(late);
     this.#running = null;
-    if (this.state.status !== 'ready') this.#later(this.#due ? RETRY_MS : EVERY_MS);
+    // Someone may have left the room while it was looking.
+    if (this.state.status !== 'ready') this.#later(this.state.status === 'waiting' && !this.#busy ? FIRST_MS : this.#due ? RETRY_MS : EVERY_MS);
   }
 
   /** For the Flatpak, resolves when the app may close. The others close it themselves. */

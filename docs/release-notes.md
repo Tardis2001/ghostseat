@@ -1,12 +1,9 @@
-**On Windows, the stream looks for a better way through the graphics card when a game takes its frames.**
+**The update and log buttons work inside a room.**
 
-- **AMD cards:** if a game leaves the stream with few frames for some seconds, it tries other ways through the card by itself and stays with the best one. One of them prepares the picture away from the queue the game fills. The picture stops for a moment at each change. It never limits the game and never goes to the processor by itself. Please report how it goes: it could not be tested here on such a card.
-- **AMD cards:** adjusting the quality to the connection no longer restarts the encoder over and over.
-- Changing to a window that does not open no longer ends the stream: the one before goes on.
-- Minimized windows are now in the list. An old game in full screen used to be missing from it. Choosing one brings it back to the screen.
-- The debug log says how long the stream waits for the card. Copy it before closing the app.
+- **Check** in Settings did nothing while in a room. It now answers, and says if there is a new version. It downloads after leaving the room, so it does not compete with the stream.
+- **Copy log** copies at the click, and no longer opens a window with the text.
 
-What came in 0.9.1: [release notes](https://github.com/wycktor-dev/ghostseat/releases/tag/v0.9.1-beta).
+What came in 0.9.2: [release notes](https://github.com/wycktor-dev/ghostseat/releases/tag/v0.9.2-beta).
 
 ### Install
 

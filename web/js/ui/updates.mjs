@@ -17,6 +17,7 @@ const NOTES = {
   idle: () => tr`Atualizações automáticas.`,
   checking: () => tr`Verificando atualizações…`,
   latest: () => tr`Você tem a versão mais recente.`,
+  waiting: ({ version }) => tr`${named(version)} disponível. Saia da sala para baixar.`,
   downloading: ({ version, percent }) => (version ? tr`Baixando a versão ${spoken(version)}…` : tr`Baixando a nova versão…`) + (percent == null ? '' : ` ${percent}%`),
   ready: ({ version }) => tr`${named(version)} pronta. Será aplicada ao fechar o aplicativo.`,
   failed: () => tr`Não foi possível verificar. Uma nova tentativa será feita em breve.`,

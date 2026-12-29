@@ -538,6 +538,7 @@ export const EN = {
   'Você tem a versão mais recente.': 'You have the latest version.',
   'Baixando a versão {0}…': 'Downloading version {0}…',
   'Baixando a nova versão…': 'Downloading the new version…',
+  '{0} disponível. Saia da sala para baixar.': '{0} available. Leave the room to download it.',
   '{0} pronta. Será aplicada ao fechar o aplicativo.': '{0} ready. It is applied when the app closes.',
   'Não foi possível verificar. Uma nova tentativa será feita em breve.': 'Could not check. It will be tried again soon.',
   'Reiniciar agora': 'Restart now',

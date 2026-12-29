@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, powerMonitor, protocol, screen, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, Menu, powerMonitor, protocol, screen, session, shell } from 'electron';
 import { totalmem } from 'node:os';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -251,6 +251,11 @@ ipcMain.handle('engine:start', (e) => (ours(e) ? engine.start() : Promise.reject
 ipcMain.on('engine:send', (e, m) => ours(e) && engine.send(m));
 ipcMain.on('engine:stop', (e) => ours(e) && engine.stop());
 ipcMain.handle('sources', (e) => (ours(e) && process.platform === 'win32' ? listSources() : []));
+const lines = (t) => t.replaceAll('\r\n', '\n');
+ipcMain.handle('copy', async (e, text, only) => {
+  if (!ours(e) || (only !== undefined && lines(await clipboard.readText()) !== lines(only))) return;
+  await clipboard.writeText(text);
+});
 ipcMain.on('usage', (e, on) => ours(e) && watchUsage(on === true));
 ipcMain.handle('repo', (e) => ours(e) && shell.openExternal(BRAND.repo));
 // --- the floating window ---
