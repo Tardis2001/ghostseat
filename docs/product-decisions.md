@@ -73,3 +73,4 @@ microphone is never requested.
 ## Ideas for later
 
 - Emotes. They were in the first specification and left by the owner's choice.
+- On Windows the picture is captured through Windows itself (screen or window), like Parsec and Sunshine. No code goes inside the games, as OBS and Discord can do: the owner's choice, because of anti-cheat programs.
