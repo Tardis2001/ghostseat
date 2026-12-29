@@ -1,5 +1,6 @@
-// The record of what happened, for the person to copy and send when something fails. It stays only in memory, has a
-// maximum size and never leaves the computer by itself. Before keeping a line, it takes out what is personal.
+// The record of what happened, for the person to copy and send when something fails. It has a maximum size and never
+// leaves the computer by itself. The app also keeps it in a file (app/logbook.mjs), a page only in memory. Before keeping a
+// line, it takes out what is personal.
 
 const MAX_LINES = 400;
 const MAX_CHARS = 300;
@@ -32,8 +33,21 @@ export function redact(text) {
 
 export function log(area, text) {
   const at = ((Date.now() - started) / 1000).toFixed(1).padStart(7);
-  lines.push(`${at}s ${area}: ${redact(text).replace(/\s+/g, ' ').slice(0, MAX_CHARS)}`);
+  const line = `${at}s ${area}: ${redact(text).replace(/\s+/g, ' ').slice(0, MAX_CHARS)}`;
+  lines.push(line);
+  globalThis.ghostseat?.log?.add(line);
   if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
+}
+
+let trouble = '';
+/** Something went wrong: `stream` or `room`. The home screen offers the log until the person closes the notice. */
+export const markTrouble = (kind) => (trouble = kind);
+export const troubleNow = () => trouble;
+
+/** The session before, when the app did not close as it should, with a size that fits in a message. */
+export function brokenLog() {
+  const all = (globalThis.ghostseat?.log?.broken() ?? '').split('\n');
+  return all.length > MAX_LINES ? [all[0], ...all.slice(-MAX_LINES)].join('\n') : all.join('\n');
 }
 
 /** The text the person copies. `extra` are summary lines (network, stream). */

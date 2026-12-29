@@ -1,7 +1,7 @@
 // Sharing the screen: connects the room to the engine, which runs next to the app (app/engine.mjs).
 // In the browser there is no engine, and `available` is false.
 
-import { log } from './log.mjs';
+import { log, markTrouble } from './log.mjs';
 import { load, sending } from './settings.mjs';
 import { store } from './ui/dom.mjs';
 import { Watcher } from './watcher.mjs';
@@ -311,6 +311,8 @@ export class ScreenPublisher extends EventTarget {
   }
 
   #finish(error) {
+    // Closing the shared window or giving up is not a problem.
+    if (error && !['window_closed', 'cancelled'].includes(error)) markTrouble('stream');
     this.closePreview();
     this.#off?.();
     this.#off = null;

@@ -63,3 +63,7 @@ To know more, turn on **Stream statistics** in the settings.
 In **Settings**, **Support**, click **Copy log** right after the problem, and paste
 it in an [issue](https://github.com/wycktor-dev/ghostseat/issues). It has no names, passwords, links or IP addresses, and it
 says if a freeze came from the computer or from the network.
+
+The app keeps the log in a single file on this computer, and takes the oldest sessions out past 2 MB. **Copy log** takes the current
+session, and **Export log** saves all of them. If the app closes with an error or the stream fails, the first screen shows a notice with the
+log of the session that failed.

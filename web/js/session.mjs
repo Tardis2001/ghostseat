@@ -2,7 +2,7 @@
 // It is the only module that knows how to talk to the signaling server. Changing the way of talking, or putting a
 // relay in between, changes only here.
 
-import { log } from './log.mjs';
+import { log, markTrouble } from './log.mjs';
 import { store } from './ui/dom.mjs';
 
 export class ServerError extends Error {
@@ -263,6 +263,8 @@ export class Session extends EventTarget {
 
   #end(code) {
     log('room', `ended: ${code}`);
+    // Being removed, or the end of the room, has a reason the person sees. The rest dropped them out.
+    if (!['removed', 'room_ended'].includes(code)) markTrouble('room');
     this.#stop();
     this.dispatchEvent(new CustomEvent('ended', { detail: code }));
   }

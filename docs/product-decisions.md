@@ -74,3 +74,5 @@ microphone is never requested.
 
 - Emotes. They were in the first specification and left by the owner's choice.
 - On Windows the picture is captured through Windows itself (screen or window), like Parsec and Sunshine. No code goes inside the games, as OBS and Discord can do: the owner's choice, because of anti-cheat programs.
+- One log file on each computer, never sent by the app. Copy log takes the session that is open, Export log all of them, and the notice of a failure the one that failed. The notice stays until it is closed.
+- The own preview starts on, in a small version, and pauses while the app is minimised or entirely covered.

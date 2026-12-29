@@ -1,14 +1,15 @@
-import { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, Menu, powerMonitor, protocol, screen, session, shell } from 'electron';
-import { totalmem } from 'node:os';
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, powerMonitor, protocol, screen, session, shell } from 'electron';
+import { release, totalmem } from 'node:os';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deviceFor } from './device.mjs';
 import { Engine } from './engine.mjs';
 import { quoted, shuttingDown, updateSource } from './install.mjs';
 import { adoptAppImage, host, sandbox } from './sandbox.mjs';
+import { Logbook } from './logbook.mjs';
 import { Updates } from './updates.mjs';
 import { readUsage } from './usage.mjs';
 
@@ -149,6 +150,8 @@ async function serve(request) {
 }
 
 app.on('child-process-gone', (_e, d) => win?.webContents.send('log', `process ${d.type} crashed: ${d.reason} (${d.exitCode})`));
+/** The log of this computer (logbook.mjs). It opens with the app: a second copy that only hands over a link has none. */
+let book = null;
 
 function createWindow() {
   win = new BrowserWindow({
@@ -173,6 +176,8 @@ function createWindow() {
   });
   // Windows is shutting down or switching users: asking would only delay it.
   for (const e of ['query-session-end', 'session-end']) win.on(e, () => (asked = shuttingDown()));
+  win.on('session-end', () => book?.close());
+  win.webContents.on('render-process-gone', (_e, d) => book?.add(`the interface crashed: ${d.reason} (${d.exitCode})`));
   win.on('closed', () => {
     updates.setBusy(false);
     win = null;
@@ -256,6 +261,17 @@ ipcMain.handle('copy', async (e, text, only) => {
   if (!ours(e) || (only !== undefined && lines(await clipboard.readText()) !== lines(only))) return;
   await clipboard.writeText(text);
 });
+ipcMain.on('log:add', (e, line) => ours(e) && book?.add(line));
+ipcMain.on('log:broken', (e) => (e.returnValue = ours(e) ? book?.broken ?? '' : ''));
+/** Saves everything the log has where the person says. Answers if it was saved. */
+ipcMain.handle('log:export', async (e) => {
+  if (!ours(e) || !book || !win) return false;
+  const name = `${BRAND.slug}-log-${new Date().toISOString().slice(0, 10)}.txt`;
+  const to = process.env.GHOSTSEAT_TEST_SAVE ?? (await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('downloads'), name), filters: [{ name: say('Texto', 'Text'), extensions: ['txt'] }] })).filePath;
+  if (!to) return false;
+  await writeFile(to, book.text());
+  return true;
+});
 ipcMain.on('usage', (e, on) => ours(e) && watchUsage(on === true));
 ipcMain.handle('repo', (e) => ours(e) && shell.openExternal(BRAND.repo));
 // --- the floating window ---
@@ -334,6 +350,7 @@ async function restart() {
   if (updates.state.status !== 'ready') return;
   asked = true;
   engine.stop();
+  book?.close();
   await updates.restart();
   if (sandbox) app.quit();
 }
@@ -354,6 +371,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((_wc, permission, _origin, details) => allowed.has(permission) || (permission === 'media' && details.mediaType !== 'audio'));
   if (packed && process.platform !== 'linux') app.setAsDefaultProtocolClient(BRAND.scheme);
   registerAppImage();
+  book = new Logbook(join(app.getPath('userData'), `${BRAND.slug}.log`), `app ${app.getVersion()}, ${process.platform} ${release()}`);
   const first = linkIn(process.argv);
   if (first) openLink(first);
   createWindow();
@@ -365,4 +383,4 @@ app.on('before-quit', () => (asked = true));
 app.whenReady().then(() => powerMonitor.on('shutdown', () => ((shutdown = true), app.quit())));
 
 app.on('window-all-closed', () => app.quit());
-app.on('quit', () => (engine.stop(), updates.quit()));
+app.on('quit', () => (engine.stop(), book?.close(), updates.quit()));

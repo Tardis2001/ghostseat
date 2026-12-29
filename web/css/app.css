@@ -235,7 +235,10 @@ button, input { font: inherit; color: inherit; }
 .code.control.small:hover { background: var(--bg-4); }
 .pair { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
 .banner { display: flex; align-items: center; gap: var(--space-3); position: fixed; left: 50%; top: var(--space-4); translate: -50% 0; background: var(--bg-3); border-radius: var(--radius-2); padding: var(--space-2) var(--space-4); box-shadow: var(--shadow); z-index: 20; font-size: var(--size-2); max-width: calc(100vw - 32px); animation: drop-in var(--smooth) both; }
-.update .btn { min-height: 32px; padding: 0 var(--space-3); }
+.update .btn, .trouble .btn { min-height: 32px; padding: 0 var(--space-3); white-space: nowrap; }
+/* Below, so it never covers the notice of an update. */
+.trouble { top: auto; bottom: var(--space-4); width: max-content; }
+@media (max-width: 700px), (max-height: 620px) { .trouble { position: static; translate: none; margin: var(--space-4) 0; width: auto; max-width: calc(100vw - 48px); } }
 .update { padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); }
 .btn.fixed { min-width: 148px; }
 

@@ -2,7 +2,9 @@
 // away within seconds. Usage: node tests/crash.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, step } from './support.mjs';
+import { readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { button, createRoom, joinRoom, openApp, openBrowser, playing, run, Server, share, shots, step, wholeButtons } from './support.mjs';
 
 const server = await new Server(7826).start();
 /** The open engines, with the number of each one. */
@@ -39,5 +41,35 @@ await run(async () => {
   step(`the engine closed ${((Date.now() - t) / 1000).toFixed(1)} s after the app died`);
   await bia.waitForFunction(() => document.querySelector('.tile.away'), null, { timeout: 15_000 });
   step(`the room shows who dropped within ${((Date.now() - t) / 1000).toFixed(1)} s`);
+
+  // The next time it opens, it says so, and hands over the log of the session that died.
+  const file = join(shots, 'exported-log.txt');
+  rmSync(file, { force: true });
+  const again = await openApp('ana', { server: server.url, env: { GHOSTSEAT_TEST_SAVE: file } });
+  const notice = again.getByText('O Ghostseat não foi fechado corretamente da última vez.');
+  await notice.waitFor({ timeout: 15_000 });
+  await again.screenshot({ path: join(shots, 'crash-notice.png') });
+  assert.deepEqual(await wholeButtons(again), []);
+  await button(again, 'Copiar log').click();
+  await again.getByText('Log copiado').waitFor();
+  const died = await again.clipboard();
+  assert.match(died, /^=== Opened .*\n[\s\S]*share: live/);
+  assert.doesNotMatch(died, /=== Closed/);
+  for (const secret of ['Ana', 'Bia', /\/s\/(\S+)/.exec(link)[1]]) assert.ok(!died.includes(secret), `the log shows "${secret}"`);
+  await again.locator('.trouble').getByRole('button', { name: 'Fechar' }).click();
+  await notice.waitFor({ state: 'detached' });
+  await button(again, 'Configurações').click();
+  await again.getByRole('dialog').getByRole('button', { name: 'Exportar log' }).click();
+  await again.getByText('Log exportado').waitFor();
+  await again.screenshot({ path: join(shots, 'export-log.png') });
+  assert.equal(readFileSync(file, 'utf8').match(/^=== Opened /gm).length, 2, 'the file has every session');
+  step('opening again after a crash offers the log, and exporting takes every session');
+
+  await again.quit();
+  const well = await openApp('ana', { server: server.url });
+  await well.getByLabel('Seu nome').waitFor();
+  await well.waitForTimeout(1000);
+  assert.equal(await well.locator('.trouble').count(), 0, 'it closed well and still complains');
+  step('closing as it should says nothing');
 }, server);
 process.exit();

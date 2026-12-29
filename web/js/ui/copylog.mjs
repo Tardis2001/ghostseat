@@ -1,5 +1,5 @@
 // Copying the log, the same way anywhere on the screen.
-import { logText } from '../log.mjs';
+import { brokenLog, logText, markTrouble, troubleNow } from '../log.mjs';
 import { dialog, h, toast } from './dom.mjs';
 import { icon } from './icons.mjs';
 import { tr } from '../i18n.mjs';
@@ -41,4 +41,39 @@ export function copyLogButton(kind = '') {
     b.disabled = false;
   } }, icon('clipboard-list', 16), tr`Copiar log`);
   return b;
+}
+
+/** Every session kept on this computer, in a file. Only in the app. */
+export function exportLogButton() {
+  const b = h('button.btn', { type: 'button', onclick: async () => {
+    b.disabled = true;
+    try {
+      if (await globalThis.ghostseat.log.export()) toast(tr`Log exportado`);
+    } catch {
+      toast(tr`Não foi possível salvar o arquivo.`);
+    }
+    b.disabled = false;
+  } }, icon('download', 16), tr`Exportar log`);
+  return b;
+}
+
+let before = null;
+/**
+ * On the home screen: the app did not close as it should the last time, or something went wrong in the room just now. It
+ * stays until the person closes it, and its button copies the session that failed.
+ */
+export function troubleNotice() {
+  before ??= brokenLog();
+  const now = troubleNow();
+  if (!before && !now) return null;
+  const text = { stream: tr`Houve um problema na última transmissão.`, room: tr`Você saiu da sala por causa de um problema.` };
+  const el = h('div.banner.trouble', { role: 'status' },
+    h('span', {}, text[now] ?? tr`O Ghostseat não foi fechado corretamente da última vez.`),
+    now ? copyLogButton() : h('button.btn', { type: 'button', onclick: () => copyText(before, tr`Log copiado`) }, icon('clipboard-list', 16), tr`Copiar log`),
+    h('button.round', { type: 'button', 'aria-label': tr`Fechar`, onclick: () => {
+      if (now) markTrouble('');
+      else before = '';
+      el.remove();
+    } }, icon('x', 16)));
+  return el;
 }

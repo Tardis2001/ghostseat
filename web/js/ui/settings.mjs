@@ -1,7 +1,7 @@
 // The settings screen. Nobody needs to open it to use the app.
 import { BRAND } from '../brand.mjs';
 import { current, CUSTOM, effect, label, LEVELS, MINIMUM, MODES, QUALITIES, save, setWatchPick, WATCH, watchPick } from '../settings.mjs';
-import { copyLogButton } from './copylog.mjs';
+import { copyLogButton, exportLogButton } from './copylog.mjs';
 import { dialog, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 import { languageRow } from './language.mjs';
@@ -28,7 +28,9 @@ function common(close) {
   return {
     title: h('div.title', {}, h('h2', {}, tr`Configurações`), h('button.round', { type: 'button', 'aria-label': tr`Fechar`, onclick: close }, icon('x', 18))),
     sounds: row(tr`Efeitos sonoros`, tr`Avisos de entrada, saída, transmissão e câmera. Não são transmitidos.`, sounds).el,
-    help: h('section', {}, h('h3', {}, tr`Suporte`), row(tr`Estatísticas da transmissão`, tr`Mostra taxa de bits, FPS, latência e perda sobre cada transmissão. Só você vê.`, stats).el, row(tr`Log de depuração`, tr`Dados técnicos para suporte. Não inclui nomes, senhas, links ou IPs.`, copyLogButton()).el),
+    help: h('section', {}, h('h3', {}, tr`Suporte`), row(tr`Estatísticas da transmissão`, tr`Mostra taxa de bits, FPS, latência e perda sobre cada transmissão. Só você vê.`, stats).el, row(tr`Log de depuração`, bridge
+      ? tr`Dados técnicos para suporte. Não inclui nomes, senhas, links ou IPs. Copiar leva só a sessão atual; exportar leva todas as guardadas neste computador.`
+      : tr`Dados técnicos para suporte. Não inclui nomes, senhas, links ou IPs.`, bridge ? h('div.pair', {}, copyLogButton(), exportLogButton()) : copyLogButton()).el),
   };
 }
 

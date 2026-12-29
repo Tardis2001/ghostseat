@@ -1,7 +1,7 @@
 import { BRAND, DOWNLOADS, INSTALL_LINUX } from '../brand.mjs';
 import { hide, log } from '../log.mjs';
 import { enterGroup, look } from '../session.mjs';
-import { copyText } from './copylog.mjs';
+import { copyText, troubleNotice } from './copylog.mjs';
 import { dialog, field, h, store } from './dom.mjs';
 import { icon } from './icons.mjs';
 import { serverLine } from './server.mjs';
@@ -85,6 +85,7 @@ export function homeView(api, { message = '' } = {}) {
   const notice = updateNotice();
   const el = h('main.home', {},
     notice.el,
+    api.isApp && troubleNotice(),
     api.isApp && h('button.round.corner', { type: 'button', 'aria-label': tr`Configurações`, title: tr`Configurações`, onclick: () => {
       if (document.querySelector('dialog[open]')) return;
       const bridge = globalThis.ghostseat;

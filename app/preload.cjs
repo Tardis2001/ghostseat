@@ -33,6 +33,12 @@ contextBridge.exposeInMainWorld('ghostseat', {
   /** Copies a text. `swapCopy` trades it for another one, if it is still what was copied last. */
   copy: (text) => ipcRenderer.invoke('copy', String(text)),
   swapCopy: (from, to) => ipcRenderer.invoke('copy', String(to), String(from)),
+  /** The log file of this computer. `broken` is the session before, when the app did not close as it should. */
+  log: {
+    add: (line) => ipcRenderer.send('log:add', String(line)),
+    broken: () => ipcRenderer.sendSync('log:broken'),
+    export: () => ipcRenderer.invoke('log:export'),
+  },
   /** In a room, updates wait. */
   setRoom: (on) => ipcRenderer.send('room', !!on),
   updates: {

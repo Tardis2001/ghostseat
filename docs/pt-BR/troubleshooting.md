@@ -63,3 +63,7 @@ Para saber mais, ligue **Estatísticas da transmissão** nas configurações.
 Em **Configurações**, **Suporte**, clique em **Copiar log** logo depois do problema e cole em uma
 [issue](https://github.com/wycktor-dev/ghostseat/issues). Ele não tem nomes, senhas, links nem endereços IP, e diz se um travamento
 veio do computador ou da rede.
+
+O aplicativo guarda o log em um arquivo só, neste computador, e apaga as sessões mais antigas quando ele passa de 2 MB. **Copiar log**
+leva a sessão atual, e **Exportar log** salva todas. Se o aplicativo fechar com erro ou a transmissão falhar, a tela inicial mostra um aviso com o log
+da sessão que falhou.

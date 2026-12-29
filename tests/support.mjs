@@ -63,6 +63,12 @@ export async function openApp(name, { server, args = [], size, env = {}, loud = 
     const b = w.getBounds();
     return { x: b.x, y: b.y, w: b.width, h: b.height, above: w.isAlwaysOnTop() };
   });
+  /** Closes as the person would, by the window. */
+  page.quit = async () => {
+    const gone = new Promise((r) => a.process().once('exit', r));
+    await page.evaluate(() => window.ghostseat.close()).catch(() => {});
+    await gone;
+  };
   page.clipboard = () => a.evaluate(({ clipboard }) => clipboard.readText());
   return page;
 }
