@@ -40,6 +40,16 @@ at 15.
 direct path between OpenGL and the VA-API encoder did not work here. The next thing to try is feeding the capture
 straight to the VA-API converter.
 
+## The preview of the own stream, 2026-12-29
+
+Development PC, streaming 1080p60 to one person, all processes added up.
+
+| Preview | Memory | CPU |
+| --- | --- | --- |
+| None, or the app minimised or covered | 339 MB | 1.5% |
+| 720p at 30 FPS, the one it has now | 358 MB | 2.4% |
+| The full 1080p60, up to 0.9.2 | 370 MB | 4.2% |
+
 ## Signaling server, 2026-12-27
 
 Local copy of the server, rooms of 5, polling every 10 s with the WebSocket bell, no video involved.

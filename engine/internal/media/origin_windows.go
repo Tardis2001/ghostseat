@@ -24,7 +24,7 @@ import (
 )
 
 // gpuPaths are the paths of the picture through the card on this system, the best first.
-var gpuPaths = []path{pathD3DShort, pathD3D}
+var gpuPaths = []path{pathCompute, pathD3DShort, pathD3D}
 
 // prepareGst points GStreamer to the parts that come next to the engine in the installer. Without this it would
 // look for the ones of another program installed on the computer.

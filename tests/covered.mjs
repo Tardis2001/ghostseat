@@ -27,7 +27,7 @@ app.whenReady().then(() => new BrowserWindow({ width: 300, height: 200, fullscre
   return spawn('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = 'Game'; $f.FormBorderStyle = 'None'; ${place}; $f.TopMost = $true; [Windows.Forms.Application]::Run($f)`], { stdio: 'ignore' });
 }
 
-const server = await new Server(7826).start();
+const server = await new Server(7831).start();
 const others = [];
 try {
   await run(async () => {

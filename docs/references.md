@@ -38,3 +38,12 @@ many ports at once, and the other tries random ports until one matches. It does 
 browser cannot open ports. Not implemented.
 
 **Slow connection of one viewer.** Each quality in use is encoded once and each viewer gets one of them.
+
+## Sunshine (GPL-3.0)
+
+Read at commit `a8168c2`, for the capture on Windows. No code was copied.
+
+- It waits for a new picture and only then works (`display_base.cpp`), with half the pace for a still screen (`video.cpp`).
+- The capture and the encoder have devices of their own. A comment there explains that, with one, the capture holds a lock and the encoder starves.
+- One drawing takes the picture straight to the colours and size of the encoder.
+- It asks for the highest priority in the card. We ask for the one below, which needs no administrator.

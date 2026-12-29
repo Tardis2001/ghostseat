@@ -20,8 +20,25 @@ int32_t cq_describe(void *device11, cq_card *out);
 int32_t cq_open(void *device11, cq **out, const char **where);
 void cq_close(cq *q);
 
-// cq_watch keeps every captured picture that goes through a GstPad, in a place the other queue can read. It never waits for
-// the card: with it too busy, the picture is left out. cq_broken says what went wrong, if something did.
+// cq_wait waits until there is something new to draw, and says if there is. cq_wake makes it return.
+int cq_wait(cq *q, uint32_t ms);
+void cq_wake(cq *q);
+
+// A monitor, captured on a device of its own: the encoder never waits for it.
+typedef struct cq_screen cq_screen;
+typedef struct {
+	uint32_t pictures;      // How many times the screen changed since the last one. Zero: the picture is the same.
+	uint32_t width, height; // As the person sees it.
+	int32_t pointer;        // The mouse moved.
+	int32_t lost;           // Windows took the capture away for now, and it comes back by itself.
+} cq_news;
+int32_t cq_screen_open(cq *q, void *monitor, cq_screen **out, const char **where);
+void cq_screen_close(cq_screen *s);
+// cq_screen_next waits for a change of the screen, up to ms.
+int32_t cq_screen_next(cq_screen *s, uint32_t ms, cq_news *news, const char **where);
+
+// cq_watch does the same for every captured picture that goes through a GstPad: a window, or the test picture. cq_broken says
+// what went wrong, if something did.
 unsigned long cq_watch(cq *q, void *pad);
 void cq_unwatch(void *pad, unsigned long id);
 int32_t cq_broken(cq *q, const char **where);
@@ -34,6 +51,15 @@ void cq_ring_drop(cq_ring *r);
 // until cq_ring_free. `texture11` is null when every place is taken.
 int32_t cq_render(cq *q, cq_ring *r, float x, float y, float w, float h, int show, void **texture11, uint32_t *place, const char **where);
 void cq_ring_free(cq_ring *r, uint32_t place);
+
+// cq_check draws a black picture and reads it back through the device of the encoder: some card may take every step and still
+// deliver nothing.
+int32_t cq_check(cq *q, cq_ring *r, void *gst_device, void *device11, const char **where);
+
+// cq_break takes the device away, as when the driver of the card starts over. Only for the tests.
+int32_t cq_break(cq *q);
+// cq_pretend puts a pointer in the picture, with a shape as Windows gives it, on a monitor that may be turned. Only for the tests.
+void cq_pretend(cq *q, int type, uint32_t w, uint32_t h, uint32_t pitch, const void *shape, int x, int y, int turned);
 
 // How long, in milliseconds, a tiny piece of work waits in the queue that draws and in the other one.
 int32_t cq_waits(cq *q, void *gst_device, void *device11, double *draws, double *computes);

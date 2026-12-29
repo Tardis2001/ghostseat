@@ -67,6 +67,10 @@ type Screen interface {
 	SafePreview() bool
 	// Captured counts the frames that arrived from the screen.
 	Captured() uint64
+	// Due counts the frames that should have come out of the encoder. False: always the pace of the stream.
+	Due() (frames uint64, ok bool)
+	// Diagnose tells the log how busy the card is. It takes a moment.
+	Diagnose()
 }
 
 var (

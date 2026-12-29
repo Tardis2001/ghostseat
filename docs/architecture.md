@@ -68,7 +68,7 @@ keyword and a number of seats, and turn on the switch that requires one. From th
 ## Capture
 
 - **Linux:** the ScreenCast portal for the image. For the sound, PipeWire nodes are linked one by one, after a rule judges the program and its whole process family. When in doubt, the sound stays out. KWin scripts give the position of windows. The Flatpak runs only the interface in the sandbox: the engine needs to see processes and KWin, so it runs on the host (`app/sandbox.mjs`).
-- **Windows:** Windows Graphics Capture for the image and WASAPI process loopback for the sound.
+- **Windows:** the desktop duplication for a whole screen and Windows Graphics Capture for a window. Each new picture is copied once, on a device of its own, and turned into the size and colours of the encoder in the queue of the card that computes (`engine/internal/media/cardqueue`). For the sound, WASAPI process loopback.
 - Two layers: the chosen quality and a light one for thumbnails (480p30, 1.2 Mbps), encoded only when someone needs it. With a graphics card, up to two more for viewers who pick another quality. Bandwidth estimation is pion's GCC, with a faster recovery on top.
 
 ## Updates

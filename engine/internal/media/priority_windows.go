@@ -7,6 +7,7 @@ package media
 import (
 	"fmt"
 	"log/slog"
+	"os"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -126,6 +127,9 @@ func raiseDevice(d *comObject) error {
 // raisePriority puts the work of the stream ahead of the game in the queue of the card, and tells the log what Windows
 // allowed. The capture finds the device of the encoder by itself, so there is only one.
 func raisePriority(log *slog.Logger, p gst.Pipeline) {
+	if os.Getenv("GHOSTSEAT_TEST_PRIORITY") == "off" { // To compare one with the other.
+		return
+	}
 	device := "not found"
 	if d, ok := cardDevice(p); ok {
 		device = "raised"

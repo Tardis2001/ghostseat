@@ -69,6 +69,8 @@ export async function openApp(name, { server, args = [], size, env = {}, loud = 
     await page.evaluate(() => window.ghostseat.close()).catch(() => {});
     await gone;
   };
+  /** What each process of the app takes, in MB: what only it has, and what is in the memory of the computer now. */
+  page.processes = () => a.evaluate(({ app }) => app.getAppMetrics().map((m) => ({ type: m.name ?? m.type, own: Math.round((m.memory.privateBytes ?? 0) / 1024), now: Math.round(m.memory.workingSetSize / 1024) })));
   page.clipboard = () => a.evaluate(({ clipboard }) => clipboard.readText());
   return page;
 }

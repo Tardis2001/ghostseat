@@ -48,6 +48,7 @@ export class ScreenPublisher extends EventTarget {
     /** The one the person chose. The one on air may be lower (`info`), if resources run short. */
     this.quality = '';
     this.fps = -1;
+    this.want = 0;
     this.usage = null;
     this.settling = false;
     /** Who is watching now: id -> numbers of the sending. */
@@ -274,6 +275,8 @@ export class ScreenPublisher extends EventTarget {
     } else if (m.ev === 'stats') {
       this.kbps = m.kbps ?? 0;
       this.fps = m.fps ?? -1;
+      /** What there was to send, when it is less than the pace of the stream: a game at 40 FPS. */
+      this.want = m.want ?? 0;
       this.usage = m.usage;
       for (const p of m.peers ?? []) if (this.viewers.has(p.peer)) this.viewers.set(p.peer, { ...this.viewers.get(p.peer), ...p });
       this.dispatchEvent(new CustomEvent('stats'));

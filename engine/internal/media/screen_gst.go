@@ -11,9 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -72,7 +70,7 @@ const encodeWait = 5 * time.Second
 var errNoVideo = errors.New("the encoder delivered no video")
 
 // maxRecoveries is how many times a stream changes encoder by itself.
-const maxRecoveries = 3
+const maxRecoveries = 5
 
 // refused are the ways that opened here and then failed. The next streams of this engine do not lose time with them.
 var refused = struct {
@@ -86,10 +84,23 @@ func refuse(a attempt) {
 	refused.ways[a] = true
 }
 
-func isRefused(a attempt) bool {
+// refuseAll leaves an encoder out of every way when it already failed in two: the problem is the encoder, not the way of the
+// picture to it.
+func refuseAll(e Encoder) {
 	refused.Lock()
 	defer refused.Unlock()
-	return refused.ways[a]
+	n := 0
+	for a, no := range refused.ways {
+		if no && a.enc == e {
+			n++
+		}
+	}
+	if n < 2 {
+		return
+	}
+	for _, p := range append([]path{pathCPU}, gpuPaths...) {
+		refused.ways[attempt{e, p}] = true
+	}
 }
 
 // trusted takes out the ways that already failed, unless nothing else is left.
@@ -137,11 +148,7 @@ type gstScreen struct {
 	chain    *chain
 	active   [Tiers]bool
 	info     Info
-	// first is the way to open before the others, found by the tuner, and asked the weight each version should have.
-	first  *attempt
-	asked  [Tiers]int
-	tuner  tuner
-	hidden bool
+	hidden   bool
 
 	restartReq  chan restartReason
 	restartedAt atomic.Int64
@@ -166,17 +173,12 @@ type chain struct {
 	capW, capH atomic.Int32
 	dark       atomic.Bool
 	composer   *composer
-	// out counts the frames of the main version that came out of the encoder, and reported says the log already knows that
-	// they are too few.
-	out      atomic.Uint64
-	reported bool
-	// others are the ways the tuner may try after this one.
-	others   []attempt
-	lookOnce sync.Once
-	gates    [Tiers]*bitrateGate
-	detach   []func()
-	done     chan struct{}
-	broken   chan error
+	// due counts the frames that should come out of the encoder: a game at 40 FPS does not owe 60.
+	due    atomic.Uint64
+	gates  [Tiers]*bitrateGate
+	detach []func()
+	done   chan struct{}
+	broken chan error
 
 	policy     *capturePolicy
 	firstFrame chan struct{}
@@ -269,8 +271,6 @@ func (s *gstScreen) SetSource(ctx context.Context, c Choice) error {
 	}
 	close(s.unfollow)
 	s.chain, s.from, s.opts = nil, from, o
-	s.asked = [Tiers]int{}
-	s.tuner.restart()
 	s.mu.Unlock()
 	s.stopSound()
 	old.close()
@@ -347,14 +347,10 @@ func usable(o ScreenOptions) []Encoder {
 func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 	last := error(ErrNoEncoder)
 	s.mu.Lock()
-	from, o, first := s.from, s.opts, s.first
+	from, o := s.from, s.opts
 	s.mu.Unlock()
 	w, h := from.size()
-	ways := trusted(attempts(usable(o), gpuPaths, hasElement))
-	if first != nil && !o.Software && !isRefused(*first) {
-		ways = append([]attempt{*first}, slices.DeleteFunc(ways, func(a attempt) bool { return a == *first })...)
-	}
-	for _, a := range ways {
+	for _, a := range trusted(attempts(usable(o), gpuPaths, hasElement)) {
 		layer := q
 		if !a.enc.Hardware() {
 			// Through the CPU, 720p30 is what fits next to a game.
@@ -435,7 +431,6 @@ func (s *gstScreen) build(a attempt, layers [Tiers]Layer) (*chain, error) {
 		}
 		c.detach = append(c.detach, s.connect(c.sinks[t], t, time.Second/time.Duration(layers[t].FPS), s.video, c.done, func() {
 			if t == Main {
-				c.out.Add(1)
 				c.encodedOnce.Do(func() { close(c.encoded) })
 			}
 		}))
@@ -579,6 +574,12 @@ func (c *chain) wait(ctx context.Context) error {
 }
 
 func (c *chain) addCapture() error {
+	if c.composer != nil {
+		if b, err := c.composer.screen(c.s.from); b != nil || err != nil {
+			c.branch = b
+			return err
+		}
+	}
 	desc, release, err := c.s.from.open(c.how.path, c.layers[Main].FPS)
 	if err != nil {
 		return err
@@ -679,7 +680,9 @@ func (c *chain) removeCapture() {
 	close(b.done)
 	stopped := make(chan struct{})
 	go func() {
-		b.pipeline.SetState(gst.StateNull)
+		if b.pipeline != nil {
+			b.pipeline.SetState(gst.StateNull)
+		}
 		b.detach()
 		b.release()
 		close(stopped)
@@ -757,77 +760,20 @@ func (s *gstScreen) control() {
 		if reason != restartNone {
 			c.replaceCapture(reason)
 		}
-		next, missing := s.tune(c)
 		s.mu.Unlock()
-		if missing {
-			s.swapping.Lock() // The pipeline stays until the card answers.
-			s.mu.Lock()
-			same := s.chain == c && !s.stopped()
-			s.mu.Unlock()
-			if same {
-				diagnose(s.log, c.pipeline)
-			}
-			s.swapping.Unlock()
-		}
-		if next != c.how {
-			s.changeWay(c, next)
-		}
 	}
 }
 
-// tune counts the frames and says which way to go on with, and if they just went missing for the first time in this
-// chain. The caller holds mu.
-func (s *gstScreen) tune(c *chain) (next attempt, missing bool) {
-	if !c.how.enc.Hardware() || c.how.path == pathCPU {
-		return c.how, false
-	}
-	if !s.active[Main] {
-		s.tuner.pause()
-		return c.how, false
-	}
-	c.lookOnce.Do(func() { c.others = otherWays(c.how) })
-	if len(c.others) == 0 {
-		return c.how, false
-	}
-	next, fps, low := s.tuner.step(time.Now(), c.how, c.out.Load(), c.layers[Main].FPS, c.others)
-	if low && !c.reported {
-		c.reported = true
-		s.log.Info("frames missing", "encoder", c.how.enc, "path", c.how.path, "fps", math.Round(fps), "wanted", c.layers[Main].FPS)
-		return next, true
-	}
-	return next, false
-}
-
-// changeWay goes on with another way through the card. Viewers stay on the same connection.
-func (s *gstScreen) changeWay(from *chain, to attempt) {
-	s.swapping.Lock()
+// Diagnose implements Screen.
+func (s *gstScreen) Diagnose() {
+	s.swapping.Lock() // The pipeline stays until the card answers.
 	defer s.swapping.Unlock()
 	s.mu.Lock()
-	if s.chain != from || s.stopped() {
-		s.mu.Unlock()
-		return
-	}
-	s.log.Info("trying another way through the card", "encoder", to.enc, "path", to.path)
-	s.chain, s.first = nil, &to
-	q := s.picked
+	c := s.chain
+	ok := c != nil && !s.stopped() && c.how.enc.Hardware() && c.how.path != pathCPU
 	s.mu.Unlock()
-	from.close()
-	if s.reassemble(q) != nil {
-		return // It ended the stream by itself.
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.chain == nil {
-		return
-	}
-	if s.chain.how != to {
-		s.tuner.failed(to)
-		s.first = nil
-	}
-	for t, kbps := range s.asked {
-		if g := s.chain.gates[t]; g != nil && kbps > 0 {
-			g.set(kbps)
-		}
+	if ok {
+		diagnose(s.log, c.pipeline)
 	}
 }
 
@@ -836,6 +782,7 @@ func (s *gstScreen) recover(broken *chain) {
 	s.swapping.Lock()
 	defer s.swapping.Unlock()
 	refuse(broken.how)
+	refuseAll(broken.how.enc)
 	s.mu.Lock()
 	if s.chain != broken || s.stopped() {
 		s.mu.Unlock()
@@ -865,8 +812,6 @@ func (s *gstScreen) SetQuality(q Layer) error {
 	}
 	s.picked = q
 	s.chain = nil
-	s.asked = [Tiers]int{}
-	s.tuner.restart()
 	s.mu.Unlock()
 	old.close()
 	return s.reassemble(q)
@@ -1011,7 +956,17 @@ func (s *gstScreen) SafePreview() bool {
 
 func (s *gstScreen) Video() <-chan EncodedFrame { return s.video }
 func (s *gstScreen) Captured() uint64           { return s.frames.Load() }
-func (s *gstScreen) Err() <-chan error          { return s.errs }
+
+// Due implements Screen.
+func (s *gstScreen) Due() (frames uint64, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.chain == nil || s.chain.composer == nil {
+		return 0, false
+	}
+	return s.chain.due.Load(), true
+}
+func (s *gstScreen) Err() <-chan error { return s.errs }
 
 func (s *gstScreen) Audio() <-chan EncodedFrame { return s.audio }
 
@@ -1046,7 +1001,6 @@ func (s *gstScreen) SetBitrate(t Tier, kbps int) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.asked[t] = kbps
 	switch c := s.chain; {
 	case c == nil || c.encoders[t] == nil:
 		return nil

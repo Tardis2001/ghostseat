@@ -61,11 +61,66 @@ func Open(device unsafe.Pointer) (*Queue, error) {
 // Close lets go of the queue. It really closes when the last pad stops being watched.
 func (q *Queue) Close() { C.cq_close(q.q) }
 
-// Watch keeps the newest picture that goes through a GstPad, until the function it returns is called. It never waits for the
-// card: with it too busy, a picture is left out.
+// Wait waits until there is something new to draw, up to d, and says if there is.
+func (q *Queue) Wait(d time.Duration) bool {
+	return C.cq_wait(q.q, C.uint32_t(max(d.Milliseconds(), 0))) != 0
+}
+
+// Wake makes Wait return.
+func (q *Queue) Wake() { C.cq_wake(q.q) }
+
+// News is what changed on the screen.
+type News struct {
+	Pictures      int // How many times it changed. Zero: only the mouse, or nothing.
+	Width, Height int // As the person sees it.
+	Pointer, Lost bool
+}
+
+// Screen captures a monitor on a device of its own, so the encoder never waits for it. All of it runs in one goroutine.
+type Screen struct{ s *C.cq_screen }
+
+// Screen opens the capture of a monitor.
+func (q *Queue) Screen(monitor uintptr) (*Screen, error) {
+	var s *C.cq_screen
+	var where *C.char
+	if err := failed(C.cq_screen_open(q.q, *(*unsafe.Pointer)(unsafe.Pointer(&monitor)), &s, &where), where); err != nil {
+		return nil, err
+	}
+	return &Screen{s}, nil
+}
+
+// Next waits for a change, up to d. The picture stays in the queue.
+func (s *Screen) Next(d time.Duration) (News, error) {
+	var n C.cq_news
+	var where *C.char
+	if err := failed(C.cq_screen_next(s.s, C.uint32_t(max(d.Milliseconds(), 0)), &n, &where), where); err != nil {
+		return News{}, err
+	}
+	return News{int(n.pictures), int(n.width), int(n.height), n.pointer != 0, n.lost != 0}, nil
+}
+
+// Close ends the capture.
+func (s *Screen) Close() { C.cq_screen_close(s.s) }
+
+// Watch keeps the newest picture that goes through a GstPad, until the function it returns is called.
 func (q *Queue) Watch(pad unsafe.Pointer) (stop func()) {
 	id := C.cq_watch(q.q, pad)
 	return func() { C.cq_unwatch(pad, id) }
+}
+
+// Break takes the card away, as when its driver starts over. Only for the tests.
+func (q *Queue) Break() { C.cq_break(q.q) }
+
+// The kinds of pointer of Windows.
+const (
+	PointerMono   = 1
+	PointerColour = 2
+	PointerMasked = 4
+)
+
+// Pretend puts a pointer in the picture, on a monitor turned by so many quarters. Only for the tests.
+func (q *Queue) Pretend(kind, w, h, pitch int, shape []byte, x, y, quarters int) {
+	C.cq_pretend(q.q, C.int(kind), C.uint32_t(w), C.uint32_t(h), C.uint32_t(pitch), unsafe.Pointer(&shape[0]), C.int(x), C.int(y), C.int(quarters))
 }
 
 // Err is what went wrong while keeping the pictures.
@@ -98,6 +153,12 @@ func (q *Queue) Ring(gst, device unsafe.Pointer, w, h int) (*Ring, error) {
 		return nil, err
 	}
 	return &Ring{q, r, gst}, nil
+}
+
+// Check draws a black picture and reads it back as the encoder would.
+func (r *Ring) Check(device unsafe.Pointer) error {
+	var where *C.char
+	return failed(C.cq_check(r.q.q, r.r, r.gst, device, &where), where)
 }
 
 // Close lets go of the ring. The pictures the encoder still has stay valid.

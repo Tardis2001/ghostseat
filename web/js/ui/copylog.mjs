@@ -9,7 +9,10 @@ let summary = async () => [];
 export const setSummary = (fn) => (summary = fn ?? (async () => []));
 
 /** In the app, the program itself writes: a page only may while its window is in front. */
-const write = (text) => (globalThis.ghostseat?.copy ? globalThis.ghostseat.copy(text) : navigator.clipboard.writeText(text));
+const write = (text) => {
+  const app = globalThis.ghostseat?.copy ?? globalThis.ghostseatHost?.copy;
+  return app ? app(text) : navigator.clipboard.writeText(text);
+};
 
 export async function copyText(text, done) {
   try {

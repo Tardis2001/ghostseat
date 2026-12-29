@@ -36,7 +36,7 @@ func TestPriorityOnTheCard(t *testing.T) {
 	if !strings.Contains(line, "device=raised") || !strings.Contains(line, "process=") || strings.Contains(line, "refused") {
 		t.Errorf("the card: %q", line)
 	}
-	if !strings.Contains(log.String(), "path="+string(pathD3DShort)) {
-		t.Error("it did not take the short path")
+	if !strings.Contains(log.String(), "path="+string(pathCompute)) {
+		t.Error("it did not take the way of new pictures")
 	}
 }

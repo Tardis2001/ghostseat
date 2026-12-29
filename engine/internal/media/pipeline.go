@@ -40,7 +40,7 @@ const (
 	// card where the other has two. The other stays as its reserve.
 	pathD3DShort path = "d3d11-short"
 	// pathCompute prepares the picture in the queue of the card that computes, away from the one a game fills (cardqueue).
-	// It is only tried when frames go missing: nobody here has the card it was made for.
+	// It only works when there is a new picture, and has no mixer.
 	pathCompute path = "compute"
 	// pathCPU is the reserve: it works anywhere, but cannot sustain 1080p60.
 	pathCPU path = "cpu"
@@ -274,6 +274,9 @@ func computePipeline(a attempt, layers [Tiers]Layer) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if name, frames, ok := strings.Cut(os.Getenv("GHOSTSEAT_TEST_BROKEN"), ":"); ok && name == string(a.enc) && t == Main {
+			enc = "identity error-after=" + frames + " ! " + enc
+		}
 		if !a.enc.Hardware() {
 			enc = "d3d11download ! videoconvert ! video/x-raw,format=I420 ! " + enc
 		}
@@ -388,6 +391,13 @@ func (p *capturePolicy) onFrame(now time.Time) {
 	p.lastFrame = now
 	p.frames++
 	p.timedOut = false
+	p.mu.Unlock()
+}
+
+// alive says the capture works, with nothing new to show.
+func (p *capturePolicy) alive(now time.Time) {
+	p.mu.Lock()
+	p.lastFrame, p.timedOut = now, false
 	p.mu.Unlock()
 }
 

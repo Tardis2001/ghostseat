@@ -34,7 +34,7 @@ func TestRealCapture(t *testing.T) {
 			defer func() { _ = s.Stop() }()
 			n, keys := count(t, s, 3*time.Second)
 			t.Logf("%+v, %d frames from the screen, encoded %v, full %v", s.Info(), s.Captured(), n, keys)
-			if s.Captured() == 0 || n[Main] < 45 || keys[Main] == 0 {
+			if s.Captured() == 0 || n[Main] < 38 || keys[Main] == 0 { // A still picture goes out at half the pace.
 				t.Error("weak capture")
 			}
 		})

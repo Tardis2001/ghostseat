@@ -14,7 +14,7 @@ func TestShortfall(t *testing.T) {
 	run := func(seconds int, in uint64, fps float64) (told int, lastIn, lastOut float64) {
 		for range seconds {
 			now, captured = now.Add(time.Second), captured+in
-			if a, b, ok := s.add(now, captured, fps, 60); ok {
+			if a, b, ok := s.add(now, captured, fps, 60.0); ok {
 				told, lastIn, lastOut = told+1, a, b
 			}
 		}
@@ -26,7 +26,7 @@ func TestShortfall(t *testing.T) {
 	if n, _, _ := run(4, 20, 20); n != 0 {
 		t.Fatal("a short one")
 	}
-	run(3, 60, 60)
+	run(3, 60, 60.0)
 	n, in, out := run(30, 58, 31)
 	if n != 1 || math.Abs(in-58) > 1 || math.Abs(out-31) > 1 {
 		t.Fatalf("the encoder falls behind: %d times, %.0f and %.0f", n, in, out)

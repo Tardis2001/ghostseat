@@ -84,6 +84,7 @@ type out struct {
 	Covered   *bool                    `json:"covered,omitempty"`
 	Kbps      int                      `json:"kbps,omitempty"`
 	FPS       float64                  `json:"fps,omitempty"`
+	Want      float64                  `json:"want,omitempty"` // The frames per second there were to send. Zero: the pace of the stream.
 	Usage     *usage.Now               `json:"usage,omitempty"`
 	Best      string                   `json:"best,omitempty"`
 	Screen    bool                     `json:"screen,omitempty"`
@@ -396,18 +397,26 @@ func (e *engine) live(ctx context.Context, cancel context.CancelFunc, m in, stre
 	meter.Read()
 	hub.FPS()
 	var missing shortfall
+	var owed due
 	for {
 		select {
 		case <-tick.C:
 			used := meter.Read()
 			fps := hub.FPS()
-			e.emit(out{Ev: "stats", Peers: hub.Stats(), Kbps: hub.Kbps(), FPS: fps, Usage: &used})
+			want := 0.0
+			if screen != nil {
+				want = owed.rate(time.Now(), screen)
+			}
+			e.emit(out{Ev: "stats", Peers: hub.Stats(), Kbps: hub.Kbps(), FPS: fps, Want: want, Usage: &used})
 			if screen == nil {
 				continue
 			}
-			want := screen.Info().FPS
+			if want == 0 {
+				want = float64(screen.Info().FPS)
+			}
 			if in, out, ok := missing.add(time.Now(), screen.Captured(), fps, want); ok {
-				e.log.Info("stutter: few frames per second", "captured", math.Round(in), "encoded", math.Round(out), "wanted", want)
+				e.log.Info("stutter: few frames per second", "captured", math.Round(in), "encoded", math.Round(out), "wanted", math.Round(want))
+				go screen.Diagnose()
 			}
 		case err, ok := <-stream.Err():
 			if ok && err != nil {

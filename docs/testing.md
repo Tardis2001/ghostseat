@@ -48,6 +48,46 @@ now simulate a home connection on what it sends (`GHOSTSEAT_TEST_NET`), and a re
 - **A second cause:** after a change of quality, by hand or by the automatic reduction, the viewers were told to wait for a full frame that had already passed. The picture stood still for the 3 seconds a browser waits before asking for another. On two slow cores without a card it happened every time, and no longer does.
 - Not confirmed yet on the connection where it was seen.
 
+## The capture of Windows, remade, 2026-12-29
+
+0.9.2 looked for another way through the card after frames went missing. 0.9.3 has a single way instead, compared step by step with
+the source of [Sunshine](https://github.com/LizardByte/Sunshine):
+
+| | Before | Now, as in Sunshine |
+| --- | --- | --- |
+| When it works | 60 times per second, always | When the screen has a new picture. A still one goes out at half the pace |
+| Devices of the card | One for the capture and the encoder | One for each |
+| Steps | Mixer, then the encoder | Straight to the colours and size of the encoder |
+
+What is ours: the conversion runs in the queue that computes, with Direct3D 12, and not in the one that draws. The way of 0.9.1 stays as
+the reserve, when the card does not take the new one. A black picture is read back at the start to be sure of it.
+
+**On a GitHub machine with Windows, which has no graphics card** (Windows draws with the CPU, so these show what gives way first, not what
+a real card takes):
+
+| Test | Way of 0.9.1 and 0.9.2 | New way |
+| --- | --- | --- |
+| Another program drawing without a limit | 17 to 22 frames of the 30 it tries to send | every one there was: 14 of 14, 18 of 18 |
+| Almost no memory left (270 to 600 MB) | almost stops, and comes back to 30 | the same: no clear difference |
+| A program with 3D opens during the stream | 0.13 s | 0.13 s, with or without the priority |
+
+Also there, with the new way: colours, the three kinds of mouse pointer, a turned monitor, a real window, one that was minimised, 60
+changes of source and quality in a row, 200 seconds with the same memory, the resolution changing and coming back, the driver starting over
+(it goes on through the reserve), and the screen locked (`composer_windows_test.go`, `stress_windows_test.go`).
+
+**The memory of the app on that machine**, only what each process has for itself: 148 MB on the first screen, 172 in a room, and about 360
+streaming (`measure-memory.mjs`). Of these, 170 are the engine, against 128 with the way of 0.9.2: without a graphics card the pictures of the
+card are in this memory. On a computer with one, the driver of the card decides most of it. Nothing was cut: what is left to take out would
+change how the app isolates its processes.
+
+**Not tested, for lack of the hardware:** a real AMD, NVIDIA or Intel card with Windows, a game in exclusive full screen, HDR, two monitors
+with different rates, a laptop with two cards, and a computer that sleeps and wakes.
+
+**Two games of the owner's friends.** On the RX 460, the encoder delivered 2 to 17 of 60 frames with 0.9.1. On a computer with an NVIDIA card,
+the memory went from 229 to 16 MB free with the CPU at 100% when the game loaded, and everything stuttered for 15 seconds. In that log, the
+app took 3 to 4% of the CPU without the preview and 11 to 15% with it, and sent 28 to 31 Mbps with an estimate of 7. Hence the small preview
+that pauses, and the automatic bitrate that falls at once.
+
 ## Frames lost on Windows with a full card, 2026-12-29
 
 The friend with the RX 460 tried 0.9.1 with two games. Windows gave the priority, and it was not enough.
@@ -55,7 +95,7 @@ The friend with the RX 460 tried 0.9.1 with two games. Windows gave the priority
 - **What the log showed:** in the first game, 13 to 24 frames per second captured and 2 to 5 encoded, of 60. The size of the video did not matter: 1080p without resizing was as bad as 720p. The encoder always had its input full.
 - **The encoder of AMD started over at each change of bitrate.** In GStreamer 1.28.9, any new value makes `amfh264enc` throw the encoder away with the frames it holds. The changes are now 6 seconds apart, and the ones below 20% are left out. This was not the main loss: it happened about once per stream.
 - **Another way through the card (`cardqueue`).** One copy in the queue that draws, and then the size and the colours in the queue that computes, with Direct3D 12. On AMD that one runs beside the game. It was tested on a GitHub machine, which has no card: colours, pace, a real window, the screen, and changing to it and back in the middle of a stream (`composer_windows_test.go`).
-- **It is not the usual way.** The stream starts as before. With less than 70% of the frames for 5 seconds, it tries this one, then the encoder of Windows, and stays with the best (`tuner.go`). The processor is never one of them.
+- **It was not the usual way.** With less than 70% of the frames for 5 seconds, 0.9.2 tried this one, then the encoder of Windows, and stayed with the best. Taken out in 0.9.3.
 - **The log** now has the name and the memory of the card, and how long a tiny piece of work waits in each queue. That tells if the queue that draws is what holds the stream.
 - **Changing the source:** the new window was 16x16, and no encoder opens with that. Too small a window now counts as 1080p, and if the new source does not open, the one before goes on (`TestSourceChangeWithoutStopping`).
 - **The game missing from the list:** Electron leaves out minimised windows, and an old game in full screen minimises itself when the person leaves it. The engine now lists them.
