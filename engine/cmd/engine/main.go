@@ -114,6 +114,8 @@ type engine struct {
 	// ctx is the one of the stream on air, and changing says the person is picking another source for it.
 	ctx      context.Context
 	changing bool
+	// benching cancels the test of the computer.
+	benching context.CancelFunc
 	// letGo ends the dragging of the floating window.
 	letGo context.CancelFunc
 }
@@ -135,6 +137,7 @@ func (e *engine) fail(op string, err error) {
 func (e *engine) handle(m in) error {
 	switch m.Op {
 	case "start":
+		e.quitBench()
 		e.open(m)
 		return nil
 	case "stop":
@@ -158,8 +161,14 @@ func (e *engine) handle(m in) error {
 		e.drag(m.On)
 		return nil
 	case "bench":
+		e.quitBench()
+		ctx, cancel := context.WithCancel(context.Background())
+		e.mu.Lock()
+		e.benching = cancel
+		e.mu.Unlock()
 		go func() {
-			best, info := media.Benchmark(context.Background(), e.log)
+			defer cancel()
+			best, info := media.Benchmark(ctx, e.log)
 			e.emit(out{Ev: "bench", Best: best, Info: &info})
 		}()
 		return nil
@@ -189,6 +198,15 @@ func (e *engine) handle(m in) error {
 		return nil
 	}
 	return fmt.Errorf("unknown request: %q", m.Op)
+}
+
+// quitBench ends the test of the computer. Next to a real stream it would steal from it, and measure wrong.
+func (e *engine) quitBench() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.benching != nil {
+		e.benching()
+	}
 }
 
 // drag makes the floating window follow the mouse, or lets go of it.

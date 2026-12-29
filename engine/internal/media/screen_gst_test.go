@@ -6,6 +6,7 @@ package media
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 )
@@ -285,5 +286,19 @@ func TestEachVersionHasItsPace(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestBenchmarkStops: a stream that starts ends the test of the computer at once.
+func TestBenchmarkStops(t *testing.T) {
+	if len(AvailableEncoders()) == 0 {
+		t.Skip("no H.264 encoder on this computer")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Millisecond)
+	defer cancel()
+	begin := time.Now()
+	best, _ := Benchmark(ctx, slog.New(slog.DiscardHandler))
+	if took := time.Since(begin); best != "" || took > 4*time.Second {
+		t.Errorf("answered %q after %v", best, took)
 	}
 }

@@ -12,9 +12,12 @@ import (
 var benchOrder = []string{"1080p60", "1080p30", "720p60", "720p30", "480p30", "360p30"}
 
 // Benchmark encodes a moving picture for a little over a second in each quality, until it finds the highest one
-// this computer can sustain. It does not show or capture anything.
+// this computer can sustain. It does not show or capture anything. Cancelled, it answers nothing.
 func Benchmark(ctx context.Context, log *slog.Logger) (best string, info Info) {
 	for _, name := range benchOrder {
+		if ctx.Err() != nil {
+			return "", Info{}
+		}
 		q := Qualities[name]
 		s, err := StartScreen(ctx, ScreenOptions{Kind: SourceScreen, Quality: q, Pattern: "smpte", Log: log})
 		if err != nil {
@@ -29,6 +32,9 @@ func Benchmark(ctx context.Context, log *slog.Logger) (best string, info Info) {
 			case <-s.Video():
 			case <-warm:
 				run = false
+			case <-ctx.Done():
+				_ = s.Stop()
+				return "", Info{}
 			}
 		}
 		frames := 0
@@ -40,6 +46,9 @@ func Benchmark(ctx context.Context, log *slog.Logger) (best string, info Info) {
 				frames++
 			case <-end:
 				run = false
+			case <-ctx.Done():
+				_ = s.Stop()
+				return "", Info{}
 			}
 		}
 		_ = s.Stop()
