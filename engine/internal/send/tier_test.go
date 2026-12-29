@@ -264,3 +264,30 @@ func TestPreviewIsSmall(t *testing.T) {
 		t.Errorf("of a stream that is already small: %v", got)
 	}
 }
+
+// TestLadderSteps: the automatic bitrate starts in the middle, goes up in small steps and falls at once to what fits.
+func TestLadderSteps(t *testing.T) {
+	l := newLadder([]int{12000, 22000, 40000})
+	if l.ceiling() != 22000 {
+		t.Fatalf("starts at %d", l.ceiling())
+	}
+	now := time.Now()
+	run := func(top int, anyone bool, d time.Duration) {
+		for range int(d / (100 * time.Millisecond)) {
+			now = now.Add(100 * time.Millisecond)
+			l.step(now, min(top, l.ceiling()), anyone, 0)
+		}
+	}
+	run(60000, true, 11*time.Second)
+	if c := l.ceiling(); c <= 22000 || c >= 32000 {
+		t.Errorf("the first step up is %d", c)
+	}
+	run(60000, true, 11*time.Second)
+	if l.ceiling() != 40000 {
+		t.Errorf("after two steps: %d", l.ceiling())
+	}
+	run(7000, false, 1200*time.Millisecond)
+	if l.ceiling() != 12000 {
+		t.Errorf("with a connection of 7000 it stays at %d", l.ceiling())
+	}
+}

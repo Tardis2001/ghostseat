@@ -3,6 +3,7 @@
 package send
 
 import (
+	"math"
 	"time"
 
 	"github.com/wycktor-dev/ghostseat/engine/internal/media"
@@ -129,12 +130,16 @@ const (
 	// climbAfter is how long the best connection has to sit at the current level for the automatic one to go up.
 	climbAfter = 10 * time.Second
 	climbMax   = 5 * time.Minute
-	// dropAfter is how long it has to be missing for it to go down.
+	// dropAfter is how long it has to be missing for it to go down. With less than farBelow of the level, sending more only
+	// fills the network of whoever streams, their voice included, and it goes sooner.
 	dropAfter = 3 * time.Second
+	dropSoon  = time.Second
+	farBelow  = 0.6
 )
 
 // ladder is the level of the bitrate: a single value when the person fixed it, and several, from the lowest to the
-// highest, in the automatic one, which starts in the middle.
+// highest, in the automatic one, which starts in the middle. Between two levels there is one more step: from the medium to the
+// high the weight almost doubles, and at once that was more than some connections took.
 type ladder struct {
 	steps    []int
 	at       int
@@ -144,7 +149,14 @@ type ladder struct {
 	patience time.Duration
 }
 
-func newLadder(steps []int) *ladder {
+func newLadder(levels []int) *ladder {
+	var steps []int
+	for i, l := range levels {
+		if i > 0 {
+			steps = append(steps, int(math.Sqrt(float64(levels[i-1])*float64(l))))
+		}
+		steps = append(steps, l)
+	}
 	return &ladder{steps: steps, at: len(steps) / 2, patience: climbAfter}
 }
 
@@ -169,11 +181,13 @@ func (l *ladder) step(now time.Time, top int, anyone bool, share int) int {
 	case l.at+1 < len(l.steps) && full >= l.patience && (share == 0 || l.steps[l.at+1] <= share):
 		l.at++
 		l.climbed, l.fullAt = now, time.Time{}
-	case l.at > 0 && short >= dropAfter:
+	case l.at > 0 && (short >= dropAfter || short >= dropSoon && float64(top) < farBelow*float64(l.ceiling())):
 		if !l.climbed.IsZero() && now.Sub(l.climbed) < settled {
 			l.patience = min(l.patience*2, climbMax)
 		}
-		l.at--
+		// Straight to what the connection takes: going one step at a time, it would be full for many seconds more.
+		for l.at--; l.at > 0 && l.steps[l.at] > top; l.at-- {
+		}
 		l.shortAt = time.Time{}
 	}
 	return l.ceiling()
