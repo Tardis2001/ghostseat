@@ -280,7 +280,7 @@ func computePipeline(a attempt, layers [Tiers]Layer) (string, error) {
 		if !a.enc.Hardware() {
 			enc = "d3d11download ! videoconvert ! video/x-raw,format=I420 ! " + enc
 		}
-		fmt.Fprintf(&b, "appsrc name=%s is-live=true format=time block=false max-buffers=1 max-bytes=0 leaky-type=downstream "+
+		fmt.Fprintf(&b, "appsrc name=%s is-live=true format=time block=false max-buffers=2 max-bytes=0 leaky-type=downstream "+
 			"caps=\"video/x-raw(memory:D3D11Memory),format=NV12,width=%d,height=%d,framerate=%d/1,pixel-aspect-ratio=1/1,interlace-mode=progressive,colorimetry=bt709\" "+
 			"! %s ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au "+
 			"! appsink name=%s emit-signals=true sync=false async=false max-buffers=4 drop=false ",

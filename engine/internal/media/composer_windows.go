@@ -170,6 +170,7 @@ func (m *composer) run() {
 			// The capture sets the pace. This only stops two pictures from going together.
 			if wait := time.Until(last.Add(each * 3 / 4)); wait > 0 {
 				time.Sleep(wait)
+				m.queue.Wait(0) // One that came meanwhile goes now, and not again after.
 			}
 		} else if hidden := c.dark.Load(); hidden == dark && time.Since(last) < 2*each-time.Millisecond {
 			continue

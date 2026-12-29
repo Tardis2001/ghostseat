@@ -140,6 +140,34 @@ func TestOnlyNewPictures(t *testing.T) {
 	}
 }
 
+// TestSixty: 60 pictures per second go in, and 60 come out. Without a card a stream is limited to 30, so this one is put
+// together by hand, small enough for the CPU.
+func TestSixty(t *testing.T) {
+	onlyCompute(t)
+	s := startCompute(t, ScreenOptions{Kind: SourceScreen, Quality: Qualities["360p30"], Pattern: "smpte"})
+	enc := s.chain.how.enc
+	s.chain.close()
+	c, err := s.build(attempt{enc, pathCompute}, versions(Qualities["360p60"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := c.run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.chain = c
+	s.mu.Unlock()
+	count(t, s, time.Second)
+	captured, due := s.Captured(), c.due.Load()
+	fps := perSecond(t, s, 5*time.Second)
+	t.Logf("%.1f per second came out, %d captured, %d due", fps, (s.Captured()-captured)/5, (c.due.Load()-due)/5)
+	if fps < 55 || fps > 63 {
+		t.Error("the pace is wrong")
+	}
+}
+
 // busyWindow is another program that draws all the time, with the card. With more steps, it draws as fast as it can, like a
 // game without a limit.
 func busyWindow(t *testing.T, w, h int, more ...string) (stop func()) {
