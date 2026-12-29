@@ -182,7 +182,7 @@ export class MineTile extends Tile {
     } });
     this.stats = statsBox();
     this.el.append(this.video, this.middle, this.stats.el, this.label, this.marks);
-    // With the window hidden or minimised, the preview costs nothing.
+    // Minimised or entirely behind another window, the preview costs nothing.
     this.onVisible = () => this.refresh();
     document.addEventListener('visibilitychange', this.onVisible);
   }
@@ -207,7 +207,7 @@ export class MineTile extends Tile {
       fill(this.middle, ['starting', p.picking], () => [h('div.spinner'), h('strong', {}, p.picking ? tr`Escolha o que transmitir na janela do sistema` : tr`Iniciando…`)]);
       return;
     }
-    const show = this.wanted && !document.hidden && p.status === 'live';
+    const show = this.wanted && !document.hidden && !p.covered && p.status === 'live';
     if (show && !p.preview) {
       const w = p.openPreview();
       this.video.srcObject = w.stream;

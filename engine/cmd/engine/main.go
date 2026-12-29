@@ -20,6 +20,7 @@ import (
 	"github.com/pion/webrtc/v4"
 
 	"github.com/wycktor-dev/ghostseat/engine/internal/audio"
+	"github.com/wycktor-dev/ghostseat/engine/internal/covered"
 	"github.com/wycktor-dev/ghostseat/engine/internal/floating"
 	"github.com/wycktor-dev/ghostseat/engine/internal/media"
 	"github.com/wycktor-dev/ghostseat/engine/internal/nat"
@@ -80,6 +81,7 @@ type out struct {
 	Preview   bool                     `json:"preview,omitempty"`
 	Sound     *audio.Sound             `json:"sound,omitempty"`
 	Hidden    *bool                    `json:"hidden,omitempty"`
+	Covered   *bool                    `json:"covered,omitempty"`
 	Kbps      int                      `json:"kbps,omitempty"`
 	FPS       float64                  `json:"fps,omitempty"`
 	Usage     *usage.Now               `json:"usage,omitempty"`
@@ -265,6 +267,12 @@ func (e *engine) open(m in) {
 			e.emit(out{Ev: "error", State: "start", Error: code(err)})
 			return
 		}
+		go func() {
+			err := covered.Watch(ctx, parent.PID(), func(on bool) { e.emit(out{Ev: "covered", Covered: &on}) })
+			if err != nil {
+				e.log.Info("the preview will not know when the app is covered", "err", err)
+			}
+		}()
 		e.live(ctx, cancel, m, stream, label)
 	}()
 }

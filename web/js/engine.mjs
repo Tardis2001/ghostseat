@@ -38,6 +38,8 @@ export class ScreenPublisher extends EventTarget {
     /** What goes into the sound and what stayed out. */
     this.sound = null;
     this.hidden = false;
+    /** The app is entirely behind another window: nobody sees the preview. */
+    this.covered = false;
     /** The person is picking another screen or window, with the current one on air. */
     this.changing = false;
     this.kbps = 0;
@@ -253,6 +255,10 @@ export class ScreenPublisher extends EventTarget {
       const names = (list, text) => list.map(text).join(', ') || 'nothing';
       log('sound', this.sound.ok ? `in: ${names(this.sound.in, (a) => a.name)}; out: ${names(this.sound.out, (a) => `${a.name} (${a.reason})`)}` : 'no sound');
       this.dispatchEvent(new CustomEvent('stats'));
+    } else if (m.ev === 'covered') {
+      this.covered = m.covered;
+      log('preview', m.covered ? 'paused: the app is covered' : 'back');
+      this.dispatchEvent(new CustomEvent('stats'));
     } else if (m.ev === 'hidden') {
       this.hidden = m.hidden;
       this.dispatchEvent(new CustomEvent('stats'));
@@ -312,6 +318,7 @@ export class ScreenPublisher extends EventTarget {
     this.info = null;
     this.sound = null;
     this.hidden = false;
+    this.covered = false;
     this.changing = false;
     this.kbps = 0;
     this.fps = -1;

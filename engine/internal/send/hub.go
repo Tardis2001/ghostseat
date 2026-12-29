@@ -278,22 +278,30 @@ func (h *Hub) balance(now time.Time) {
 		want[t] = full[t].Kbps
 	}
 	card := h.stream.Info().Hardware
+	var own *Peer
 	for i, p := range peers {
 		if takes[i] < 0 {
+			continue
+		}
+		if p.id == Preview {
+			own = p
 			continue
 		}
 		tier := p.choose(now, full, picks, room{full: ceiling, thin: thin, card: card})
 		used[tier] = true
 		used[p.current()] = true // Until the change is done.
-		if p.id == Preview {
-			continue
-		}
 		people[tier]++
 		if kbps := takes[i]; kbps > 0 && (tier == media.Low || h.cfg.Adapt && (tier != media.Main || !card)) {
 			// Among those who share a lighter version, the one with the least room decides. Without a card there are no versions
 			// apart, and the main one has to give way.
 			want[tier] = min(want[tier], max(kbps, full[tier].MinKbps))
 		}
+	}
+	if own != nil {
+		tier := previewTier(full, people, card)
+		own.show(tier)
+		used[tier] = true
+		used[own.current()] = true
 	}
 	light, rest := people[media.Low]*want[media.Low], 0
 	for t := range want {
@@ -341,6 +349,23 @@ func (h *Hub) balance(now time.Time) {
 			}
 		}
 	}
+}
+
+// previewName is the quality whoever streams sees their own screen in. Decoding the full one next to the game cost more than
+// making this one apart: 4.2% of the CPU against 2.4%, and 1.5% without a preview (docs/performance.md).
+const previewName = "720p30"
+
+// previewTier is the version for the preview: small, or the main one when that is already small or there is no card to
+// make one more.
+func previewTier(full [len(allTiers)]media.Layer, people [len(allTiers)]int, card bool) media.Tier {
+	small, ok := media.PickTier(previewName)
+	if !ok || !card || full[small].Kbps == 0 {
+		return media.Main
+	}
+	if other, ok := media.PickTier("720p60"); ok && people[other] > 0 && people[small] == 0 {
+		return other // Someone already gets this one.
+	}
+	return small
 }
 
 // choosePicks says which version serves each quality viewers asked for by name. The ones already being made come

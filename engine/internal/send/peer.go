@@ -235,6 +235,16 @@ func (p *Peer) measure(now time.Time, ceiling int) (kbps int, on bool) {
 	return p.kbps, true
 }
 
+// show sends a certain version, whatever the connection takes.
+func (p *Peer) show(tier media.Tier) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if tier != p.tier {
+		p.tier = tier
+		p.hub.keyframes[tier].Request()
+	}
+}
+
 // choose picks the version of this person.
 func (p *Peer) choose(now time.Time, full [len(allTiers)]media.Layer, picks map[string]media.Tier, r room) (tier media.Tier) {
 	p.mu.Lock()
@@ -246,7 +256,7 @@ func (p *Peer) choose(now time.Time, full [len(allTiers)]media.Layer, picks map[
 		best = media.Main
 	}
 	switch {
-	case low.Kbps == 0 || p.id == Preview:
+	case low.Kbps == 0:
 		tier = media.Main
 	case p.view == viewMini:
 		tier = media.Low

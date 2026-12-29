@@ -241,3 +241,26 @@ func TestShortStopsChangeNothing(t *testing.T) {
 		t.Errorf("changed version %d times", n.moves[0])
 	}
 }
+
+// TestPreviewIsSmall: whoever streams sees their own screen in a small version, and only with a card to make it.
+func TestPreviewIsSmall(t *testing.T) {
+	small, _ := media.PickTier("720p30")
+	other, _ := media.PickTier("720p60")
+	var full [len(allTiers)]media.Layer
+	full[media.Main], full[small], full[other] = media.Qualities["1080p60"], media.Qualities["720p30"], media.Qualities["720p60"]
+	var nobody, one [len(allTiers)]int
+	one[other] = 1
+	if got := previewTier(full, nobody, true); got != small {
+		t.Errorf("with a card: %v", got)
+	}
+	if got := previewTier(full, one, true); got != other {
+		t.Errorf("with someone on 720p60: %v", got)
+	}
+	if got := previewTier(full, nobody, false); got != media.Main {
+		t.Errorf("without a card: %v", got)
+	}
+	full[small] = media.Layer{}
+	if got := previewTier(full, nobody, true); got != media.Main {
+		t.Errorf("of a stream that is already small: %v", got)
+	}
+}

@@ -15,6 +15,11 @@ import (
 
 // Answered receives the answer of Ask.
 func (w kwinWatch) Answered(raw string) *dbus.Error {
+	// Only the newest matters: one that nobody took gives its place.
+	select {
+	case <-w.k.answers:
+	default:
+	}
 	select {
 	case w.k.answers <- raw:
 	default:
@@ -31,6 +36,16 @@ func (k *KWin) Ask(source, fn string, args ...any) (string, error) {
 	}
 	return raw, err
 }
+
+// Follow is Hold for a script that goes on answering: inside it, answer(value) sends one more, and Answers brings them. Only the
+// newest one waits.
+func (k *KWin) Follow(source, fn string, args ...any) (raw string, release func(), err error) {
+	more := fmt.Sprintf("function answer(v) { callDBus(%q, %q, %q, \"Answered\", JSON.stringify(v)); }\n", k.conn.Names()[0], string(watchPath), watchIface)
+	return k.Hold(more+source, fn, args...)
+}
+
+// Answers are the ones that come after the first, in JSON.
+func (k *KWin) Answers() <-chan string { return k.answers }
 
 // Hold is Ask with the script still running after the answer, for one that follows something. release ends it.
 func (k *KWin) Hold(source, fn string, args ...any) (raw string, release func(), err error) {
