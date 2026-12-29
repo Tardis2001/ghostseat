@@ -11,7 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -56,6 +58,13 @@ type follower struct {
 // full frame.
 const vaGap = 3 * time.Second
 
+// On AMD with Windows it is worse: GStreamer throws the encoder away and opens another one for each change, and the
+// frames it was holding are lost. So the changes are few, and small ones are left out.
+const (
+	amfGap   = 6 * time.Second
+	amfSlack = 0.2
+)
+
 // encodeWait is how long an encoder has to deliver the first frame. A card may open and only then refuse the picture.
 const encodeWait = 5 * time.Second
 
@@ -75,6 +84,12 @@ func refuse(a attempt) {
 	refused.Lock()
 	defer refused.Unlock()
 	refused.ways[a] = true
+}
+
+func isRefused(a attempt) bool {
+	refused.Lock()
+	defer refused.Unlock()
+	return refused.ways[a]
 }
 
 // trusted takes out the ways that already failed, unless nothing else is left.
@@ -122,7 +137,11 @@ type gstScreen struct {
 	chain    *chain
 	active   [Tiers]bool
 	info     Info
-	hidden   bool
+	// first is the way to open before the others, found by the tuner, and asked the weight each version should have.
+	first  *attempt
+	asked  [Tiers]int
+	tuner  tuner
+	hidden bool
 
 	restartReq  chan restartReason
 	restartedAt atomic.Int64
@@ -140,6 +159,20 @@ type chain struct {
 	encoders [Tiers]gst.Element
 	valves   [Tiers]gst.Element
 	sinks    [Tiers]gstapp.AppSink
+	// Only in pathCompute, without a mixer: the inputs of the encoders, which ones are in use, the size of what is being
+	// captured and if it is black.
+	feeds      [Tiers]gst.Element
+	on         [Tiers]atomic.Bool
+	capW, capH atomic.Int32
+	dark       atomic.Bool
+	composer   *composer
+	// out counts the frames of the main version that came out of the encoder, and reported says the log already knows that
+	// they are too few.
+	out      atomic.Uint64
+	reported bool
+	// others are the ways the tuner may try after this one.
+	others   []attempt
+	lookOnce sync.Once
 	gates    [Tiers]*bitrateGate
 	detach   []func()
 	done     chan struct{}
@@ -228,7 +261,7 @@ func (s *gstScreen) SetSource(ctx context.Context, c Choice) error {
 	s.swapping.Lock()
 	defer s.swapping.Unlock()
 	s.mu.Lock()
-	old, before := s.chain, s.from
+	old, before, was := s.chain, s.from, s.opts
 	if old == nil || s.stopped() {
 		s.mu.Unlock()
 		from.close()
@@ -236,13 +269,30 @@ func (s *gstScreen) SetSource(ctx context.Context, c Choice) error {
 	}
 	close(s.unfollow)
 	s.chain, s.from, s.opts = nil, from, o
+	s.asked = [Tiers]int{}
+	s.tuner.restart()
 	s.mu.Unlock()
 	s.stopSound()
 	old.close()
-	before.close()
 	s.setHidden(false)
-	if err := s.reassemble(s.picked); err != nil {
-		return err
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	failed := s.assemble(ctx, s.picked)
+	cancel()
+	if failed != nil && !s.stopped() {
+		// What was on air still works: better to go on with it than to end the stream for everyone.
+		s.log.Warn("the new source did not open, going back to the one before", "err", failed)
+		from.close()
+		from, o = before, was
+		s.mu.Lock()
+		s.from, s.opts = from, o
+		s.mu.Unlock()
+		if err := s.reassemble(s.picked); err != nil {
+			from.close()
+			return err
+		}
+	} else {
+		before.close()
+		s.dropIfStopped()
 	}
 	if o.Audio {
 		s.startSound()
@@ -253,7 +303,7 @@ func (s *gstScreen) SetSource(ctx context.Context, c Choice) error {
 	if s.stopped() {
 		s.stopSound()
 	}
-	return nil
+	return failed
 }
 
 // reassemble builds the chain again in the middle of the stream. If it cannot, the stream ends.
@@ -264,8 +314,14 @@ func (s *gstScreen) reassemble(q Layer) error {
 		s.fail(err)
 		return err
 	}
+	s.dropIfStopped()
+	return nil
+}
+
+// dropIfStopped closes a chain that finished opening after the stream had stopped.
+func (s *gstScreen) dropIfStopped() {
 	if !s.stopped() {
-		return nil
+		return
 	}
 	s.mu.Lock()
 	c := s.chain
@@ -274,7 +330,6 @@ func (s *gstScreen) reassemble(q Layer) error {
 	if c != nil {
 		c.close()
 	}
-	return nil
 }
 
 func usable(o ScreenOptions) []Encoder {
@@ -292,10 +347,14 @@ func usable(o ScreenOptions) []Encoder {
 func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 	last := error(ErrNoEncoder)
 	s.mu.Lock()
-	from, o := s.from, s.opts
+	from, o, first := s.from, s.opts, s.first
 	s.mu.Unlock()
 	w, h := from.size()
-	for _, a := range trusted(attempts(usable(o), gpuPaths, hasElement)) {
+	ways := trusted(attempts(usable(o), gpuPaths, hasElement))
+	if first != nil && !o.Software && !isRefused(*first) {
+		ways = append([]attempt{*first}, slices.DeleteFunc(ways, func(a attempt) bool { return a == *first })...)
+	}
+	for _, a := range ways {
 		layer := q
 		if !a.enc.Hardware() {
 			// Through the CPU, 720p30 is what fits next to a game.
@@ -312,6 +371,7 @@ func (s *gstScreen) assemble(ctx context.Context, q Layer) error {
 				s.chain = c
 				s.info = Info{Width: layer.Width, Height: layer.Height, FPS: layer.FPS, Kbps: layer.Kbps, Audio: o.Audio, Encoder: string(a.enc), Hardware: a.enc.Hardware()}
 				for t := range Tiers {
+					c.on[t].Store(s.active[t])
 					if c.valves[t] == nil {
 						continue
 					}
@@ -344,11 +404,14 @@ func (s *gstScreen) build(a attempt, layers [Tiers]Layer) (*chain, error) {
 		return nil, err
 	}
 	c := &chain{s: s, how: a, layers: layers, pipeline: p, done: make(chan struct{}), broken: make(chan error, 1), policy: newCapturePolicy(time.Now()), firstFrame: make(chan struct{}), encoded: make(chan struct{})}
-	c.bridge = p.GetByName(nameSource)
-	c.mixerPad = p.GetByName(nameMixer).GetStaticPad("sink_1")
-	if c.bridge == nil || c.mixerPad == nil {
-		return nil, errors.New("incomplete pipeline")
+	if a.path != pathCompute {
+		c.bridge = p.GetByName(nameSource)
+		c.mixerPad = p.GetByName(nameMixer).GetStaticPad("sink_1")
+		if c.bridge == nil || c.mixerPad == nil {
+			return nil, errors.New("incomplete pipeline")
+		}
 	}
+	c.on[Main].Store(true)
 	for i, l := range layers {
 		t := Tier(i)
 		if l.Kbps == 0 {
@@ -358,18 +421,29 @@ func (s *gstScreen) build(a attempt, layers [Tiers]Layer) (*chain, error) {
 		if c.sinks[t], ok = p.GetByName(t.sink()).(gstapp.AppSink); !ok {
 			return nil, errors.New("pipeline without a video output")
 		}
-		c.encoders[t], c.valves[t] = p.GetByName(t.encoder()), p.GetByName(t.valve())
+		c.encoders[t] = p.GetByName(t.encoder())
+		if a.path == pathCompute {
+			c.feeds[t] = p.GetByName(t.feed())
+		} else {
+			c.valves[t] = p.GetByName(t.valve())
+		}
 		if a.enc.va() {
 			c.gates[t] = newBitrateGate(vaGap, layers[t].Kbps, func(kbps int) { c.applyBitrate(t, kbps) })
+		} else if a.enc == EncoderAMF || a.enc == EncoderAMFPlain {
+			c.gates[t] = newBitrateGate(amfGap, layers[t].Kbps, func(kbps int) { c.applyBitrate(t, kbps) })
+			c.gates[t].slack = amfSlack
 		}
 		c.detach = append(c.detach, s.connect(c.sinks[t], t, time.Second/time.Duration(layers[t].FPS), s.video, c.done, func() {
 			if t == Main {
+				c.out.Add(1)
 				c.encodedOnce.Do(func() { close(c.encoded) })
 			}
 		}))
 	}
-	for _, q := range []string{"capq", "bgq"} {
-		c.fixLatency(p.GetByName(q))
+	if a.path != pathCompute {
+		for _, q := range []string{"capq", "bgq"} {
+			c.fixLatency(p.GetByName(q))
+		}
 	}
 	return c, nil
 }
@@ -442,6 +516,13 @@ func (c *chain) run(ctx context.Context) error {
 		default:
 		}
 	})
+	if c.how.path == pathCompute {
+		var err error
+		if c.composer, err = startComposer(c); err != nil {
+			refuse(c.how)
+			return err
+		}
+	}
 	if err := c.addCapture(); err != nil {
 		return err
 	}
@@ -506,12 +587,20 @@ func (c *chain) addCapture() error {
 		release()
 		return err
 	}
-	p, err := parse(fmt.Sprintf("%s ! proxysink name=%s", desc, nameSink))
+	end := "proxysink"
+	if c.composer != nil {
+		end = "fakesink sync=false async=false"
+	}
+	p, err := parse(fmt.Sprintf("%s ! %s name=%s", desc, end, nameSink))
 	if err != nil {
 		return fail(err)
 	}
 	sink := p.GetByName(nameSink)
 	pad := sink.GetStaticPad("sink")
+	unwatch := func() {}
+	if c.composer != nil {
+		unwatch = c.composer.watch(pad)
+	}
 	frames := pad.AddProbe(gst.PadProbeTypeBuffer, func(gst.Pad, *gst.PadProbeInfo) gst.PadProbeReturn {
 		c.policy.onFrame(time.Now())
 		c.s.frames.Add(1)
@@ -525,10 +614,13 @@ func (c *chain) addCapture() error {
 		return gst.PadProbeOK
 	})
 	b := &branch{pipeline: p, release: release, done: make(chan struct{}), detach: func() {
+		unwatch()
 		pad.RemoveProbe(frames)
 		pad.RemoveProbe(caps)
 	}}
-	c.bridge.SetObjectProperty("proxysink", sink)
+	if c.bridge != nil {
+		c.bridge.SetObjectProperty("proxysink", sink)
+	}
 	p.UseClock(c.pipeline.GetPipelineClock())
 	p.SetStartTime(gst.ClockTimeNone)
 	p.SetBaseTime(c.pipeline.GetBaseTime())
@@ -536,7 +628,10 @@ func (c *chain) addCapture() error {
 		b.detach()
 		return fail(err)
 	}
-	if c.how.path != pathCPU {
+	switch {
+	case c.how.path == pathCompute:
+		raisePriority(c.s.log, p) // Only the capture still draws.
+	case c.how.path != pathCPU:
 		raisePriority(c.s.log, c.pipeline)
 	}
 	go watchBus(p, b.done, func(err error) {
@@ -560,9 +655,13 @@ func (s *gstScreen) askRestart(r restartReason) {
 
 func (c *chain) onCaps(w, h int) {
 	reason := c.policy.onCaps(w, h)
-	r := FitRect(w, h, c.layers[Main].Width, c.layers[Main].Height)
-	for k, v := range map[string]int{"xpos": r.X, "ypos": r.Y, "width": r.W, "height": r.H} {
-		c.mixerPad.SetObjectProperty(k, int32(v))
+	c.capW.Store(int32(w))
+	c.capH.Store(int32(h))
+	if c.mixerPad != nil {
+		r := FitRect(w, h, c.layers[Main].Width, c.layers[Main].Height)
+		for k, v := range map[string]int{"xpos": r.X, "ypos": r.Y, "width": r.W, "height": r.H} {
+			c.mixerPad.SetObjectProperty(k, int32(v))
+		}
 	}
 	if reason != restartNone && c.s.from.resizes() {
 		c.s.askRestart(reason)
@@ -658,7 +757,77 @@ func (s *gstScreen) control() {
 		if reason != restartNone {
 			c.replaceCapture(reason)
 		}
+		next, missing := s.tune(c)
 		s.mu.Unlock()
+		if missing {
+			s.swapping.Lock() // The pipeline stays until the card answers.
+			s.mu.Lock()
+			same := s.chain == c && !s.stopped()
+			s.mu.Unlock()
+			if same {
+				diagnose(s.log, c.pipeline)
+			}
+			s.swapping.Unlock()
+		}
+		if next != c.how {
+			s.changeWay(c, next)
+		}
+	}
+}
+
+// tune counts the frames and says which way to go on with, and if they just went missing for the first time in this
+// chain. The caller holds mu.
+func (s *gstScreen) tune(c *chain) (next attempt, missing bool) {
+	if !c.how.enc.Hardware() || c.how.path == pathCPU {
+		return c.how, false
+	}
+	if !s.active[Main] {
+		s.tuner.pause()
+		return c.how, false
+	}
+	c.lookOnce.Do(func() { c.others = otherWays(c.how) })
+	if len(c.others) == 0 {
+		return c.how, false
+	}
+	next, fps, low := s.tuner.step(time.Now(), c.how, c.out.Load(), c.layers[Main].FPS, c.others)
+	if low && !c.reported {
+		c.reported = true
+		s.log.Info("frames missing", "encoder", c.how.enc, "path", c.how.path, "fps", math.Round(fps), "wanted", c.layers[Main].FPS)
+		return next, true
+	}
+	return next, false
+}
+
+// changeWay goes on with another way through the card. Viewers stay on the same connection.
+func (s *gstScreen) changeWay(from *chain, to attempt) {
+	s.swapping.Lock()
+	defer s.swapping.Unlock()
+	s.mu.Lock()
+	if s.chain != from || s.stopped() {
+		s.mu.Unlock()
+		return
+	}
+	s.log.Info("trying another way through the card", "encoder", to.enc, "path", to.path)
+	s.chain, s.first = nil, &to
+	q := s.picked
+	s.mu.Unlock()
+	from.close()
+	if s.reassemble(q) != nil {
+		return // It ended the stream by itself.
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.chain == nil {
+		return
+	}
+	if s.chain.how != to {
+		s.tuner.failed(to)
+		s.first = nil
+	}
+	for t, kbps := range s.asked {
+		if g := s.chain.gates[t]; g != nil && kbps > 0 {
+			g.set(kbps)
+		}
 	}
 }
 
@@ -696,6 +865,8 @@ func (s *gstScreen) SetQuality(q Layer) error {
 	}
 	s.picked = q
 	s.chain = nil
+	s.asked = [Tiers]int{}
+	s.tuner.restart()
 	s.mu.Unlock()
 	old.close()
 	return s.reassemble(q)
@@ -716,6 +887,10 @@ func (s *gstScreen) setHidden(on bool) {
 }
 
 func (c *chain) applyHidden(on bool) {
+	c.dark.Store(on)
+	if c.mixerPad == nil {
+		return
+	}
 	alpha := 1.0
 	if on {
 		alpha = 0
@@ -856,7 +1031,11 @@ func (s *gstScreen) SetActive(t Tier, on bool) {
 		return
 	}
 	s.active[t] = on
-	if s.chain != nil && s.chain.valves[t] != nil {
+	if s.chain == nil {
+		return
+	}
+	s.chain.on[t].Store(on)
+	if s.chain.valves[t] != nil {
 		s.chain.valves[t].SetObjectProperty("drop", !on)
 	}
 }
@@ -867,6 +1046,7 @@ func (s *gstScreen) SetBitrate(t Tier, kbps int) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.asked[t] = kbps
 	switch c := s.chain; {
 	case c == nil || c.encoders[t] == nil:
 		return nil
@@ -922,6 +1102,9 @@ func (c *chain) close() {
 		if g != nil {
 			g.close()
 		}
+	}
+	if c.composer != nil {
+		c.composer.close()
 	}
 	c.drain()
 	c.pipeline.SetState(gst.StateNull)

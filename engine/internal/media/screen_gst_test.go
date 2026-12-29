@@ -188,6 +188,18 @@ func TestSourceChangeWithoutStopping(t *testing.T) {
 			t.Errorf("after the change: %+v %v %v", info, n, keys)
 		}
 	}
+	// A source that no encoder opens: the one before goes on.
+	real := s.(*gstScreen)
+	before := s.Info()
+	real.mu.Lock()
+	real.opts.Pattern = "nothing-like-this"
+	real.mu.Unlock()
+	if err := s.SetSource(context.Background(), Choice{Kind: SourceScreen}); err == nil {
+		t.Error("changed to a source that does not exist")
+	}
+	if n, keys := count(t, s, time.Second); n[Main] == 0 || keys[Main] == 0 || s.Info() != before {
+		t.Errorf("the source before did not come back: %+v %v %v", s.Info(), n, keys)
+	}
 	if err := s.Stop(); err != nil {
 		t.Error(err)
 	}

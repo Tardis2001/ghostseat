@@ -206,9 +206,12 @@ function createWindow() {
 /** The windows and screens to pick from, on Windows. On Linux the system shows the list. */
 async function listSources() {
   const mine = win?.getMediaSourceId();
-  const found = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: true });
+  const [found, small] = await Promise.all([
+    desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: true }),
+    engine.minimized(),
+  ]);
   const displays = screen.getAllDisplays();
-  return found
+  const open = found
     .filter((s) => s.id !== mine && s.name)
     .map((s) => {
       const [kind, handle] = s.id.split(':');
@@ -224,6 +227,12 @@ async function listSources() {
         icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.resize({ width: 24 }).toDataURL() : '',
       };
     });
+  // An old game in full screen minimises itself when the person comes here to pick it. With the same id it keeps being the
+  // chosen one when it comes back.
+  const more = small
+    .map((w) => ({ id: `window:${w.window}:0`, kind: 'window', name: say(`${w.title} (minimizada)`, `${w.title} (minimized)`), window: w.window, monitor: null, image: '', icon: '' }))
+    .filter((w) => w.id !== mine && !open.some((s) => s.id === w.id));
+  return [...open, ...more];
 }
 
 /** Measures what the app spends every 2 seconds, only while someone is in a room or looking. */

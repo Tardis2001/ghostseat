@@ -48,6 +48,19 @@ now simulate a home connection on what it sends (`GHOSTSEAT_TEST_NET`), and a re
 - **A second cause:** after a change of quality, by hand or by the automatic reduction, the viewers were told to wait for a full frame that had already passed. The picture stood still for the 3 seconds a browser waits before asking for another. On two slow cores without a card it happened every time, and no longer does.
 - Not confirmed yet on the connection where it was seen.
 
+## Frames lost on Windows with a full card, 2026-12-29
+
+The friend with the RX 460 tried 0.9.1 with two games. Windows gave the priority, and it was not enough.
+
+- **What the log showed:** in the first game, 13 to 24 frames per second captured and 2 to 5 encoded, of 60. The size of the video did not matter: 1080p without resizing was as bad as 720p. The encoder always had its input full.
+- **The encoder of AMD started over at each change of bitrate.** In GStreamer 1.28.9, any new value makes `amfh264enc` throw the encoder away with the frames it holds. The changes are now 6 seconds apart, and the ones below 20% are left out. This was not the main loss: it happened about once per stream.
+- **Another way through the card (`cardqueue`).** One copy in the queue that draws, and then the size and the colours in the queue that computes, with Direct3D 12. On AMD that one runs beside the game. It was tested on a GitHub machine, which has no card: colours, pace, a real window, the screen, and changing to it and back in the middle of a stream (`composer_windows_test.go`).
+- **It is not the usual way.** The stream starts as before. With less than 70% of the frames for 5 seconds, it tries this one, then the encoder of Windows, and stays with the best (`tuner.go`). The processor is never one of them.
+- **The log** now has the name and the memory of the card, and how long a tiny piece of work waits in each queue. That tells if the queue that draws is what holds the stream.
+- **Changing the source:** the new window was 16x16, and no encoder opens with that. Too small a window now counts as 1080p, and if the new source does not open, the one before goes on (`TestSourceChangeWithoutStopping`).
+- **The game missing from the list:** Electron leaves out minimised windows, and an old game in full screen minimises itself when the person leaves it. The engine now lists them.
+- **Not confirmed:** that any of these ways is enough on the RX 460.
+
 ## The queue of the card on Windows, 2026-12-28
 
 On a friend's Windows with an RX 460 and 0.8.1, a game at 100% of the card took frames from the stream. With V-Sync, or

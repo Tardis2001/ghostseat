@@ -96,6 +96,20 @@ export class Engine {
     });
   }
 
+  /** The minimised windows, on Windows: the list of Electron leaves them out. Empty when the engine cannot tell. */
+  minimized() {
+    if (!this.#path) return Promise.resolve([]);
+    return new Promise((resolve) => {
+      execFile(this.#path, ['--minimized'], { timeout: 5000, windowsHide: true }, (error, text) => {
+        try {
+          resolve((!error && JSON.parse(text)) || []);
+        } catch {
+          resolve([]);
+        }
+      });
+    });
+  }
+
   send(m) {
     if (this.#child && m && OPS.has(m.op)) this.#child.stdin.write(`${JSON.stringify(m)}\n`);
   }

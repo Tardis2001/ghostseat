@@ -302,6 +302,7 @@ func (e *engine) change(m in) {
 		e.mu.Unlock()
 		if err != nil {
 			e.log.Warn("change the source", "err", err)
+			hub.Reset(nil) // The one before is back on air, from a new full frame.
 			e.emit(out{Ev: "source", Error: code(err)})
 			return
 		}
@@ -429,6 +430,10 @@ func check() int {
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--check" {
 		os.Exit(check())
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--minimized" {
+		_ = json.NewEncoder(os.Stdout).Encode(media.MinimizedWindows())
+		return
 	}
 	level := slog.LevelInfo
 	if os.Getenv("GHOSTSEAT_DEBUG") != "" {

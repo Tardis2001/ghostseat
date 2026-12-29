@@ -39,6 +39,9 @@ const (
 	// pathD3DShort is pathD3D with the picture already mixed in the colours of the encoder: one step in the queue of the
 	// card where the other has two. The other stays as its reserve.
 	pathD3DShort path = "d3d11-short"
+	// pathCompute prepares the picture in the queue of the card that computes, away from the one a game fills (cardqueue).
+	// It is only tried when frames go missing: nobody here has the card it was made for.
+	pathCompute path = "compute"
 	// pathCPU is the reserve: it works anywhere, but cannot sustain 1080p60.
 	pathCPU path = "cpu"
 )
@@ -57,6 +60,8 @@ func (p path) needs(e Encoder) []string {
 			return append(n, "vapostproc")
 		}
 		return n
+	case pathCompute:
+		return []string{"appsrc", "d3d11download"}
 	case pathD3D, pathD3DShort:
 		return []string{"d3d11compositor", "d3d11convert", "d3d11testsrc", "d3d11download"}
 	}
@@ -140,6 +145,7 @@ func (t Tier) String() string {
 }
 func (t Tier) valve() string   { return fmt.Sprintf("valve%d", int(t)) }
 func (t Tier) encoder() string { return fmt.Sprintf("enc%d", int(t)) }
+func (t Tier) feed() string    { return fmt.Sprintf("feed%d", int(t)) }
 func (t Tier) sink() string    { return fmt.Sprintf("video%d", int(t)) }
 
 // PickTier is the version with this name.
@@ -198,6 +204,9 @@ func lowOf(l Layer) Layer {
 // less than half the data, and vapostproc swaps the colours of an RGBA picture (measured with Mesa 26.3 and
 // GStreamer 1.28; docs/testing.md).
 func encodePipeline(a attempt, layers [Tiers]Layer) (string, error) {
+	if a.path == pathCompute {
+		return computePipeline(a, layers)
+	}
 	top := layers[Main]
 	bridge := fmt.Sprintf("proxysrc name=%s ! queue name=capq max-size-buffers=1 max-size-bytes=0 max-size-time=100000000 leaky=downstream", nameSource)
 	mixer := fmt.Sprintf("name=%s background=black latency=%d start-time-selection=first sink_0::width=%d sink_0::height=%d sink_0::zorder=0",
@@ -249,6 +258,30 @@ func encodePipeline(a attempt, layers [Tiers]Layer) (string, error) {
 			"! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au "+
 			"! appsink name=%s emit-signals=true sync=false async=false max-buffers=4 drop=false ",
 			pace(a, l, top.FPS), t.valve(), t != Main, prepare(a, l), enc, t.sink())
+	}
+	return strings.TrimSpace(b.String()), nil
+}
+
+// computePipeline is only the encoders: each one gets its pictures ready, through an appsrc.
+func computePipeline(a attempt, layers [Tiers]Layer) (string, error) {
+	var b strings.Builder
+	for i, l := range layers {
+		t := Tier(i)
+		if l.Kbps == 0 {
+			continue
+		}
+		enc, err := encoderElement(a.enc, l, t.encoder())
+		if err != nil {
+			return "", err
+		}
+		if !a.enc.Hardware() {
+			enc = "d3d11download ! videoconvert ! video/x-raw,format=I420 ! " + enc
+		}
+		fmt.Fprintf(&b, "appsrc name=%s is-live=true format=time block=false max-buffers=1 max-bytes=0 leaky-type=downstream "+
+			"caps=\"video/x-raw(memory:D3D11Memory),format=NV12,width=%d,height=%d,framerate=%d/1,pixel-aspect-ratio=1/1,interlace-mode=progressive,colorimetry=bt709\" "+
+			"! %s ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au "+
+			"! appsink name=%s emit-signals=true sync=false async=false max-buffers=4 drop=false ",
+			t.feed(), l.Width, l.Height, l.FPS, enc, t.sink())
 	}
 	return strings.TrimSpace(b.String()), nil
 }

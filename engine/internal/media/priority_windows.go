@@ -79,32 +79,36 @@ func pointer[T any](r uintptr) *T { return *(**T)(unsafe.Pointer(&r)) }
 // cardContext is the name under which GStreamer keeps the device of a pipeline.
 const cardContext = "gst.d3d11.device.handle"
 
-// cardDevice is the device of the card a pipeline works with, or nil.
-func cardDevice(p gst.Pipeline) *comObject {
+// cardHandle is the device of the card a pipeline works with: the object of GStreamer and the one of Windows inside it.
+// Both live as long as the pipeline.
+type cardHandle struct{ gst, device unsafe.Pointer }
+
+func cardDevice(p gst.Pipeline) (cardHandle, bool) {
+	none := cardHandle{}
 	for _, proc := range []*windows.LazyProc{procContextStructure, procStructureValue, procValueObject, procDeviceHandle} {
 		if proc.Find() != nil {
-			return nil
+			return none, false
 		}
 	}
 	ctx := p.GetContext(cardContext)
 	if ctx == nil {
-		return nil
+		return none, false
 	}
 	field := []byte("device\x00")
 	st, _, _ := procContextStructure.Call(uintptr(gst.UnsafeContextToGlibNone(ctx)))
 	if st == 0 {
-		return nil
+		return none, false
 	}
 	value, _, _ := procStructureValue.Call(st, uintptr(unsafe.Pointer(&field[0])))
 	if value == 0 {
-		return nil
+		return none, false
 	}
 	device, _, _ := procValueObject.Call(value)
 	if device == 0 {
-		return nil
+		return none, false
 	}
 	handle, _, _ := procDeviceHandle.Call(device)
-	return pointer[comObject](handle)
+	return cardHandle{unsafe.Pointer(pointer[byte](device)), unsafe.Pointer(pointer[byte](handle))}, handle != 0
 }
 
 func raiseDevice(d *comObject) error {
@@ -123,9 +127,9 @@ func raiseDevice(d *comObject) error {
 // allowed. The capture finds the device of the encoder by itself, so there is only one.
 func raisePriority(log *slog.Logger, p gst.Pipeline) {
 	device := "not found"
-	if d := cardDevice(p); d != nil {
+	if d, ok := cardDevice(p); ok {
 		device = "raised"
-		if err := raiseDevice(d); err != nil {
+		if err := raiseDevice((*comObject)(d.device)); err != nil {
 			device = err.Error()
 		}
 	}

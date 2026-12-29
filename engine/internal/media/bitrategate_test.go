@@ -43,3 +43,15 @@ func TestBitrateGate(t *testing.T) {
 		t.Fatalf("applied %v, want [6000 4000 7000] (the waiting change dropped by close)", a)
 	}
 }
+
+func TestBitrateGateLeavesSmallChangesAlone(t *testing.T) {
+	var got []int
+	g := newBitrateGate(0, 24000, func(kbps int) { got = append(got, kbps) })
+	g.slack = 0.2
+	for _, kbps := range []int{23000, 20000, 18000, 21000, 9000, 10000, 22000, 24000} {
+		g.set(kbps)
+	}
+	if want := []int{18000, 9000, 22000, 24000}; !slices.Equal(got, want) {
+		t.Fatalf("applied %v, want %v", got, want)
+	}
+}

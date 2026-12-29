@@ -7,6 +7,7 @@ package media
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"testing"
 	"time"
 	"unsafe"
@@ -60,4 +61,19 @@ func TestRealCapture(t *testing.T) {
 		t.Error("did not find the program of the window")
 	}
 	try("window", ScreenOptions{Kind: SourceWindow, Window: uint64(hwnd), Title: "Notepad"})
+
+	const minimize = 6
+	_, _, _ = procShowWindowAsync.Call(hwnd, minimize)
+	time.Sleep(time.Second)
+	listed := MinimizedWindows()
+	t.Logf("minimised: %+v", listed)
+	if !slices.ContainsFunc(listed, func(m Minimized) bool { return m.Window == uint64(hwnd) }) {
+		t.Error("the minimised window is not in the list")
+	}
+	try("minimised window", ScreenOptions{Kind: SourceWindow, Window: uint64(hwnd), Title: "Notepad"})
+
+	// The same, through the queue that computes.
+	onlyCompute(t)
+	try("minimised window, compute", ScreenOptions{Kind: SourceWindow, Window: uint64(hwnd), Title: "Notepad"})
+	try("screen, compute", ScreenOptions{Kind: SourceScreen})
 }

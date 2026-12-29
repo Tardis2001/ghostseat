@@ -4,6 +4,7 @@
 package media
 
 import (
+	"math"
 	"sync"
 	"time"
 )
@@ -12,7 +13,11 @@ import (
 // the last one is at least gap old; otherwise it waits for the end of the gap, and only
 // the latest waiting value is applied.
 type bitrateGate struct {
-	gap   time.Duration
+	gap time.Duration
+	// slack is how small a change may be and still be left alone, as a part of the bitrate in use. Going back to the
+	// one of the start always counts.
+	slack float64
+	start int
 	apply func(kbps int)
 
 	mu      sync.Mutex
@@ -24,7 +29,7 @@ type bitrateGate struct {
 }
 
 func newBitrateGate(gap time.Duration, start int, apply func(kbps int)) *bitrateGate {
-	return &bitrateGate{gap: gap, apply: apply, applied: start}
+	return &bitrateGate{gap: gap, apply: apply, applied: start, start: start}
 }
 
 func (g *bitrateGate) set(kbps int) {
@@ -33,7 +38,7 @@ func (g *bitrateGate) set(kbps int) {
 	if g.closed {
 		return
 	}
-	if g.timer == nil && kbps == g.applied {
+	if g.timer == nil && g.same(kbps) {
 		return
 	}
 	wait := g.gap - time.Since(g.last)
@@ -47,11 +52,18 @@ func (g *bitrateGate) set(kbps int) {
 	}
 }
 
+func (g *bitrateGate) same(kbps int) bool {
+	if kbps == g.applied || kbps == g.start {
+		return kbps == g.applied
+	}
+	return math.Abs(float64(kbps-g.applied)) < g.slack*float64(g.applied)
+}
+
 func (g *bitrateGate) flush() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.timer = nil
-	if g.closed || g.pending == g.applied {
+	if g.closed || g.same(g.pending) {
 		return
 	}
 	g.applyLocked(g.pending)

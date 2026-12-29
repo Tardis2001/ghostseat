@@ -119,11 +119,13 @@ func pick(_ context.Context, o ScreenOptions) (origin, error) {
 		if ok, _, _ := procIsWindow.Call(d.window); ok == 0 {
 			return nil, ErrEnded
 		}
+		restore(d.window)
 		var r rect
 		_, _, _ = procGetClientRect.Call(d.window, uintptr(unsafe.Pointer(&r)))
 		d.w, d.h = int(r.Right-r.Left), int(r.Bottom-r.Top)
-		if d.w <= 0 || d.h <= 0 {
-			// Minimised: the right size arrives when it comes back, and the picture is fitted.
+		if d.w < smallest || d.h < smallest {
+			// Minimised, or a game that did not draw yet: the right size arrives later, and the picture is fitted. No encoder
+			// opens with a few pixels.
 			d.w, d.h = 1920, 1080
 		}
 		d.pid = windowProcess(windows.HWND(d.window))
@@ -153,6 +155,9 @@ func pick(_ context.Context, o ScreenOptions) (origin, error) {
 	}
 	return d, nil
 }
+
+// smallest is the size, in pixels, below which a window has no picture worth sharing yet.
+const smallest = 128
 
 // windowProcess is the program that owns the window. The windows of store apps belong to a system program that
 // only draws the frame: the owner is the one of the window inside.
@@ -202,10 +207,15 @@ func (d *desktop) open(p path, fps int) (string, func(), error) {
 	none := func() {}
 	mem := "video/x-raw(memory:D3D11Memory)"
 	tail := ""
-	if p == pathCPU {
+	switch p {
+	case pathCPU:
 		tail = " ! d3d11download"
+	case pathCompute:
+		mem += ",format=BGRA"
 	}
 	switch {
+	case d.pattern != "" && p == pathCompute:
+		return fmt.Sprintf("videotestsrc is-live=true pattern=%s horizontal-speed=6 ! video/x-raw,format=BGRA,framerate=%d/1,width=%d,height=%d ! d3d11upload ! %s", d.pattern, fps, d.w, d.h, mem), none, nil
 	case d.pattern != "":
 		return fmt.Sprintf("videotestsrc is-live=true pattern=%s horizontal-speed=6 ! video/x-raw,format=BGRx,framerate=%d/1,width=%d,height=%d", d.pattern, fps, d.w, d.h), none, nil
 	case d.kind == SourceWindow:
